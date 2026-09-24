@@ -1,0 +1,60 @@
+{
+  "name": "@orieljs/framework",
+  "version": "0.1.0-alpha.0",
+  "description": "Oriel: a Laravel-style, full-stack TypeScript framework for Node.js and Bun.",
+  "type": "module",
+  "license": "MIT",
+  "sideEffects": false,
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/orieljs/framework.git",
+    "directory": "src/Oriel/Framework"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "oriel-source": "./index.ts",
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./contracts": {
+      "oriel-source": "./contracts.ts",
+      "types": "./dist/contracts.d.ts",
+      "import": "./dist/contracts.js"
+    }
+  },
+  "publishConfig": {
+    "access": "public",
+    "exports": {
+      ".": {
+        "types": "./dist/index.d.ts",
+        "import": "./dist/index.js"
+      },
+      "./contracts": {
+        "types": "./dist/contracts.d.ts",
+        "import": "./dist/contracts.js"
+      }
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsup"
+  },
+  "dependencies": {
+    "dotenv": "18.0.3",
+    "pluralize": "8.0.0"
+  },
+  "devDependencies": {
+    "@orieljs/collections": "workspace:*",
+    "@orieljs/config": "workspace:*",
+    "@orieljs/container": "workspace:*",
+    "@orieljs/contracts": "workspace:*",
+    "@orieljs/foundation": "workspace:*",
+    "@orieljs/support": "workspace:*"
+  }
+}

@@ -1,0 +1,77 @@
+import { token, type Container } from './Container'
+
+export interface ServiceProvider {
+  /** Bind things into the container. Synchronous. Don't resolve other services here. */
+  register?(): void
+  /** Runs after every provider is registered. May be async (e.g. importing route files). */
+  boot?(): void | Promise<void>
+}
+export type ServiceProviderClass = new (app: Application) => ServiceProvider
+
+export interface Application extends Container {
+  readonly version: string
+  basePath(path?: string): string
+  appPath(path?: string): string
+  bootstrapPath(path?: string): string
+  configPath(path?: string): string
+  databasePath(path?: string): string
+  publicPath(path?: string): string
+  resourcePath(path?: string): string
+  storagePath(path?: string): string
+  /** With no args returns the environment name. With args returns whether it matches any of them. */
+  environment(): string
+  environment(...environments: string[]): boolean
+  isProduction(): boolean
+  isLocal(): boolean
+  runningInConsole(): boolean
+  /** Mark the app as running in the console (the CLI entry point calls this). Defaults to true. */
+  setRunningInConsole(value?: boolean): void
+  runningUnitTests(): boolean
+  /** Registers the provider. If the app is already booted, the provider is booted immediately. */
+  register(provider: ServiceProvider | ServiceProviderClass): Promise<ServiceProvider>
+  getProviders(): ServiceProvider[]
+  boot(): Promise<void>
+  isBooted(): boolean
+  booting(callback: (app: Application) => void | Promise<void>): void
+  booted(callback: (app: Application) => void | Promise<void>): void
+  /** Handle one HTTP request in a fresh request scope via the bound HttpKernel. */
+  handle(request: Request): Promise<Response>
+  /** Register a callback that terminate() runs, in registration order. */
+  terminating(callback: () => void | Promise<void>): void
+  terminate(): Promise<void>
+}
+export const Application = token<Application>('Foundation.Application')
+
+export interface ExceptionHandler {
+  report(error: unknown): Promise<void>
+  shouldReport(error: unknown): boolean
+  /** `request` is the scoped HttpRequest (Contracts/Http) when available, else the raw Request. */
+  render(request: unknown, error: unknown): Promise<Response>
+}
+export const ExceptionHandler = token<ExceptionHandler>('Foundation.ExceptionHandler')
+
+/** Paths passed to Application.configure().withRouting(). Routing (Wave 1) loads them. */
+export interface RoutingPaths {
+  web?: string
+  api?: string
+  console?: string
+  health?: string
+  apiPrefix: string
+}
+export const RoutingPaths = token<RoutingPaths>('Foundation.RoutingPaths')
+
+/** The object passed to Application.configure().withExceptions(e => …), like Laravel's Exceptions class. */
+export interface ExceptionsConfigurator {
+  /** Custom reporting. Return false to stop the default logging. */
+  report(callback: (error: unknown) => void | boolean | Promise<void | boolean>): this
+  /** Custom rendering. Return undefined to fall through to the default rendering. */
+  render(callback: (error: unknown, request: unknown) => Response | undefined | Promise<Response | undefined>): this
+  /** Never report errors of these classes. */
+  dontReport(...classes: Array<abstract new (...args: never[]) => Error>): this
+}
+
+/** Callbacks collected by withMiddleware()/withExceptions(); invoked by Http / the exception handler (Wave 1). */
+export type ConfigCallbacks<T> = Array<(configurator: T) => void>
+/** Typed as unknown here because MiddlewareConfigurator lives in Contracts/Http; Http casts on use. */
+export const MiddlewareCallbacks = token<ConfigCallbacks<unknown>>('Foundation.MiddlewareCallbacks')
+export const ExceptionCallbacks = token<ConfigCallbacks<ExceptionsConfigurator>>('Foundation.ExceptionCallbacks')

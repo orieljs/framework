@@ -1,0 +1,48 @@
+{
+  "name": "@orieljs/support",
+  "version": "0.1.0-alpha.0",
+  "description": "Oriel support utilities: Str, Arr, service providers, facades and helpers.",
+  "type": "module",
+  "license": "MIT",
+  "sideEffects": false,
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/orieljs/framework.git",
+    "directory": "src/Oriel/Support"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "oriel-source": "./index.ts",
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "publishConfig": {
+    "access": "public",
+    "exports": {
+      ".": {
+        "types": "./dist/index.d.ts",
+        "import": "./dist/index.js"
+      }
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsup"
+  },
+  "dependencies": {
+    "@orieljs/collections": "workspace:*",
+    "@orieljs/container": "workspace:*",
+    "@orieljs/contracts": "workspace:*",
+    "pluralize": "8.0.0"
+  },
+  "devDependencies": {
+    "@types/pluralize": "0.0.33"
+  }
+}

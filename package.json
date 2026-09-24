@@ -1,0 +1,41 @@
+{
+  "name": "@orieljs/monorepo",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "turbo run build",
+    "test": "vitest run",
+    "test:bun": "bun --bun vitest run",
+    "typecheck": "tsc -p tsconfig.json",
+    "lint": "eslint . --max-warnings 0",
+    "format": "prettier --write .",
+    "verify:bundle": "node scripts/verify-framework-bundle.mjs",
+    "release": "pnpm build && pnpm verify:bundle && changeset publish"
+  },
+  "packageManager": "pnpm@10.34.5+sha512.a4ee05f2f73658255bd6a89859c065a45c28a57daefae2c893a168ee2b73168c37b91e83e57ea67654ad03f03031746430e8bce38e362e042605fb8abc80192e",
+  "devDependencies": {
+    "@changesets/cli": "3.0.3",
+    "@orieljs/collections": "workspace:*",
+    "@orieljs/config": "workspace:*",
+    "@orieljs/container": "workspace:*",
+    "@orieljs/contracts": "workspace:*",
+    "@orieljs/foundation": "workspace:*",
+    "@orieljs/framework": "workspace:*",
+    "@orieljs/support": "workspace:*",
+    "@types/node": "^24.13.6",
+    "eslint": "^10.11.0",
+    "expect-type": "1.4.0",
+    "prettier": "3.9.9",
+    "tsup": "8.5.1",
+    "tsx": "4.23.15",
+    "turbo": "2.11.3",
+    "typescript": "5.9.3",
+    "typescript-eslint": "8.70.1",
+    "vite": "^8.3.0",
+    "vitest": "5.0.1"
+  }
+}

@@ -1,0 +1,34 @@
+import type { ControllerAction, HttpRequest, Middleware, Next, Router, RouteAction } from '@orieljs/contracts'
+import { expectTypeOf, test } from 'vitest'
+
+class PostController {
+  index() { return 'ok' }
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  show(_id: string) { return 'ok' }
+  private helper = 1
+}
+
+test('controller actions only accept method names', () => {
+  expectTypeOf<readonly [typeof PostController, 'index']>().toMatchTypeOf<ControllerAction<PostController>>()
+  // @ts-expect-error: misspelled method
+  const bad: ControllerAction<PostController> = [PostController, 'indx']
+  void bad
+})
+
+test('router accepts closures and controller tuples', () => {
+  const router = {} as Router
+  expectTypeOf(router.get).toBeCallableWith('/', () => 'hi')
+
+  // Test closure path works
+  const closure: RouteAction = () => 'hi'
+  router.get('/', closure)
+
+  // Test controller action path works
+  const action: ControllerAction<PostController> = [PostController, 'index'] as const
+  router.get('/posts', action)
+})
+
+test('middleware shape', () => {
+  expectTypeOf<Parameters<Middleware['handle']>[0]>().toEqualTypeOf<HttpRequest>()
+  expectTypeOf<Parameters<Middleware['handle']>[1]>().toEqualTypeOf<Next>()
+})
