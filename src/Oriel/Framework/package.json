@@ -1,9 +1,9 @@
 {
   "name": "@orieljs/framework",
-  "version": "0.1.0-alpha.0",
+  "version": "0.1.0-alpha.1",
   "description": "Oriel: a Laravel-style, full-stack TypeScript framework for Node.js and Bun.",
   "type": "module",
-  "license": "MIT",
+  "license": "Apache-2.0",
   "sideEffects": false,
   "repository": {
     "type": "git",
@@ -24,6 +24,16 @@
       "oriel-source": "./contracts.ts",
       "types": "./dist/contracts.d.ts",
       "import": "./dist/contracts.js"
+    },
+    "./testing": {
+      "oriel-source": "./testing.ts",
+      "types": "./dist/testing.d.ts",
+      "import": "./dist/testing.js"
+    },
+    "./jsx-runtime": {
+      "oriel-source": "./jsx-runtime.ts",
+      "types": "./dist/jsx-runtime.d.ts",
+      "import": "./dist/jsx-runtime.js"
     }
   },
   "publishConfig": {
@@ -36,25 +46,78 @@
       "./contracts": {
         "types": "./dist/contracts.d.ts",
         "import": "./dist/contracts.js"
+      },
+      "./testing": {
+        "types": "./dist/testing.d.ts",
+        "import": "./dist/testing.js"
+      },
+      "./jsx-runtime": {
+        "types": "./dist/jsx-runtime.d.ts",
+        "import": "./dist/jsx-runtime.js"
       }
     }
   },
   "files": [
-    "dist"
+    "dist",
+    "LICENSE",
+    "NOTICE"
   ],
   "scripts": {
-    "build": "tsup"
+    "build": "tsup && node ../../../scripts/copy-license.mjs"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "3.1139.0",
+    "@aws-sdk/s3-request-presigner": "3.1139.0",
+    "@node-rs/argon2": "2.2.1",
+    "bcryptjs": "3.0.3",
+    "better-sqlite3": "13.0.3",
+    "cron-parser": "5.10.1",
     "dotenv": "18.0.3",
+    "ioredis": "6.0.0",
+    "kysely": "0.29.6",
+    "nodemailer": "10.0.10",
+    "pino": "10.3.1",
     "pluralize": "8.0.0"
   },
   "devDependencies": {
+    "@orieljs/auth": "workspace:*",
+    "@orieljs/bus": "workspace:*",
+    "@orieljs/cache": "workspace:*",
     "@orieljs/collections": "workspace:*",
     "@orieljs/config": "workspace:*",
+    "@orieljs/console": "workspace:*",
     "@orieljs/container": "workspace:*",
     "@orieljs/contracts": "workspace:*",
+    "@orieljs/cookie": "workspace:*",
+    "@orieljs/database": "workspace:*",
+    "@orieljs/encryption": "workspace:*",
+    "@orieljs/events": "workspace:*",
+    "@orieljs/filesystem": "workspace:*",
     "@orieljs/foundation": "workspace:*",
-    "@orieljs/support": "workspace:*"
+    "@orieljs/hashing": "workspace:*",
+    "@orieljs/http": "workspace:*",
+    "@orieljs/log": "workspace:*",
+    "@orieljs/mail": "workspace:*",
+    "@orieljs/notifications": "workspace:*",
+    "@orieljs/pipeline": "workspace:*",
+    "@orieljs/queue": "workspace:*",
+    "@orieljs/routing": "workspace:*",
+    "@orieljs/session": "workspace:*",
+    "@orieljs/support": "workspace:*",
+    "@orieljs/testing": "workspace:*",
+    "@orieljs/validation": "workspace:*",
+    "@orieljs/view": "workspace:*"
+  },
+  "peerDependencies": {
+    "pg": "^8.23.0",
+    "mysql2": "^3.24.4"
+  },
+  "peerDependenciesMeta": {
+    "pg": {
+      "optional": true
+    },
+    "mysql2": {
+      "optional": true
+    }
   }
 }

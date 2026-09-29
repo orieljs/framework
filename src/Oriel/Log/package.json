@@ -1,0 +1,47 @@
+{
+  "name": "@orieljs/log",
+  "version": "0.1.0-alpha.1",
+  "description": "The Oriel Log component.",
+  "type": "module",
+  "license": "Apache-2.0",
+  "sideEffects": false,
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/orieljs/framework.git",
+    "directory": "src/Oriel/Log"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "oriel-source": "./index.ts",
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "publishConfig": {
+    "access": "public",
+    "exports": {
+      ".": {
+        "types": "./dist/index.d.ts",
+        "import": "./dist/index.js"
+      }
+    }
+  },
+  "files": [
+    "dist",
+    "LICENSE",
+    "NOTICE"
+  ],
+  "scripts": {
+    "build": "tsup && node ../../../scripts/copy-license.mjs"
+  },
+  "dependencies": {
+    "@orieljs/contracts": "workspace:*",
+    "@orieljs/container": "workspace:*",
+    "@orieljs/support": "workspace:*",
+    "pino": "10.3.1"
+  }
+}

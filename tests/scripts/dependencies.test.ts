@@ -1,4 +1,5 @@
-import { readdirSync, readFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import ts from 'typescript'
 import { describe, expect, test } from 'vitest'
@@ -11,10 +12,14 @@ interface Manifest {
   dependencies?: Record<string, string>
   devDependencies?: Record<string, string>
   peerDependencies?: Record<string, string>
+  peerDependenciesMeta?: Record<string, { optional?: boolean }>
 }
 
 /** @orieljs/framework is published as one self-contained bundle (like laravel/framework): it inlines the other components. */
 const BUNDLER = 'Framework'
+
+/** The untouched scaffold written by scripts/new-component.mjs: nothing has been implemented yet. */
+const SCAFFOLD_INDEX = 'export {}\n'
 
 /** '@scope/pkg/sub' -> '@scope/pkg', 'pkg/sub' -> 'pkg'. */
 const packageOf = (specifier: string) => specifier.split('/').slice(0, specifier.startsWith('@') ? 2 : 1).join('/')
@@ -23,17 +28,17 @@ const packageOf = (specifier: string) => specifier.split('/').slice(0, specifier
  * Package source files. Tests are excluded, and so is tsup.config.ts: it is build tooling run from the
  * monorepo root, so `tsup` is a root devDependency rather than a dependency of the published package.
  */
-function sourceFiles(folder: string): string[] {
-  return readdirSync(join(root, folder), { recursive: true, encoding: 'utf8' })
+function sourceFiles(folder: string, base = root): string[] {
+  return readdirSync(join(base, folder), { recursive: true, encoding: 'utf8' })
     .filter((file) => file.endsWith('.ts') && !/(^|\/)(dist|node_modules)\//.test(file))
     .filter((file) => !/\.test(-d)?\.ts$/.test(file) && file !== 'tsup.config.ts')
-    .map((file) => join(root, folder, file))
+    .map((file) => join(base, folder, file))
 }
 
 /** Bare specifiers (npm and @orieljs/* packages) imported by a folder, with node: builtins and relative paths excluded. */
-function importedPackages(folder: string): Set<string> {
+function importedPackages(folder: string, base = root): Set<string> {
   const found = new Set<string>()
-  for (const file of sourceFiles(folder)) {
+  for (const file of sourceFiles(folder, base)) {
     const { importedFiles } = ts.preProcessFile(readFileSync(file, 'utf8'), true, true)
     for (const { fileName } of importedFiles) {
       if (fileName.startsWith('.') || fileName.startsWith('/') || fileName.startsWith('node:')) continue
@@ -43,7 +48,14 @@ function importedPackages(folder: string): Set<string> {
   return found
 }
 
-const manifest = (folder: string): Manifest => JSON.parse(readFileSync(join(root, folder, 'package.json'), 'utf8')) as Manifest
+const manifest = (folder: string, base = root): Manifest => JSON.parse(readFileSync(join(base, folder, 'package.json'), 'utf8')) as Manifest
+
+/**
+ * A package that hasn't been implemented yet: its index.ts is still the bare scaffold from
+ * scripts/new-component.mjs. It may pre-declare @orieljs/* dependencies its plan calls for, before
+ * anything imports them, so it is exempt from the "declares no unused dep" check until index.ts changes.
+ */
+const isScaffold = (folder: string, base = root): boolean => readFileSync(join(base, folder, 'index.ts'), 'utf8') === SCAFFOLD_INDEX
 
 const folderOf = (name: string) => folders.find((folder) => manifest(folder).name === name)
 
@@ -73,6 +85,15 @@ describe('src/Oriel/Framework (bundle)', () => {
 
   test('declares exactly the npm runtime dependencies of everything it bundles', () => {
     const expected = Object.assign({}, ...bundled.map((name) => runtimeDependencies(folderOf(name)!)))
+    // The database drivers are optional peers: an app installs the one it uses.
+    // They are declared as a caret range starting at the version the components pin, so a patch release resolves.
+    const peers = pkg.peerDependencies ?? {}
+    const optionalPeers = Object.fromEntries(Object.entries(expected).filter(([name]) => name in peers).map(([name, version]) => [name, `^${version}`]))
+    expect(peers).toEqual(optionalPeers)
+    for (const name of Object.keys(peers)) {
+      expect(pkg.peerDependenciesMeta?.[name]?.optional).toBe(true)
+      delete expected[name]
+    }
     expect(pkg.dependencies ?? {}).toEqual(expected)
   })
 })
@@ -87,7 +108,7 @@ describe.each(folders.filter((folder) => folder !== BUNDLER))('src/Oriel/%s', (f
     expect(missing).toEqual([])
   })
 
-  test('declares no @orieljs/* package it does not import', () => {
+  test.skipIf(isScaffold(folder))('declares no @orieljs/* package it does not import', () => {
     const unused = [...declared].filter((name) => name.startsWith('@orieljs/') && !imported.has(name))
     expect(unused).toEqual([])
   })
@@ -95,4 +116,42 @@ describe.each(folders.filter((folder) => folder !== BUNDLER))('src/Oriel/%s', (f
 
 test('finds the imports it is meant to check', () => {
   expect(importedPackages('Config')).toEqual(new Set(['@orieljs/contracts', '@orieljs/support', 'dotenv']))
+})
+
+describe('scaffold exemption', () => {
+  const folder = 'Fixture'
+
+  function fixture(indexContents: string): string {
+    const dir = mkdtempSync(join(tmpdir(), 'oriel-scaffold-'))
+    mkdirSync(join(dir, folder), { recursive: true })
+    writeFileSync(
+      join(dir, folder, 'package.json'),
+      JSON.stringify({ name: '@orieljs/fixture', dependencies: { '@orieljs/contracts': 'workspace:*' } }),
+    )
+    writeFileSync(join(dir, folder, 'index.ts'), indexContents)
+    return dir
+  }
+
+  test('an untouched scaffold is exempt from the unused-dependency check', () => {
+    const dir = fixture(SCAFFOLD_INDEX)
+    try {
+      expect(isScaffold(folder, dir)).toBe(true)
+      // @orieljs/contracts is declared but never imported: this would fail the real check if it were not exempt.
+      const declared = new Set(Object.keys(manifest(folder, dir).dependencies ?? {}))
+      const imported = importedPackages(folder, dir)
+      const unused = [...declared].filter((name) => name.startsWith('@orieljs/') && !imported.has(name))
+      expect(unused).toEqual(['@orieljs/contracts'])
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  test('the exemption stops applying once index.ts has real content', () => {
+    const dir = fixture('export const x = 1\n')
+    try {
+      expect(isScaffold(folder, dir)).toBe(false)
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
 })

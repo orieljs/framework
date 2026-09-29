@@ -1,5 +1,6 @@
 import { token } from './Container'
 import type { Session } from './Session'
+import type { Rules } from './Validation'
 
 /** Web-standard body/headers init types, derived from the runtime's global Response/Headers (no DOM lib needed). */
 export type BodyInit = ConstructorParameters<typeof Response>[0]
@@ -48,12 +49,20 @@ export interface HttpRequest {
   merge(values: Record<string, unknown>): this
   file(key: string): UploadedFile | undefined
   cookie(name: string): string | undefined
+  /** Replace the parsed request cookies (EncryptCookies calls this after decrypting). */
+  setCookies(cookies: Record<string, string>): void
   /** Route parameter (after model binding), or every parameter when called with no key. */
   route<T = unknown>(key?: string): T
   session(): Session
   /** The user resolved earlier by auth middleware. Undefined for guests. Use `await Auth.user()` to resolve lazily. */
   user<T = unknown>(guard?: string): T | undefined
   setUserResolver(resolver: (guard?: string) => unknown): void
+  /** Validates this request's input via the ValidationFactory; throws a Validation OrielError (422) on failure. */
+  validate<T = Record<string, unknown>>(
+    rules: Rules,
+    messages?: Record<string, string>,
+    attributes?: Record<string, string>,
+  ): Promise<T>
 }
 export const HttpRequest = token<HttpRequest>('Http.Request')
 

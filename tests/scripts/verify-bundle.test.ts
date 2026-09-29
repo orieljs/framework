@@ -1,8 +1,13 @@
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { expect, test } from 'vitest'
+import { afterEach, expect, test } from 'vitest'
+
+const dirs: string[] = []
+afterEach(() => {
+  for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true })
+})
 
 const script = join(import.meta.dirname, '../../scripts/verify-framework-bundle.mjs')
 
@@ -14,6 +19,7 @@ function fixture(
   exports: Record<string, Record<string, string>> = EXPORTS,
 ) {
   const dir = mkdtempSync(join(tmpdir(), 'oriel-bundle-'))
+  dirs.push(dir)
   mkdirSync(join(dir, 'dist'))
   writeFileSync(join(dir, 'package.json'), JSON.stringify({ name: '@orieljs/framework', dependencies, publishConfig: { exports } }))
   for (const [name, content] of Object.entries(files)) writeFileSync(join(dir, 'dist', name), content)
@@ -49,6 +55,7 @@ test('fails on dynamic imports of undeclared packages', () => {
 
 test('fails when dist is missing', () => {
   const dir = mkdtempSync(join(tmpdir(), 'oriel-bundle-'))
+  dirs.push(dir)
   writeFileSync(join(dir, 'package.json'), JSON.stringify({ name: '@orieljs/framework' }))
   expect(() => run(dir)).toThrow(/Run pnpm build/)
 })
@@ -66,4 +73,18 @@ test('fails when a JS file imports a missing chunk', () => {
 test('fails when an export target (e.g. the types entry) was not built', () => {
   const dir = fixture({ 'index.js': `export const a = 1\n` })
   expect(() => run(dir)).toThrow(/index\.d\.ts.*missing/)
+})
+
+test('a package listed in peerDependencies may be imported', () => {
+  const dir = fixture({ 'index.js': `const m = await import('pg')\n`, 'index.d.ts': '' })
+  const pkgPath = join(dir, 'package.json')
+  const pkg = JSON.parse(readFileSync(pkgPath, 'utf8'))
+  writeFileSync(pkgPath, JSON.stringify({ ...pkg, peerDependencies: { pg: '8.0.0' } }))
+  expect(run(dir)).toMatch(/dist is self-contained\./)
+})
+
+test('ignores import-looking text inside string and template literals, but still fails a real undeclared import', () => {
+  const stub = 'const STUB = `import x from \'vitest\'\\nimport { y } from \'@orieljs/framework\'`\nconst s = "from \'pino\'"\n'
+  expect(run(fixture({ 'index.js': stub, 'index.d.ts': '' }))).toMatch(/self-contained/)
+  expect(() => run(fixture({ 'index.js': `${stub}import z from 'vitest'\n`, 'index.d.ts': '' }))).toThrow(/vitest/)
 })

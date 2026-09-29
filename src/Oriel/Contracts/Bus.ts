@@ -43,3 +43,30 @@ export interface BusDispatcher {
   findBatch(id: string): Promise<Batch | undefined>
 }
 export const BusDispatcher = token<BusDispatcher>('Bus.Dispatcher')
+
+/** What PendingBatch hands to the repository. Callbacks are jobs, because closures can't be serialized. */
+export interface PendingBatchOptions {
+  name: string
+  then: Job[]
+  catch: Job[]
+  finally: Job[]
+  allowFailures: boolean
+  connection?: string
+  queue?: string
+}
+
+/** Stores batches and runs their bookkeeping (Laravel's BatchRepository). Bound by the Queue component. */
+export interface BatchRepository {
+  store(options: PendingBatchOptions): Promise<Batch>
+  find(id: string): Promise<Batch | undefined>
+  /** Adds `amount` to both total and pending jobs, before the jobs are pushed. */
+  incrementTotalJobs(id: string, amount: number): Promise<void>
+  /** A batched job succeeded: decrement pending, then run then/finally callbacks when due. */
+  recordSuccessfulJob(id: string, jobUuid: string): Promise<void>
+  /** A batched job failed for good: count it, cancel unless failures are allowed, run catch/finally when due. */
+  recordFailedJob(id: string, jobUuid: string, error: unknown): Promise<void>
+  markAsFinished(id: string): Promise<void>
+  cancel(id: string): Promise<void>
+  delete(id: string): Promise<void>
+}
+export const BatchRepository = token<BatchRepository>('Queue.BatchRepository')

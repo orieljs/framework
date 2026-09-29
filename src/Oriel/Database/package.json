@@ -1,0 +1,55 @@
+{
+  "name": "@orieljs/database",
+  "version": "0.1.0-alpha.1",
+  "description": "The Oriel Database component.",
+  "type": "module",
+  "license": "Apache-2.0",
+  "sideEffects": false,
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/orieljs/framework.git",
+    "directory": "src/Oriel/Database"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "oriel-source": "./index.ts",
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "publishConfig": {
+    "access": "public",
+    "exports": {
+      ".": {
+        "types": "./dist/index.d.ts",
+        "import": "./dist/index.js"
+      }
+    }
+  },
+  "files": [
+    "dist",
+    "LICENSE",
+    "NOTICE"
+  ],
+  "scripts": {
+    "build": "tsup && node ../../../scripts/copy-license.mjs"
+  },
+  "dependencies": {
+    "@orieljs/contracts": "workspace:*",
+    "@orieljs/container": "workspace:*",
+    "@orieljs/support": "workspace:*",
+    "@orieljs/collections": "workspace:*",
+    "kysely": "0.29.6",
+    "pg": "8.23.0",
+    "mysql2": "3.24.4",
+    "better-sqlite3": "13.0.3"
+  },
+  "devDependencies": {
+    "@types/pg": "8.23.1",
+    "@types/better-sqlite3": "9.6.0"
+  }
+}

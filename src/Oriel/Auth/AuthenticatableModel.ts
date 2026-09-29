@@ -1,0 +1,101 @@
+import { NotificationDispatcher, type Authenticatable, type MustVerifyEmail, type Notifiable, type Notification } from '@orieljs/contracts'
+import { currentContainer } from '@orieljs/container'
+import { ResetPassword } from './notifications/ResetPassword'
+
+/** The part of a model (Contracts/Database ModelInstance) the mixin needs. */
+export interface AuthModelBase {
+  getKey(): unknown
+  getKeyName(): string
+  getAttribute<T = unknown>(key: string): T
+  setAttribute(key: string, value: unknown): unknown
+  save(): Promise<boolean>
+}
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export type AuthModelConstructor = new (...args: any[]) => AuthModelBase
+
+let verificationSender: ((user: MustVerifyEmail) => Promise<void>) | undefined
+
+/** Configure how the email verification notification is sent (signed URLs are not in v1's UrlGenerator). */
+export function sendEmailVerificationUsing(callback: ((user: MustVerifyEmail) => Promise<void>) | undefined): void {
+  verificationSender = callback
+}
+
+/** Sends a notification through user.notify() (the Notifications mixin), else the NotificationDispatcher token. */
+export async function sendNotification(user: unknown, notification: Notification): Promise<void> {
+  const notifiable = user as Notifiable & { notify?(notification: Notification): Promise<void> }
+  if (typeof notifiable.notify === 'function') return notifiable.notify(notification)
+  const container = currentContainer()
+  if (container?.bound(NotificationDispatcher)) return container.make(NotificationDispatcher).send(notifiable, notification)
+  throw new Error(
+    'Unable to send the notification: give the user model a notify() method (Notifiable) or register the Notifications component.',
+  )
+}
+
+/**
+ * Laravel's Illuminate\Foundation\Auth\User traits (Authenticatable, CanResetPassword, MustVerifyEmail) as a mixin:
+ * `class User extends AuthenticatableModel(Model) {}`. Columns: the primary key, `password`, `remember_token`,
+ * `email`, `email_verified_at`.
+ */
+export function AuthenticatableModel<TBase extends AuthModelConstructor>(Base: TBase) {
+  return class AuthenticatableUser extends Base implements Authenticatable, MustVerifyEmail {
+    getAuthIdentifierName(): string {
+      return this.getKeyName()
+    }
+
+    getAuthIdentifier(): unknown {
+      return this.getKey()
+    }
+
+    getAuthPasswordName(): string {
+      return 'password'
+    }
+
+    getAuthPassword(): string {
+      const password = this.getAttribute<unknown>(this.getAuthPasswordName())
+      return typeof password === 'string' ? password : ''
+    }
+
+    getRememberToken(): string | undefined {
+      const token = this.getAttribute<unknown>(this.getRememberTokenName())
+      return typeof token === 'string' && token !== '' ? token : undefined
+    }
+
+    setRememberToken(value: string): void {
+      this.setAttribute(this.getRememberTokenName(), value)
+    }
+
+    getRememberTokenName(): string {
+      return 'remember_token'
+    }
+
+    getEmailForPasswordReset(): string {
+      return String(this.getAttribute<unknown>('email') ?? '')
+    }
+
+    sendPasswordResetNotification(token: string): Promise<void> {
+      return sendNotification(this, new ResetPassword(token))
+    }
+
+    hasVerifiedEmail(): boolean {
+      const verifiedAt = this.getAttribute<unknown>('email_verified_at')
+      return verifiedAt !== null && verifiedAt !== undefined
+    }
+
+    markEmailAsVerified(): Promise<boolean> {
+      this.setAttribute('email_verified_at', new Date())
+      return this.save()
+    }
+
+    getEmailForVerification(): string {
+      return String(this.getAttribute<unknown>('email') ?? '')
+    }
+
+    async sendEmailVerificationNotification(): Promise<void> {
+      if (verificationSender === undefined) {
+        throw new Error('No email verification sender is configured. Call sendEmailVerificationUsing() in a service provider.')
+      }
+      await verificationSender(this)
+    }
+  }
+}

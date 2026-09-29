@@ -1,0 +1,107 @@
+import {
+  AuthFactory,
+  ConfigRepository,
+  HttpRequest,
+  Redirector,
+  UrlGenerator,
+  type Guard,
+  type Next,
+} from '@orieljs/contracts'
+import { Container } from '@orieljs/container'
+import { Repository } from '@orieljs/config'
+import { Authenticate, AuthenticationError, AuthorizationError, EnsureEmailIsVerified, RedirectIfAuthenticated } from '@orieljs/auth'
+import { describe, expect, test } from 'vitest'
+import { fakeRequest, type FakeRequestOptions } from '../Cookie/support'
+
+/** A fake AuthFactory: `users` maps guard names to their user (undefined = guest); records shouldUse(). */
+function setup(users: Record<string, object | undefined>, options: { http?: Record<string, unknown>; routes?: string[]; redirector?: boolean } = {}) {
+  const used: string[] = []
+  const root = new Container()
+  const guard = (name = 'web') => ({ check: async () => users[name] !== undefined, user: async () => users[name] }) as unknown as Guard
+  root.instance(AuthFactory, { guard, shouldUse: (name: string) => void used.push(name) } as unknown as AuthFactory)
+  root.instance(ConfigRepository, new Repository({ http: options.http ?? {} }))
+  const routes = options.routes ?? []
+  root.instance(UrlGenerator, { hasRoute: (n: string) => routes.includes(n), route: (n: string) => `http://app.test/${n}` } as unknown as UrlGenerator)
+  const guestCalls: string[] = []
+  if (options.redirector === true) {
+    root.instance(Redirector, {
+      guest: (path: string) => (guestCalls.push(path), { toResponse: () => new Response(null, { status: 302, headers: { Location: path } }) }),
+      to: (path: string) => ({ toResponse: () => new Response(null, { status: 302, headers: { Location: path } }) }),
+    } as unknown as Redirector)
+  }
+  const run = (middleware: new () => { handle(r: HttpRequest, n: Next, ...p: string[]): Promise<Response> }, request: FakeRequestOptions, ...parameters: string[]) => {
+    const scope = root.createScope()
+    const req = fakeRequest(request)
+    scope.instance(HttpRequest, req)
+    return scope.run(() => scope.make(middleware).handle(req, async () => new Response('next'), ...parameters))
+  }
+  return { run, used, guestCalls }
+}
+
+describe('Authenticate (auth)', () => {
+  test('a signed-in user passes; the passing guard becomes the default', async () => {
+    const { run, used } = setup({ web: undefined, token: { id: 1 } })
+    expect(await (await run(Authenticate, {}, 'web', 'token')).text()).toBe('next')
+    expect(used).toEqual(['token'])
+    const plain = setup({ web: { id: 1 } })
+    expect(await (await plain.run(Authenticate, {})).text()).toBe('next')
+    expect(plain.used).toEqual([])
+  })
+
+  test('guests get an AuthenticationError with the guards and the redirect from http.redirect_guests_to', async () => {
+    const { run } = setup({}, { http: { redirect_guests_to: '/signin' } })
+    const error = await run(Authenticate, {}, 'web', 'token').catch((e: unknown) => e)
+    expect(error).toBeInstanceOf(AuthenticationError)
+    expect(error).toMatchObject({ kind: 'Authentication', status: 401, message: 'Unauthenticated.', guards: ['web', 'token'], redirectTo: '/signin' })
+    const json = await run(Authenticate, { json: true }).catch((e: unknown) => e)
+    expect((json as AuthenticationError).redirectTo).toBeUndefined()
+  })
+
+  test('http.redirect_guests_to may be a function of the request; unset leaves the fallback to Http', async () => {
+    const fn = setup({}, { http: { redirect_guests_to: (r: HttpRequest) => `/login?from=${r.path()}` } })
+    await expect(fn.run(Authenticate, { url: 'http://app.test/admin' })).rejects.toMatchObject({ redirectTo: '/login?from=admin' })
+    await expect(setup({}).run(Authenticate, {})).rejects.toMatchObject({ redirectTo: undefined })
+  })
+})
+
+describe('RedirectIfAuthenticated (guest)', () => {
+  test('guests pass through', async () => {
+    expect(await (await setup({}).run(RedirectIfAuthenticated, {})).text()).toBe('next')
+  })
+
+  test('signed-in users go to http.redirect_users_to, then route(dashboard), then route(home), then /', async () => {
+    const location = async (options: Parameters<typeof setup>[1], ...guards: string[]) =>
+      (await setup({ web: { id: 1 }, admin: { id: 2 } }, options).run(RedirectIfAuthenticated, {}, ...guards)).headers.get('location')
+    expect(await location({ http: { redirect_users_to: '/app' } })).toBe('/app')
+    expect(await location({ routes: ['dashboard', 'home'] })).toBe('http://app.test/dashboard')
+    expect(await location({ routes: ['home'] })).toBe('http://app.test/home')
+    expect(await location({})).toBe('/')
+    expect(await location({ redirector: true }, 'admin')).toBe('/')
+  })
+})
+
+describe('EnsureEmailIsVerified (verified)', () => {
+  const unverified = { hasVerifiedEmail: () => false }
+  const verified = { hasVerifiedEmail: () => true }
+
+  test('verified users (and users without MustVerifyEmail) pass', async () => {
+    expect(await (await setup({ web: verified }).run(EnsureEmailIsVerified, {})).text()).toBe('next')
+    expect(await (await setup({ web: { id: 1 } }).run(EnsureEmailIsVerified, {})).text()).toBe('next')
+  })
+
+  test('unverified JSON requests get 403; others are redirected (remembering the intended URL) to the notice', async () => {
+    await expect(setup({ web: unverified }).run(EnsureEmailIsVerified, { json: true })).rejects.toMatchObject({
+      status: 403,
+      message: 'Your email address is not verified.',
+    })
+    await expect(setup({ web: unverified }).run(EnsureEmailIsVerified, { json: true })).rejects.toBeInstanceOf(AuthorizationError)
+    const withRoute = setup({ web: unverified }, { routes: ['verification.notice'], redirector: true })
+    const response = await withRoute.run(EnsureEmailIsVerified, {})
+    expect(response.headers.get('location')).toBe('http://app.test/verification.notice')
+    expect(withRoute.guestCalls).toEqual(['http://app.test/verification.notice'])
+    expect((await setup({}).run(EnsureEmailIsVerified, {})).headers.get('location')).toBe('/email/verify')
+    expect((await setup({ web: unverified }, { routes: ['custom'] }).run(EnsureEmailIsVerified, {}, 'custom')).headers.get('location')).toBe(
+      'http://app.test/custom',
+    )
+  })
+})

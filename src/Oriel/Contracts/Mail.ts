@@ -25,6 +25,8 @@ export interface Content {
   text?: string
   /** Raw HTML (used when no view is given). */
   htmlString?: string
+  /** Raw plain-text body (used when no text view is given). */
+  textString?: string
   with?: Record<string, unknown>
 }
 

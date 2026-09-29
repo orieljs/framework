@@ -3,7 +3,6 @@ import { expectTypeOf, test } from 'vitest'
 
 class PostController {
   index() { return 'ok' }
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
   show(_id: string) { return 'ok' }
   private helper = 1
 }

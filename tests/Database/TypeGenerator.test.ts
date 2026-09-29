@@ -1,0 +1,88 @@
+import { readFileSync } from 'node:fs'
+import { mkdtemp, readFile, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import type { CommandContext, ConsoleKernel } from '@orieljs/contracts'
+import { ModelRegistry, registerModelTypesCommand, TypeGenerator } from '@orieljs/database'
+import { afterAll, beforeAll, expect, test } from 'vitest'
+import { Article } from './fixtures/types-app/app/Models/Article'
+import { describeEachDriver } from './support/drivers'
+import { useDatabase, type TestDatabase } from './support/models'
+
+const app = join(import.meta.dirname, 'fixtures/types-app')
+const committed = join(app, 'types/models.d.ts')
+
+describeEachDriver('model:types generation', (driver, config) => {
+  let t: TestDatabase
+
+  beforeAll(async () => {
+    t = useDatabase(driver, config())
+    await t.schema.dropIfExists('types_articles')
+    await t.schema.create('types_articles', (table) => {
+      table.id()
+      table.string('title')
+      table.text('body').nullable()
+      table.string('status').default('draft')
+      table.timestamp('published_at').nullable()
+      table.json('meta').nullable()
+      table.integer('votes').default(0)
+      table.decimal('price', 8, 2).default(0)
+      table.boolean('is_featured').default(false)
+      table.timestamps()
+    })
+  })
+  afterAll(async () => {
+    await t.schema.dropIfExists('types_articles')
+    await t.close()
+  })
+
+  test('discovers app/Models and generates the committed types/models.d.ts (which model-types.test-d.ts checks)', async () => {
+    const registry = new ModelRegistry()
+    const found = await registry.discover(join(app, 'app/Models'))
+    expect(found.map((entry) => entry.name)).toEqual(['Article'])
+    expect(registry.resolve('article')).toBe(Article)
+    const generated = await new TypeGenerator({ outputFile: committed, importSource: '@orieljs/database' }).generate(registry.all())
+    expect(generated).toBe(readFileSync(committed, 'utf8'))
+  })
+
+  test('write() creates the directory and the file', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'oriel-types-'))
+    try {
+      const registry = new ModelRegistry()
+      registry.register(Article, join(app, 'app/Models/Article.ts'))
+      const file = await new TypeGenerator({ outputFile: join(directory, 'types/models.d.ts') }).write(registry.all())
+      const text = await readFile(file, 'utf8')
+      expect(text).toContain("import type { ScopeStatic } from '@orieljs/framework'")
+      expect(text).toMatch(/declare module '\.\.\/.+\/app\/Models\/Article' \{/)
+    } finally {
+      await rm(directory, { recursive: true, force: true })
+    }
+  })
+
+  test('the model:types command writes <base>/types/models.d.ts', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'oriel-types-'))
+    const handlers = new Map<string, (this: CommandContext) => unknown>()
+    const kernel = {
+      command: (signature: string, handler: (this: CommandContext) => unknown) => {
+        handlers.set(signature, handler)
+        return { purpose: () => undefined }
+      },
+    }
+    const registry = new ModelRegistry()
+    registry.register(Article, join(app, 'app/Models/Article.ts'))
+    registerModelTypesCommand(kernel as unknown as ConsoleKernel, {
+      app: { basePath: (path = '') => join(directory, path), databasePath: (path = '') => join(directory, 'database', path), isProduction: () => false },
+      manager: () => t.db,
+      models: async () => registry,
+    })
+    const lines: string[] = []
+    try {
+      const code = await handlers.get('model:types')!.call({ info: (line: string) => lines.push(line) } as unknown as CommandContext)
+      expect(code).toBe(0)
+      expect(lines).toEqual([`Model types written to ${join('types', 'models.d.ts')}.`])
+      expect(await readFile(join(directory, 'types/models.d.ts'), 'utf8')).toContain('interface Article {')
+    } finally {
+      await rm(directory, { recursive: true, force: true })
+    }
+  })
+})

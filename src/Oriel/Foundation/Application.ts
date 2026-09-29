@@ -16,7 +16,7 @@ import { ProviderBootError, ProviderRegisterError } from './errors'
 type LifecycleCallback = (app: ApplicationContract) => void | Promise<void>
 
 export class Application extends Container implements ApplicationContract {
-  readonly version = '0.0.0'
+  readonly version = '0.1.0-alpha.1'
 
   private readonly providers: ServiceProvider[] = []
   private readonly bootingCallbacks: LifecycleCallback[] = []

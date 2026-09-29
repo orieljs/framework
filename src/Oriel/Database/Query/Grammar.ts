@@ -1,0 +1,269 @@
+import { sql, type RawBuilder } from 'kysely'
+import type { DriverName, Row } from '@orieljs/contracts'
+import { LogicError } from '../errors'
+import { Expression, rawWithBindings } from './Expression'
+import { prepareValue } from './values'
+import type { Builder, Having, JoinClause, Where } from './Builder'
+
+type Sql = RawBuilder<unknown>
+
+/** The operators accepted by where()/having(). Anything else is rejected: operators are written into the SQL. */
+export const OPERATORS = new Set(['=', '<', '>', '<=', '>=', '<>', '!=', 'like', 'not like', 'ilike', 'not ilike'])
+
+const EMPTY: Sql = sql.raw('')
+const isSqlFragment = (value: unknown): value is Sql =>
+  typeof value === 'object' && value !== null && typeof (value as Partial<Sql>).toOperationNode === 'function'
+const join = (parts: Sql[], separator = ', '): Sql => sql.join(parts, sql.raw(separator))
+/** Joins non-empty clauses with single spaces. */
+const clauses = (parts: Array<Sql | undefined>): Sql => join(parts.filter((part): part is Sql => part !== undefined), ' ')
+
+/**
+ * Compiles a query builder's state into a Kysely `sql` template for one driver, like Laravel's Query\Grammars.
+ * Identifiers go through sql.id() (quoted per dialect); values are always bound parameters.
+ */
+export class Grammar {
+  constructor(readonly driver: DriverName) {}
+
+  /** 'users.name' → "users"."name", 'users.*' → "users".*, 'name as n' → "name" as "n". Expressions pass through raw. */
+  wrap(value: string | Expression): Sql {
+    if (value instanceof Expression) return rawWithBindings(value.value, value.bindings.map((v) => this.prepare(v)))
+    const alias = /\s+as\s+/i.exec(value)
+    if (alias) {
+      const left = value.slice(0, alias.index)
+      const right = value.slice(alias.index + alias[0].length)
+      return sql`${this.wrap(left)} as ${sql.id(right.trim())}`
+    }
+    return join(
+      value.split('.').map((segment) => (segment === '*' ? sql.raw('*') : sql.id(segment))),
+      '.',
+    )
+  }
+
+  wrapTable(table: string | Expression): Sql {
+    return this.wrap(table)
+  }
+
+  prepare(value: unknown): unknown {
+    return prepareValue(value, this.driver)
+  }
+
+  /** A bound value, the raw SQL of an Expression, or a Kysely sql fragment as-is. */
+  parameter(value: unknown): Sql {
+    if (value instanceof Expression) return this.wrap(value)
+    if (isSqlFragment(value)) return value
+    return sql`${this.prepare(value)}`
+  }
+
+  operator(operator: string): string {
+    const normalized = operator.toLowerCase()
+    if (!OPERATORS.has(normalized)) throw new LogicError(`Illegal operator [${operator}].`)
+    if (this.driver !== 'pgsql' && normalized.endsWith('ilike')) return normalized.replace('ilike', 'like')
+    return normalized
+  }
+
+  columnize(columns: ReadonlyArray<string | Expression>): Sql {
+    return join(columns.map((column) => this.wrap(column)))
+  }
+
+  compileSelect(query: Builder<unknown>): Sql {
+    const columns = query.columns.length
+      ? join(query.columns.map((column) => (typeof column === 'object' && 'query' in column
+        ? sql`(${this.compileSelect(column.query)}) as ${sql.id(column.as)}`
+        : this.wrap(column))))
+      : sql.raw('*')
+    return clauses([query.distinctRows ? sql`select distinct ${columns}` : sql`select ${columns}`, this.compileComponents(query)])
+  }
+
+  /** Everything after the select list: from, joins, where, group by, having, order by, limit/offset, lock. */
+  compileComponents(query: Builder<unknown>): Sql {
+    return clauses([
+      query.fromTable === undefined ? undefined : sql`from ${this.wrapTable(query.fromTable)}`,
+      ...query.joins.map((joinClause) => this.compileJoin(joinClause)),
+      this.compileWheres(query.wheres, 'where'),
+      query.groups.length ? sql`group by ${this.columnize(query.groups)}` : undefined,
+      this.compileHavings(query.havings),
+      this.compileOrders(query),
+      this.compileLimitOffset(query.limitValue, query.offsetValue),
+      this.compileLock(query.lockMode),
+    ])
+  }
+
+  compileOrders(query: Builder<unknown>): Sql | undefined {
+    if (!query.orders.length) return undefined
+    return sql`order by ${join(query.orders.map((order) => ('raw' in order ? this.wrap(order.raw) : sql`${this.wrap(order.column)} ${sql.raw(order.direction)}`)))}`
+  }
+
+  compileWheres(wheres: readonly Where[], keyword?: 'where' | 'on'): Sql | undefined {
+    if (!wheres.length) return undefined
+    const body = join(wheres.map((where, i) => (i === 0 ? this.compileWhere(where) : sql`${sql.raw(where.boolean)} ${this.compileWhere(where)}`)), ' ')
+    return keyword ? sql`${sql.raw(keyword)} ${body}` : body
+  }
+
+  compileWhere(where: Where): Sql {
+    switch (where.type) {
+      case 'basic': {
+        const column = typeof where.column === 'object' && !(where.column instanceof Expression)
+          ? sql`(${this.compileSelect(where.column)})`
+          : this.wrap(where.column)
+        return sql`${column} ${sql.raw(this.operator(where.operator))} ${this.parameter(where.value)}`
+      }
+      case 'in': {
+        const keyword = sql.raw(where.not ? 'not in' : 'in')
+        if (!Array.isArray(where.values)) return sql`${this.wrap(where.column)} ${keyword} (${this.compileSelect(where.values as Builder<unknown>)})`
+        if (where.values.length === 0) return sql.raw(where.not ? '1 = 1' : '0 = 1')
+        return sql`${this.wrap(where.column)} ${keyword} (${join(where.values.map((value) => this.parameter(value)))})`
+      }
+      case 'null':
+        return sql`${this.wrap(where.column)} ${sql.raw(where.not ? 'is not null' : 'is null')}`
+      case 'between':
+        return sql`${this.wrap(where.column)} ${sql.raw(where.not ? 'not between' : 'between')} ${this.parameter(where.values[0])} and ${this.parameter(where.values[1])}`
+      case 'column':
+        return sql`${this.wrap(where.first)} ${sql.raw(this.operator(where.operator))} ${this.wrap(where.second)}`
+      case 'nested':
+        return sql`${sql.raw(where.not ? 'not ' : '')}(${this.compileWheres(where.query.wheres) ?? EMPTY})`
+      case 'exists':
+        return sql`${sql.raw(where.not ? 'not exists' : 'exists')} (${this.compileSelect(where.query)})`
+      case 'raw':
+        return rawWithBindings(where.sql, where.bindings.map((value) => this.prepare(value)))
+    }
+  }
+
+  compileJoin(joinClause: JoinClause): Sql {
+    if (joinClause.joinType === 'cross') return sql`cross join ${this.wrapTable(joinClause.table)}`
+    return sql`${sql.raw(joinClause.joinType)} join ${this.wrapTable(joinClause.table)} ${this.compileWheres(joinClause.wheres, 'on') ?? EMPTY}`
+  }
+
+  compileHavings(havings: readonly Having[]): Sql | undefined {
+    if (!havings.length) return undefined
+    const parts = havings.map((having, i) => {
+      const body = 'raw' in having
+        ? this.wrap(having.raw)
+        : sql`${this.wrap(having.column)} ${sql.raw(this.operator(having.operator))} ${this.parameter(having.value)}`
+      return i === 0 ? body : sql`${sql.raw(having.boolean)} ${body}`
+    })
+    return sql`having ${join(parts, ' ')}`
+  }
+
+  compileLimitOffset(limit: number | undefined, offset: number | undefined): Sql | undefined {
+    if (limit === undefined && offset === undefined) return undefined
+    const parts: Sql[] = []
+    if (limit !== undefined) parts.push(sql`limit ${sql.lit(limit)}`)
+    // SQLite and MySQL can't OFFSET without a LIMIT.
+    else if (this.driver === 'sqlite') parts.push(sql.raw('limit -1'))
+    else if (this.driver === 'mysql') parts.push(sql.raw('limit 18446744073709551615'))
+    if (offset !== undefined) parts.push(sql`offset ${sql.lit(offset)}`)
+    return join(parts, ' ')
+  }
+
+  compileLock(mode: 'update' | 'share' | undefined): Sql | undefined {
+    if (mode === undefined || this.driver === 'sqlite') return undefined
+    if (mode === 'update') return sql.raw('for update')
+    return sql.raw(this.driver === 'pgsql' ? 'for share' : 'lock in share mode')
+  }
+
+  /** `select count(*) as aggregate …`. Orders, limit and offset are dropped; grouped or distinct queries are wrapped. */
+  compileAggregate(query: Builder<unknown>, fn: string, column: string | Expression): Sql {
+    const inner = query.clone()
+    inner.orders = []
+    inner.limitValue = undefined
+    inner.offsetValue = undefined
+    inner.lockMode = undefined
+    const target = column === '*' ? sql.raw('*') : this.wrap(column)
+    if (inner.groups.length || inner.distinctRows) {
+      if (fn === 'count') return sql`select count(*) as ${sql.id('aggregate')} from (${this.compileSelect(inner)}) as ${sql.id('temp_table')}`
+      if (column instanceof Expression) {
+        throw new LogicError(`${fn}() can't target a raw expression over a distinct or grouped query: select it as an aliased column instead.`)
+      }
+      if (!inner.columns.length) inner.columns = [column]
+      const unqualified = column.split('.').pop()!.trim()
+      return sql`select ${sql.raw(fn)}(${sql.id(unqualified)}) as ${sql.id('aggregate')} from (${this.compileSelect(inner)}) as ${sql.id('temp_table')}`
+    }
+    return sql`select ${sql.raw(fn)}(${target}) as ${sql.id('aggregate')} ${this.compileComponents(inner)}`
+  }
+
+  compileExists(query: Builder<unknown>): Sql {
+    return sql`select exists(${this.compileSelect(query)}) as ${sql.id('exists')}`
+  }
+
+  compileInsert(query: Builder<unknown>, rows: readonly Row[]): Sql {
+    if (rows.every((row) => !Object.keys(row).length)) {
+      const table = this.wrapTable(query.requireTable())
+      return this.driver === 'mysql' ? sql`insert into ${table} () values ()` : sql`insert into ${table} default values`
+    }
+    return sql`insert ${this.compileInsertBody(query, rows)}`
+  }
+
+  compileInsertOrIgnore(query: Builder<unknown>, rows: readonly Row[]): Sql {
+    const body = this.compileInsertBody(query, rows)
+    if (this.driver === 'mysql') return sql`insert ignore ${body}`
+    if (this.driver === 'sqlite') return sql`insert or ignore ${body}`
+    return sql`insert ${body} on conflict do nothing`
+  }
+
+  /** `into "table" ("a", "b") values (?, ?), (?, ?)`. Columns are the union of every row's keys; a missing key binds null. */
+  compileInsertBody(query: Builder<unknown>, rows: readonly Row[]): Sql {
+    const columns = [...new Set(rows.flatMap((row) => Object.keys(row)))]
+    const values = join(rows.map((row) => sql`(${join(columns.map((column) => this.parameter(row[column])))})`))
+    return sql`into ${this.wrapTable(query.requireTable())} (${this.columnize(columns)}) values ${values}`
+  }
+
+  compileInsertGetId(query: Builder<unknown>, row: Row, keyName: string): Sql {
+    const insert = this.compileInsert(query, [row])
+    return this.driver === 'pgsql' ? sql`${insert} returning ${this.wrap(keyName)}` : insert
+  }
+
+  compileUpsert(query: Builder<unknown>, rows: readonly Row[], uniqueBy: readonly string[], update: readonly string[]): Sql {
+    const insert = this.compileInsert(query, rows)
+    if (this.driver === 'mysql') {
+      const alias = 'laravel_upsert_alias'
+      const sets = join(update.map((column) => sql`${this.wrap(column)} = ${sql.id(alias, column)}`))
+      return sql`${insert} as ${sql.id(alias)} on duplicate key update ${sets}`
+    }
+    const sets = join(update.map((column) => sql`${this.wrap(column)} = ${sql.id('excluded', column)}`))
+    return sql`${insert} on conflict (${this.columnize(uniqueBy)}) do update set ${sets}`
+  }
+
+  compileUpdate(query: Builder<unknown>, values: Row): Sql {
+    this.assertSimpleMutation(query, 'update')
+    const sets = join(Object.entries(values).map(([column, value]) => sql`${this.wrap(column.split('.').pop()!)} = ${this.parameter(value)}`))
+    return clauses([
+      sql`update ${this.wrapTable(query.requireTable())} set ${sets}`,
+      this.compileWheres(query.wheres, 'where'),
+      ...this.mysqlOrderAndLimit(query),
+    ])
+  }
+
+  compileDelete(query: Builder<unknown>): Sql {
+    this.assertSimpleMutation(query, 'delete')
+    return clauses([
+      sql`delete from ${this.wrapTable(query.requireTable())}`,
+      this.compileWheres(query.wheres, 'where'),
+      ...this.mysqlOrderAndLimit(query),
+    ])
+  }
+
+  compileTruncate(query: Builder<unknown>): Sql[] {
+    const table = this.wrapTable(query.requireTable())
+    if (this.driver === 'pgsql') return [sql`truncate table ${table} restart identity cascade`]
+    if (this.driver === 'mysql') return [sql`truncate table ${table}`]
+    return [sql`delete from ${table}`]
+  }
+
+  compileRandom(): Expression {
+    return new Expression(this.driver === 'mysql' ? 'RAND()' : 'random()')
+  }
+
+  private assertSimpleMutation(query: Builder<unknown>, action: string): void {
+    if (query.joins.length || query.offsetValue !== undefined || (query.limitValue !== undefined && this.driver !== 'mysql')) {
+      throw new LogicError(`${action}() with joins, offset or (except on MySQL) limit isn't supported. Select the keys first, then ${action} with whereIn().`)
+    }
+  }
+
+  private mysqlOrderAndLimit(query: Builder<unknown>): Array<Sql | undefined> {
+    if (this.driver !== 'mysql') return []
+    return [
+      this.compileOrders(query),
+      query.limitValue === undefined ? undefined : sql`limit ${sql.lit(query.limitValue)}`,
+    ]
+  }
+}

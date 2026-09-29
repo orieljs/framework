@@ -1,0 +1,244 @@
+import { existsSync } from 'node:fs'
+import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { dirname } from 'node:path'
+import {
+  Router,
+  type Application,
+  type CommandContext,
+  type ConsoleKernel,
+  type MiddlewareReference,
+  type Route,
+} from '@orieljs/contracts'
+import { serve } from './server/serve'
+import type { RunningServer, ServeOptions } from './server/types'
+
+interface Io {
+  option(name: string): string | undefined
+  flag(name: string): boolean
+  info(message: string): void
+  line(message: string): void
+  warn(message: string): void
+  error(message: string): void
+}
+
+/**
+ * The closure command's `this` (the contract's CommandContext), with the options normalised: a value option that
+ * is absent (undefined, null, false or '') reads as undefined, and a flag is true only when set.
+ */
+function io(command: CommandContext): Io {
+  return {
+    option: (name) => {
+      const value: unknown = command.option(name)
+      return value === undefined || value === null || value === false || value === '' ? undefined : String(value)
+    },
+    flag: (name) => {
+      const value: unknown = command.option(name)
+      return value === true || value === 'true' || value === '1'
+    },
+    info: (message) => command.info(message),
+    line: (message) => command.line(message),
+    warn: (message) => command.warn(message),
+    error: (message) => command.error(message),
+  }
+}
+
+export interface RouteListRow {
+  /** 'GET|HEAD' */
+  readonly method: string
+  readonly uri: string
+  readonly name: string | null
+  /** 'PostController@show' or 'Closure' */
+  readonly action: string
+  readonly middleware: string[]
+}
+
+interface ListableRoute extends Route {
+  getActionName?(): string
+  gatherMiddleware?(): MiddlewareReference[]
+}
+
+const middlewareName = (reference: MiddlewareReference): string => (typeof reference === 'string' ? reference : reference.name)
+
+/** One row per route, sorted by URI (Laravel's default --sort=uri; ties keep registration order). */
+export function routeListRows(routes: readonly Route[]): RouteListRow[] {
+  const rows = routes.map((route) => {
+    const listable = route as ListableRoute
+    return {
+      method: route.methods.join('|'),
+      uri: route.uri,
+      name: route.getName() ?? null,
+      action: typeof listable.getActionName === 'function' ? listable.getActionName() : 'Closure',
+      middleware: typeof listable.gatherMiddleware === 'function' ? listable.gatherMiddleware().map(middlewareName) : [],
+    }
+  })
+  return rows.sort((a, b) => (a.uri < b.uri ? -1 : a.uri > b.uri ? 1 : 0))
+}
+
+export interface RouteListFilters {
+  method?: string
+  name?: string
+  path?: string
+  /** Comma-separated. */
+  exceptPath?: string
+}
+
+/** Laravel's RouteListCommand::filterRoute: substring matches, method compared uppercased. */
+export function filterRouteList(rows: readonly RouteListRow[], filters: RouteListFilters): RouteListRow[] {
+  const excluded = (filters.exceptPath ?? '').split(',').filter((path) => path !== '')
+  return rows.filter((row) => {
+    if (filters.name !== undefined && !(row.name ?? '').includes(filters.name)) return false
+    if (filters.path !== undefined && !row.uri.includes(filters.path)) return false
+    if (filters.method !== undefined && !row.method.includes(filters.method.toUpperCase())) return false
+    return !excluded.some((path) => row.uri.includes(path))
+  })
+}
+
+/**
+ * Laravel's route:list layout: the method column padded, the URI, a dotted leader, then `name › action`
+ * (closures show only the name), and a right-aligned "Showing [n] routes" footer.
+ */
+export function formatRouteList(rows: readonly RouteListRow[], width: number): string[] {
+  const methodWidth = Math.max(...rows.map((row) => row.method.length))
+  const lines = rows.map((row) => {
+    const spaces = ' '.repeat(Math.max(methodWidth + 6 - row.method.length, 0))
+    const action = row.action === 'Closure' ? (row.name ?? '') : row.name === null ? row.action : `${row.name} › ${row.action}`
+    const used = row.method.length + spaces.length + row.uri.length + action.length + 6 + (action === '' ? 0 : 1)
+    const dots = '.'.repeat(Math.max(width - used, 0))
+    return `  ${row.method} ${spaces}${row.uri}${dots === '' ? '' : ` ${dots}`}${action === '' ? '' : ` ${action}`}`
+  })
+  const count = `Showing [${rows.length}] ${rows.length === 1 ? 'route' : 'routes'}`
+  return [...lines, '', `${' '.repeat(Math.max(width - count.length - 2, 0))}${count}`]
+}
+
+/** The routes/api.ts that install:api writes (Laravel's api.stub, with the token guard). */
+export const API_ROUTES_STUB = `import { request, Route } from '@orieljs/framework'
+
+Route.get('/user', () => request().user()).middleware('auth:token')
+`
+
+/**
+ * Adds `api: 'routes/api.ts'` to withRouting() in bootstrap/app.ts: uncomments a commented `// api:` entry,
+ * else inserts it after the `web:` entry, else at the start of withRouting({, else adds a withRouting() call
+ * before create(). Returns the source unchanged when api is already there, and undefined when it can't tell where.
+ * (Function replacers, so a `$` in the file is never read as a replacement pattern.)
+ */
+export function addApiRouting(source: string): string | undefined {
+  const code = source.replace(/^[ \t]*\/\/.*$/gm, '')
+  if (/withRouting\(\s*\{[^}]*\bapi\s*:/.test(code)) return source
+  const commented = /^([ \t]*)\/\/\s*(api:\s*['"`][^'"`\n]*['"`],?)[ \t]*$/m.exec(source)
+  if (commented !== null) return source.replace(commented[0], () => `${commented[1]}${commented[2]}`)
+  const web = /^([ \t]*)web:\s*(['"`])[^'"`\n]*\2[ \t]*,?[ \t]*$/m.exec(source)
+  if (web !== null) {
+    const line = web[0].trimEnd()
+    return source.replace(web[0], () => `${line.endsWith(',') ? line : `${line},`}\n${web[1]}api: 'routes/api.ts',`)
+  }
+  const inline = /withRouting\(\s*\{/.exec(source)
+  if (inline !== null) return source.replace(inline[0], () => `${inline[0]} api: 'routes/api.ts',`)
+  const create = /^([ \t]*)\.create\(\)/m.exec(source)
+  if (create !== null) return source.replace(create[0], () => `${create[1]}.withRouting({ api: 'routes/api.ts' })\n${create[0]}`)
+  return undefined
+}
+
+export interface HttpCommandOptions {
+  /** Replaces serve() (tests). */
+  serve?: (app: Application, options: ServeOptions) => Promise<RunningServer>
+  /** The terminal width for route:list. Default: process.stdout.columns, else 120. */
+  terminalWidth?: () => number
+}
+
+/** Registers `serve`, `route:list` and `install:api` as closure commands (PC1). */
+export function registerHttpCommands(kernel: ConsoleKernel, app: Application, options: HttpCommandOptions = {}): void {
+  const serveApp = options.serve ?? serve
+  const terminalWidth = options.terminalWidth ?? (() => process.stdout.columns ?? 120)
+
+  kernel
+    .command(
+      'serve {--host=127.0.0.1 : The host address to serve the application on} {--port= : The port to serve the application on}',
+      async function (this: CommandContext) {
+        const out = io(this)
+        const port = out.option('port')
+        if (port !== undefined && !/^\d+$/.test(port)) {
+          out.error('The --port option must be a number.')
+          return 1
+        }
+        const server = await serveApp(app, {
+          hostname: out.option('host') ?? '127.0.0.1',
+          ...(port !== undefined && { port: Number(port) }),
+          onListen: (running) => {
+            out.info(`Server running on [${running.url}].`)
+            out.line('Press Ctrl+C to stop the server')
+          },
+        })
+        await server.closed
+        return 0
+      },
+    )
+    .purpose('Serve the application on the Oriel development server')
+
+  kernel
+    .command(
+      'route:list {--method= : Filter the routes by method} {--name= : Filter the routes by name} ' +
+        '{--path= : Only show routes matching the given path pattern} ' +
+        '{--except-path= : Do not display the routes matching the given path pattern} ' +
+        '{--reverse : Reverse the ordering of the routes} {--json : Output the route list as JSON}',
+      function (this: CommandContext) {
+        const out = io(this)
+        if (!app.bound(Router)) {
+          out.error('The router is not available. Is the Routing service provider registered?')
+          return 1
+        }
+        const all = routeListRows(app.make(Router).getRoutes())
+        if (all.length === 0) {
+          out.error("Your application doesn't have any routes.")
+          return 0
+        }
+        const rows = filterRouteList(all, {
+          ...(out.option('method') !== undefined && { method: out.option('method') }),
+          ...(out.option('name') !== undefined && { name: out.option('name') }),
+          ...(out.option('path') !== undefined && { path: out.option('path') }),
+          ...(out.option('except-path') !== undefined && { exceptPath: out.option('except-path') }),
+        })
+        if (rows.length === 0) {
+          out.error("Your application doesn't have any routes matching the given criteria.")
+          return 0
+        }
+        if (out.flag('reverse')) rows.reverse()
+        if (out.flag('json')) {
+          out.line(JSON.stringify(rows))
+          return 0
+        }
+        for (const line of formatRouteList(rows, terminalWidth())) out.line(line)
+        return 0
+      },
+    )
+    .purpose('List all registered routes')
+
+  kernel
+    .command('install:api {--force : Overwrite any existing API routes file}', async function (this: CommandContext) {
+      const out = io(this)
+      const routesFile = app.basePath('routes/api.ts')
+      if (existsSync(routesFile) && !out.flag('force')) {
+        out.error('API routes file already exists.')
+      } else {
+        await mkdir(dirname(routesFile), { recursive: true })
+        await writeFile(routesFile, API_ROUTES_STUB)
+        out.info('Published API routes file.')
+      }
+
+      const bootstrapFile = app.bootstrapPath('app.ts')
+      const source = existsSync(bootstrapFile) ? await readFile(bootstrapFile, 'utf8') : undefined
+      const updated = source === undefined ? undefined : addApiRouting(source)
+      if (updated === undefined) {
+        out.warn(
+          'Unable to automatically add API route definition to bootstrap file. ' +
+            "Add api: 'routes/api.ts' to withRouting() in bootstrap/app.ts.",
+        )
+      } else if (updated !== source) {
+        await writeFile(bootstrapFile, updated)
+      }
+
+      out.info('API scaffolding installed. Run [oriel migrate] to create the personal access tokens table.')
+      return 0
+    })
+    .purpose('Create an API routes file and prepare the application for API authentication')
+}

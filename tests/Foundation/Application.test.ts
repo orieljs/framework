@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import {
   Application as ApplicationToken, ClassRegistry as ClassRegistryToken, ConfigRepository, Container as ContainerToken, HttpKernel, token,
@@ -213,4 +214,9 @@ describe('handle + terminate', () => {
     await app.terminate()
     expect(log).toEqual([1, 2])
   })
+})
+
+test('the application version matches the framework package', async () => {
+  const { version } = JSON.parse(readFileSync('src/Oriel/Framework/package.json', 'utf8'))
+  expect(new Application(process.cwd()).version).toBe(version)
 })

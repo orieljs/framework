@@ -1,9 +1,9 @@
 {
   "name": "@orieljs/collections",
-  "version": "0.1.0-alpha.0",
+  "version": "0.1.0-alpha.1",
   "description": "Laravel-style Collection and LazyCollection for TypeScript.",
   "type": "module",
-  "license": "MIT",
+  "license": "Apache-2.0",
   "sideEffects": false,
   "repository": {
     "type": "git",
@@ -31,10 +31,12 @@
     }
   },
   "files": [
-    "dist"
+    "dist",
+    "LICENSE",
+    "NOTICE"
   ],
   "scripts": {
-    "build": "tsup"
+    "build": "tsup && node ../../../scripts/copy-license.mjs"
   },
   "dependencies": {
     "@orieljs/contracts": "workspace:*"

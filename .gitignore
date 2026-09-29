@@ -6,3 +6,6 @@ coverage/
 .env
 !tests/fixtures/**/.env
 .DS_Store
+tests/**/.tmp-app-*
+src/Oriel/*/LICENSE
+src/Oriel/*/NOTICE

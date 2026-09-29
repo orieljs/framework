@@ -8,6 +8,32 @@ export interface Command {
   handle(): number | void | Promise<number | void>
 }
 
+export type OptionValue = string | boolean | string[] | undefined
+
+/** `this` inside a closure command (Laravel's Command API). */
+export interface CommandContext extends Command {
+  argument(name: string): string | string[] | undefined
+  arguments(): Record<string, string | string[]>
+  option(name: string): OptionValue
+  options(): Record<string, OptionValue>
+  info(message: string): void
+  line(message?: string): void
+  comment(message: string): void
+  warn(message: string): void
+  error(message: string): void
+  newLine(count?: number): void
+  table(headers: string[], rows: string[][]): void
+  ask(question: string, defaultValue?: string): Promise<string>
+  secret(question: string): Promise<string>
+  confirm(question: string, defaultValue?: boolean): Promise<boolean>
+  choice(question: string, choices: string[], defaultIndex?: number): Promise<string>
+}
+
+/** What ConsoleKernel.command() returns. */
+export interface ClosureCommand extends CommandContext {
+  purpose(description: string): this
+}
+
 export interface ConsoleKernel {
   /** Returns the exit code. */
   handle(argv: string[]): Promise<number>
@@ -15,6 +41,10 @@ export interface ConsoleKernel {
   /** Output buffered from the last call(). */
   output(): string
   all(): Record<string, Command>
+  /** Register command classes or instances (components call this from their provider's boot()). */
+  register(...commands: Array<Command | (new () => Command)>): void
+  /** Closure command, like Artisan::command() in routes/console.ts. `this` is the command (argument(), info(), …). */
+  command(signature: string, handler: (this: CommandContext, ...args: unknown[]) => number | void | Promise<number | void>): ClosureCommand
 }
 export const ConsoleKernel = token<ConsoleKernel>('Console.Kernel')
 

@@ -1,0 +1,286 @@
+import { setTimeout as sleep } from 'node:timers/promises'
+import {
+  ConfigRepository,
+  ExceptionHandler,
+  HttpKernel,
+  HttpRequest,
+  MiddlewareCallbacks,
+  Router,
+  type Middleware,
+  type MiddlewareConfigurator,
+  type Next,
+} from '@orieljs/contracts'
+import { Container, currentContainer, inject } from '@orieljs/container'
+import { Repository } from '@orieljs/config'
+import { Application } from '@orieljs/foundation'
+import {
+  applyMiddlewareCallbacks,
+  ConvertEmptyStringsToNull,
+  IncomingRequest,
+  Kernel,
+  setClientAddress,
+  TrimStrings,
+  type MiddlewareConfiguration,
+} from '@orieljs/http'
+import { PipelineServiceProvider } from '@orieljs/pipeline'
+import { BaseRouter } from '@orieljs/routing'
+import { afterEach, describe, expect, test, vi } from 'vitest'
+import { recordingHandler } from '../Routing/support'
+
+afterEach(() => {
+  Container.setInstance(undefined)
+  vi.restoreAllMocks()
+})
+
+const log: string[] = []
+afterEach(() => void (log.length = 0))
+
+class Outer implements Middleware {
+  async handle(request: HttpRequest, next: Next) {
+    log.push('outer:before')
+    const response = await next(request)
+    log.push(`outer:after:${response.status}`)
+    return response
+  }
+  async terminate(request: HttpRequest, response: Response) {
+    log.push(`outer:terminate:${request.path()}:${response.status}`)
+  }
+}
+class Inner implements Middleware {
+  async handle(request: HttpRequest, next: Next) {
+    log.push('inner')
+    return next(request)
+  }
+}
+class RouteLevel implements Middleware {
+  async handle(request: HttpRequest, next: Next) {
+    return next(request)
+  }
+  async terminate() {
+    log.push(`route:terminate:${inject(HttpRequest).path()}`)
+  }
+}
+
+async function setup(config: Record<string, unknown> = {}) {
+  const app = new Application('/tmp/oriel-kernel')
+  app.instance(ConfigRepository, new Repository(config))
+  await app.register(PipelineServiceProvider)
+  const router = new BaseRouter(app)
+  app.instance(Router, router)
+  const kernel = new Kernel(app)
+  app.instance(HttpKernel, kernel)
+  return { app, router, kernel }
+}
+
+const post = (url: string, body: unknown) =>
+  new Request(`http://localhost${url}`, { method: 'POST', body: JSON.stringify(body), headers: { 'content-type': 'application/json' } })
+
+describe('handling a request', () => {
+  test('the request is an IncomingRequest bound in the scope and loaded before any middleware', async () => {
+    const { app, router } = await setup()
+    router.post('/echo', () => {
+      const request = inject(HttpRequest)
+      return { isIncoming: request instanceof IncomingRequest, name: request.input('name') }
+    })
+    const response = await app.handle(post('/echo', { name: 'Ann' }))
+    expect(await response.json()).toEqual({ isIncoming: true, name: 'Ann' })
+  })
+
+  test('the default global middleware trim strings (not passwords) and turn empty strings into null', async () => {
+    const { app, router, kernel } = await setup()
+    expect(kernel.getGlobalMiddleware()).toEqual([TrimStrings, ConvertEmptyStringsToNull])
+    router.post('/form', () => inject(HttpRequest).all())
+    const response = await app.handle(post('/form?q=%20hi%20', { name: '  Ann\u200B ', password: ' secret ', bio: '', tags: [' a ', ''] }))
+    expect(await response.json()).toEqual({ q: 'hi', name: 'Ann', password: ' secret ', bio: null, tags: ['a', null] })
+  })
+
+  test('_method spoofing reaches the router', async () => {
+    const { app, router } = await setup()
+    router.put('/posts/{post}', (id: string) => `updated ${id}`)
+    const response = await app.handle(
+      new Request('http://localhost/posts/4', {
+        method: 'POST',
+        body: '_method=PUT',
+        headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      }),
+    )
+    expect(await response.text()).toBe('updated 4')
+  })
+
+  test('global middleware run in order around the router; append/prepend skip duplicates', async () => {
+    const { app, router, kernel } = await setup()
+    kernel.setGlobalMiddleware([Inner]).prependMiddleware(Outer).appendMiddleware(Inner)
+    expect(kernel.getGlobalMiddleware()).toEqual([Outer, Inner])
+    expect(kernel.hasMiddleware(Outer)).toBe(true)
+    router.get('/', () => 'home')
+    await app.handle(new Request('http://localhost/'))
+    expect(log).toEqual(['outer:before', 'inner', 'outer:after:200'])
+  })
+
+  test('concurrent requests each see their own request and parameters', async () => {
+    const { app, router } = await setup()
+    router.get('/wait/{ms}', async (ms: string) => {
+      await sleep(Number(ms))
+      return `${ms}:${inject(HttpRequest).path()}`
+    })
+    const [slow, fast] = await Promise.all([
+      app.handle(new Request('http://localhost/wait/25')),
+      app.handle(new Request('http://localhost/wait/0')),
+    ])
+    expect([await slow.text(), await fast.text()]).toEqual(['25:wait/25', '0:wait/0'])
+  })
+
+  test('HEAD responses keep the status and headers but drop the body', async () => {
+    const { app, router } = await setup()
+    router.get('/page', () => new Response('body', { headers: { 'x-page': '1' } }))
+    const response = await app.handle(new Request('http://localhost/page', { method: 'HEAD' }))
+    expect([response.status, response.headers.get('x-page'), await response.text()]).toEqual([200, '1', ''])
+  })
+
+  test('HEAD responses cancel the dropped body so streams such as open files are released', async () => {
+    const { app, router } = await setup()
+    const cancelled = vi.fn()
+    router.get('/file', () => new Response(new ReadableStream({ pull: () => undefined, cancel: cancelled })))
+    const response = await app.handle(new Request('http://localhost/file', { method: 'HEAD' }))
+    expect(response.body).toBeNull()
+    expect(cancelled).toHaveBeenCalledOnce()
+  })
+
+  test('calling handle() outside a request scope opens one', async () => {
+    const { app, router, kernel } = await setup()
+    router.get('/x', () => inject(HttpRequest).path())
+    expect(await (await app.run(() => kernel.handle(new Request('http://localhost/x')))).text()).toBe('x')
+    expect(app.bound(HttpRequest)).toBe(false)
+  })
+
+  test('trusted proxies come from config http.trusted_proxies', async () => {
+    const { app, router } = await setup({ http: { trusted_proxies: '10.0.0.0/8' } })
+    router.get('/ip', () => inject(HttpRequest).ip() ?? 'none')
+    const raw = new Request('http://localhost/ip', { headers: { 'x-forwarded-for': '203.0.113.5' } })
+    setClientAddress(raw, '10.0.0.9')
+    expect(await (await app.handle(raw)).text()).toBe('203.0.113.5')
+  })
+})
+
+describe('errors', () => {
+  test('a 404 from the router is rendered at the innermost stage; outer middleware see the response; reported once', async () => {
+    const { app, kernel } = await setup()
+    const handler = recordingHandler()
+    app.instance(ExceptionHandler, handler)
+    kernel.setGlobalMiddleware([Outer])
+    const response = await app.handle(new Request('http://localhost/missing'))
+    expect(response.status).toBe(404)
+    expect(log).toEqual(['outer:before', 'outer:after:404'])
+    expect(handler.reported).toHaveLength(1)
+  })
+
+  test('an error thrown by a controller renders inside the route stage, once', async () => {
+    const { app, router, kernel } = await setup()
+    const handler = recordingHandler()
+    app.instance(ExceptionHandler, handler)
+    kernel.setGlobalMiddleware([Outer])
+    router.get('/boom', () => { throw Object.assign(new Error('bad'), { status: 418 }) })
+    expect((await app.handle(new Request('http://localhost/boom'))).status).toBe(418)
+    expect(log).toEqual(['outer:before', 'outer:after:418'])
+    expect(handler.reported).toHaveLength(1)
+  })
+
+  test('without an ExceptionHandler, errors become a plain 500 and are logged to the console', async () => {
+    const { app, router } = await setup()
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    router.get('/boom', () => { throw new Error('bad') })
+    const response = await app.handle(new Request('http://localhost/boom'))
+    expect([response.status, await response.text()]).toEqual([500, 'Server Error'])
+    expect(logged).toHaveBeenCalledOnce()
+  })
+
+  test('an error while building the request goes through the ExceptionHandler', async () => {
+    const { app } = await setup()
+    const handler = recordingHandler()
+    app.instance(ExceptionHandler, handler)
+    app.instance(ConfigRepository, new Repository({ http: { get trusted_proxies(): string { throw new Error('bad config') } } }))
+    const response = await app.handle(new Request('http://localhost/x'))
+    expect([response.status, await response.json()]).toEqual([500, { message: 'bad config' }])
+    expect(handler.reported).toHaveLength(1)
+  })
+
+  test('a handler that fails while rendering still gives a plain 500', async () => {
+    const { app, router } = await setup()
+    vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    app.instance(ExceptionHandler, {
+      report: async () => undefined,
+      shouldReport: () => true,
+      render: async () => { throw new Error('render failed') },
+    })
+    router.get('/boom', () => { throw new Error('bad') })
+    expect((await app.handle(new Request('http://localhost/boom'))).status).toBe(500)
+  })
+})
+
+describe('terminate()', () => {
+  test('runs global and route middleware terminate() in the request scope, then the app terminating callbacks', async () => {
+    const { app, router, kernel } = await setup()
+    kernel.setGlobalMiddleware([Outer])
+    router.get('/done', () => 'ok').middleware(RouteLevel)
+    app.terminating(() => void log.push('app:terminating'))
+    const raw = new Request('http://localhost/done')
+    const response = await app.handle(raw)
+    log.length = 0
+    await kernel.terminate(raw, response)
+    expect(log).toEqual(['outer:terminate:done:200', 'route:terminate:done', 'app:terminating'])
+    log.length = 0
+    await kernel.terminate(raw, response)
+    expect(log).toEqual(['app:terminating'])
+  })
+})
+
+describe('terminate() scope', () => {
+  test('terminate() runs the app terminating callbacks inside the request scope', async () => {
+    const { app, router, kernel } = await setup()
+    router.get('/scoped', () => 'ok')
+    const seen: unknown[] = []
+    app.terminating(() => void seen.push(currentContainer()))
+    const raw = new Request('http://localhost/scoped')
+    const response = await app.handle(raw)
+    seen.length = 0
+    await kernel.terminate(raw, response)
+    expect(seen).toHaveLength(1)
+    expect(seen[0]).toBeDefined()
+    expect(seen[0]).not.toBe(app)
+  })
+})
+
+describe('withMiddleware() callbacks', () => {
+  test('the configurator edits global middleware, groups, aliases and the csrf/guest config', async () => {
+    const { app, router, kernel } = await setup({ http: { csrf_except: ['stripe/*'] } })
+    router.middlewareGroup('web', [Inner, 'session'])
+    const redirect = () => '/signin'
+    app.instance(MiddlewareCallbacks, [
+      (m: unknown) =>
+        (m as MiddlewareConfigurator)
+          .append(Outer)
+          .prepend(Inner)
+          .web({ prepend: [Outer], remove: [Inner], append: [RouteLevel] })
+          .api({ append: [Inner] })
+          .alias({ route: RouteLevel })
+          .group('custom', ['route', Inner])
+          .validateCsrfTokens({ except: ['webhooks/*'] })
+          .redirectGuestsTo(redirect),
+      (m: unknown) => (m as MiddlewareConfiguration).redirectUsersTo('/dashboard'),
+    ])
+    applyMiddlewareCallbacks(app, kernel)
+    expect(kernel.getGlobalMiddleware()).toEqual([Inner, TrimStrings, ConvertEmptyStringsToNull, Outer])
+    expect(router.getMiddlewareGroups()).toEqual({ web: [Outer, 'session', RouteLevel], api: [Inner], custom: ['route', Inner] })
+    expect(router.getMiddleware()).toEqual({ route: RouteLevel })
+    const config = app.make(ConfigRepository)
+    expect(config.get('http.csrf_except')).toEqual(['stripe/*', 'webhooks/*'])
+    expect(config.get('http.redirect_guests_to')).toBe(redirect)
+    expect(config.get('http.redirect_users_to')).toBe('/dashboard')
+  })
+
+  test('does nothing without callbacks', async () => {
+    const { app, kernel } = await setup()
+    applyMiddlewareCallbacks(app, kernel)
+    expect(kernel.getGlobalMiddleware()).toEqual([TrimStrings, ConvertEmptyStringsToNull])
+  })
+})

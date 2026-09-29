@@ -1,15 +1,24 @@
 import { execFileSync } from 'node:child_process'
-import { mkdtempSync, readFileSync, existsSync, mkdirSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { expect, test } from 'vitest'
+import { afterEach, expect, test } from 'vitest'
 
 const script = join(import.meta.dirname, '../../scripts/new-component.mjs')
+const dirs: string[] = []
+afterEach(() => {
+  for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true })
+})
+function tempRoot() {
+  const dir = mkdtempSync(join(tmpdir(), 'oriel-'))
+  dirs.push(dir)
+  return dir
+}
 const run = (root: string, ...args: string[]) =>
   execFileSync('node', [script, ...args], { env: { ...process.env, ORIEL_ROOT: root }, stdio: 'pipe' })
 
 test('creates a component package with workspace deps', () => {
-  const root = mkdtempSync(join(tmpdir(), 'oriel-'))
+  const root = tempRoot()
   run(root, 'Cache', '@orieljs/contracts', '@orieljs/support')
   const pkg = JSON.parse(readFileSync(join(root, 'src/Oriel/Cache/package.json'), 'utf8'))
   expect(pkg.name).toBe('@orieljs/cache')
@@ -22,7 +31,7 @@ test('creates a component package with workspace deps', () => {
 })
 
 test('new packages are publishable and share the framework version', () => {
-  const root = mkdtempSync(join(tmpdir(), 'oriel-'))
+  const root = tempRoot()
   mkdirSync(join(root, 'src/Oriel/Framework'), { recursive: true })
   writeFileSync(join(root, 'src/Oriel/Framework/package.json'), JSON.stringify({ name: '@orieljs/framework', version: '0.1.0-alpha.3' }))
   run(root, 'Cache')
@@ -32,28 +41,30 @@ test('new packages are publishable and share the framework version', () => {
   expect(pkg.repository).toEqual({ type: 'git', url: 'git+https://github.com/orieljs/framework.git', directory: 'src/Oriel/Cache' })
   expect(pkg.engines).toEqual({ node: '>=22' })
   expect(pkg.types).toBe('./dist/index.d.ts')
+  expect(pkg.files).toEqual(['dist', 'LICENSE', 'NOTICE'])
+  expect(pkg.scripts.build).toBe('tsup && node ../../../scripts/copy-license.mjs')
   expect(pkg.publishConfig).toEqual({ access: 'public', exports: { '.': { types: './dist/index.d.ts', import: './dist/index.js' } } })
 })
 
 test('without a Framework package the version starts at 0.0.0', () => {
-  const root = mkdtempSync(join(tmpdir(), 'oriel-'))
+  const root = tempRoot()
   run(root, 'Cache')
   expect(JSON.parse(readFileSync(join(root, 'src/Oriel/Cache/package.json'), 'utf8')).version).toBe('0.0.0')
 })
 
 test('rejects non-StudlyCase names', () => {
-  const root = mkdtempSync(join(tmpdir(), 'oriel-'))
+  const root = tempRoot()
   expect(() => run(root, 'cache')).toThrow()
 })
 
 test('refuses to overwrite an existing component', () => {
-  const root = mkdtempSync(join(tmpdir(), 'oriel-'))
+  const root = tempRoot()
   mkdirSync(join(root, 'src/Oriel/Cache'), { recursive: true })
   expect(() => run(root, 'Cache')).toThrow()
 })
 
 test('registers the component as a root devDependency', () => {
-  const root = mkdtempSync(join(tmpdir(), 'oriel-'))
+  const root = tempRoot()
   writeFileSync(
     join(root, 'package.json'),
     JSON.stringify({ name: 'root', devDependencies: { vitest: '5.0.1' } }, null, 2) + '\n'

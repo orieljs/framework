@@ -1,0 +1,25 @@
+import type { RuleCallback, Rules, ValidationFactory } from '@orieljs/contracts'
+import type { BuiltinRule } from './parse'
+import { builtinRules } from './registry'
+import { ValidatorImpl } from './Validator'
+
+export class ValidationFactoryImpl implements ValidationFactory {
+  private readonly extended: Record<string, BuiltinRule> = {}
+
+  make(
+    data: Record<string, unknown>,
+    rules: Rules,
+    messages: Record<string, string> = {},
+    attributes: Record<string, string> = {},
+  ): ValidatorImpl {
+    return new ValidatorImpl(data, rules, messages, attributes, { ...builtinRules, ...this.extended })
+  }
+
+  extend(name: string, callback: RuleCallback, message?: string): void {
+    this.extended[name] = {
+      validate: (ctx) => callback(ctx.attribute, ctx.value, ctx.parameters, ctx.data),
+      messageKey: () => name,
+      defaultMessage: message ?? 'The :attribute field is invalid.',
+    }
+  }
+}

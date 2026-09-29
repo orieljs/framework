@@ -34,6 +34,10 @@ export interface QueuePayload {
   pushedAt: number
   batchId?: string
   chain?: QueuePayload[]
+  /** Unix ms after which the job fails instead of retrying. */
+  retryUntil?: number
+  /** Mark the job failed (instead of releasing it) when it times out. */
+  failOnTimeout?: boolean
 }
 
 export interface QueueJob {

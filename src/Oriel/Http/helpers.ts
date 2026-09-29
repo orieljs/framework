@@ -1,0 +1,67 @@
+import {
+  HttpRequest,
+  Redirector,
+  ResponseFactory,
+  UrlGenerator,
+  type BodyInit,
+  type HeadersInit,
+  type RedirectResponse,
+} from '@orieljs/contracts'
+import { inject } from '@orieljs/container'
+import { HttpException, HttpResponseException } from './errors'
+
+/** request() → the current HttpRequest; request('key', default) → its input. */
+export function request(): HttpRequest
+export function request<T = unknown>(key: string, defaultValue?: T): T
+export function request(key?: string, defaultValue?: unknown): unknown {
+  const current = inject(HttpRequest)
+  return key === undefined ? current : current.input(key, defaultValue)
+}
+
+/** response() → the ResponseFactory; response(content, status, headers) → a Response. */
+export function response(): ResponseFactory
+export function response(content: BodyInit | null, status?: number, headers?: HeadersInit): Response
+export function response(content?: BodyInit | null, status?: number, headers?: HeadersInit): ResponseFactory | Response {
+  const factory = inject(ResponseFactory)
+  return content === undefined ? factory : factory.make(content, status, headers)
+}
+
+/** redirect() → the Redirector; redirect('/path', status) → a RedirectResponse. */
+export function redirect(): Redirector
+export function redirect(to: string, status?: number): RedirectResponse
+export function redirect(to?: string, status?: number): Redirector | RedirectResponse {
+  const redirector = inject(Redirector)
+  return to === undefined ? redirector : redirector.to(to, status)
+}
+
+/** Redirect to the previous URL (same argument order as Redirector.back()). */
+export function back(fallback?: string, status?: number): RedirectResponse {
+  return inject(Redirector).back(fallback, status)
+}
+
+/** url() → the UrlGenerator; url('/path', query, absolute) → a URL. */
+export function url(): UrlGenerator
+export function url(path: string, query?: Record<string, unknown>, absolute?: boolean): string
+export function url(path?: string, query?: Record<string, unknown>, absolute?: boolean): UrlGenerator | string {
+  const generator = inject(UrlGenerator)
+  return path === undefined ? generator : generator.to(path, query, absolute)
+}
+
+/** The URL of a named route. */
+export function route(name: string, parameters?: unknown, absolute?: boolean): string {
+  return inject(UrlGenerator).route(name, parameters, absolute)
+}
+
+/** abort(404), abort(403, 'Nope', headers), or abort(response) to send a ready response. */
+export function abort(status: number | Response, message = '', headers: Record<string, string> = {}): never {
+  if (status instanceof Response) throw new HttpResponseException(status)
+  throw new HttpException(status, message, headers)
+}
+
+export function abortIf(condition: unknown, status: number | Response, message = '', headers: Record<string, string> = {}): void {
+  if (condition) abort(status, message, headers)
+}
+
+export function abortUnless(condition: unknown, status: number | Response, message = '', headers: Record<string, string> = {}): void {
+  if (!condition) abort(status, message, headers)
+}

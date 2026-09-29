@@ -1,0 +1,273 @@
+import type { CacheManager as CacheManagerContract, Lock } from '@orieljs/contracts'
+import { CacheManager, Schedule } from '@orieljs/contracts'
+import { Container } from '@orieljs/container'
+import {
+  BufferedConsoleOutput,
+  Kernel,
+  QueuedConsoleInput,
+  ScheduleImpl,
+  ScheduleListCommand,
+  ScheduleRunCommand,
+  ScheduleWorkCommand,
+} from '@orieljs/console'
+import { describe, expect, test } from 'vitest'
+
+/** An in-memory lock store: a second get() on a name already held returns false, like a real cache lock. */
+function fakeCacheManager(): CacheManagerContract {
+  const held = new Set<string>()
+  return {
+    lock: (name: string): Lock => ({
+      get: async () => {
+        if (held.has(name)) return false
+        held.add(name)
+        return true
+      },
+      block: async () => true,
+      release: async () => {
+        held.delete(name)
+        return true
+      },
+      forceRelease: async () => {
+        held.delete(name)
+      },
+      owner: () => 'test',
+    }),
+  } as unknown as CacheManagerContract
+}
+
+// withoutOverlapping()/onOneServer() on a closure event with no name() throws, so every event below names itself
+// first (schedule.call(...).name('x').withoutOverlapping()).
+describe('withoutOverlapping()', () => {
+  test('a second concurrent run() is skipped while the first is in-flight', async () => {
+    const container = new Container()
+    container.instance(CacheManager, fakeCacheManager())
+    let concurrent = 0
+    let maxConcurrent = 0
+    const event = new ScheduleImpl()
+      .call(async () => {
+        concurrent++
+        maxConcurrent = Math.max(maxConcurrent, concurrent)
+        await new Promise((resolve) => setTimeout(resolve, 10))
+        concurrent--
+      })
+      .name('overlap-concurrent')
+      .withoutOverlapping()
+    await container.run(() => Promise.all([event.run(), event.run()]))
+    expect(maxConcurrent).toBe(1)
+  })
+
+  test('runs normally when CacheManager is not bound', async () => {
+    const container = new Container()
+    let ran = 0
+    const event = new ScheduleImpl()
+      .call(() => void ran++)
+      .name('overlap-not-bound')
+      .withoutOverlapping()
+    await container.run(() => event.run())
+    expect(ran).toBe(1)
+  })
+})
+
+describe('onOneServer()', () => {
+  test('only one of two "servers" runs it for the same minute', async () => {
+    const container = new Container()
+    container.instance(CacheManager, fakeCacheManager())
+    let ran = 0
+    const event = new ScheduleImpl()
+      .call(() => void ran++)
+      .name('one-server')
+      .onOneServer()
+    await container.run(() => Promise.all([event.run(), event.run()]))
+    expect(ran).toBe(1)
+  })
+
+  test('runs normally when CacheManager is not bound', async () => {
+    const container = new Container()
+    let ran = 0
+    const event = new ScheduleImpl()
+      .call(() => void ran++)
+      .name('one-server-not-bound')
+      .onOneServer()
+    await container.run(() => event.run())
+    expect(ran).toBe(1)
+  })
+})
+
+function setup() {
+  const app = new Container()
+  const schedule = new ScheduleImpl()
+  app.instance(Schedule, schedule)
+  const output = new BufferedConsoleOutput()
+  const kernel = new Kernel(app, { output, input: new QueuedConsoleInput() })
+  return { app, schedule, output, kernel }
+}
+
+describe('ScheduleRunCommand', () => {
+  test('prints a message and exits 0 when nothing is due', async () => {
+    const { kernel, output } = setup()
+    kernel.register(ScheduleRunCommand)
+    expect(await kernel.handle(['schedule:run'])).toBe(0)
+    expect(output.stdout).toContain('No scheduled commands are ready to run.')
+  })
+
+  test('runs every due event and reports a per-event failure without stopping the rest', async () => {
+    const { kernel, output, schedule } = setup()
+    const ran: string[] = []
+    schedule
+      .call(() => void ran.push('one'))
+      .everyMinute()
+      .name('one')
+    schedule
+      .call(() => {
+        throw new Error('boom')
+      })
+      .everyMinute()
+      .name('two')
+    schedule
+      .call(() => void ran.push('three'))
+      .everyMinute()
+      .name('three')
+    kernel.register(ScheduleRunCommand)
+    expect(await kernel.handle(['schedule:run'])).toBe(0)
+    expect(ran).toEqual(['one', 'three'])
+    expect(output.stderr).toContain('boom')
+  })
+
+  test('starts background events without waiting on each, then awaits them all before returning', async () => {
+    const { kernel, schedule } = setup()
+    const order: string[] = []
+    schedule
+      .call(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 10))
+        order.push('background')
+      })
+      .everyMinute()
+      .name('background')
+      .runInBackground()
+    schedule
+      .call(() => void order.push('foreground'))
+      .everyMinute()
+      .name('foreground')
+    kernel.register(ScheduleRunCommand)
+    expect(await kernel.handle(['schedule:run'])).toBe(0)
+    // The background task was started before the foreground one but only finishes after schedule:run awaits it.
+    expect(order).toEqual(['foreground', 'background'])
+  })
+
+  test('a background event that throws is reported without stopping the rest', async () => {
+    const { kernel, output, schedule } = setup()
+    let ranForeground = false
+    schedule
+      .call(async () => {
+        throw new Error('background boom')
+      })
+      .everyMinute()
+      .name('background-failure')
+      .runInBackground()
+    schedule
+      .call(() => void (ranForeground = true))
+      .everyMinute()
+      .name('foreground-after')
+    kernel.register(ScheduleRunCommand)
+    expect(await kernel.handle(['schedule:run'])).toBe(0)
+    expect(ranForeground).toBe(true)
+    expect(output.stderr).toContain('background boom')
+  })
+})
+
+describe('ScheduleListCommand', () => {
+  test('says so when nothing is scheduled', async () => {
+    const { kernel, output } = setup()
+    kernel.register(ScheduleListCommand)
+    expect(await kernel.handle(['schedule:list'])).toBe(0)
+    expect(output.stdout).toContain('No scheduled tasks have been defined.')
+  })
+
+  test('lists every event with its summary and cron expression', async () => {
+    const { kernel, output, schedule } = setup()
+    schedule.command('mail:send').dailyAt('9:0')
+    kernel.register(ScheduleListCommand)
+    await kernel.handle(['schedule:list'])
+    expect(output.stdout).toContain('mail:send')
+    expect(output.stdout).toContain('0 9 * * *')
+  })
+})
+
+describe('ScheduleWorkCommand', () => {
+  test('runs due events once per loop and stops when the signal is aborted', async () => {
+    const app = new Container()
+    const schedule = new ScheduleImpl()
+    app.instance(Schedule, schedule)
+    const output = new BufferedConsoleOutput()
+    const ticks: number[] = []
+    schedule.call(() => void ticks.push(Date.now())).everyMinute()
+
+    const controller = new AbortController()
+    let sleeps = 0
+    const sleep = async (ms: number) => {
+      sleeps++
+      expect(ms).toBeGreaterThanOrEqual(0)
+      expect(ms).toBeLessThanOrEqual(60_000)
+      controller.abort()
+    }
+    const kernel = new Kernel(app, { output, input: new QueuedConsoleInput() })
+    kernel.register(new ScheduleWorkCommand({ sleep, signal: controller.signal }))
+    expect(await kernel.handle(['schedule:work'])).toBe(0)
+    expect(ticks).toHaveLength(1)
+    expect(sleeps).toBe(1)
+    expect(output.stdout).toContain('Running scheduled tasks every minute.')
+  })
+
+  test('runs once per minute: a wake inside the same minute does not run again', async () => {
+    const app = new Container()
+    const schedule = new ScheduleImpl()
+    app.instance(Schedule, schedule)
+    let ran = 0
+    schedule.call(() => void ran++).everyMinute()
+
+    const minute = Date.parse('2024-06-01T14:30:00Z')
+    // Loop 1 at 14:30:05 runs; loop 2 wakes early at 14:30:59.990 and must not; loop 3 at 14:31:00.010 runs.
+    const clock = [minute + 5_000, minute + 59_990, minute + 60_010]
+    let tick = 0
+    const sleeps: number[] = []
+    const controller = new AbortController()
+    const sleep = async (ms: number) => {
+      sleeps.push(ms)
+      tick++
+      if (tick === clock.length) controller.abort()
+    }
+    const kernel = new Kernel(app, { output: new BufferedConsoleOutput(), input: new QueuedConsoleInput() })
+    kernel.register(new ScheduleWorkCommand({ sleep, signal: controller.signal, now: () => clock[tick]! }))
+    expect(await kernel.handle(['schedule:work'])).toBe(0)
+    expect(ran).toBe(2)
+    expect(sleeps).toEqual([55_010, 20, 59_990 + 10])
+  })
+
+  test('onOneServer() events run by schedule:work lock on the minute the loop was due', async () => {
+    const app = new Container()
+    const schedule = new ScheduleImpl()
+    app.instance(Schedule, schedule)
+    const lockNames: string[] = []
+    app.instance(CacheManager, {
+      lock: (name: string): Lock => {
+        lockNames.push(name)
+        return fakeCacheManager().lock(name, 60)
+      },
+    } as unknown as CacheManagerContract)
+    schedule
+      .call(() => {})
+      .everyMinute()
+      .name('work-one-server')
+      .onOneServer()
+
+    const due = Date.parse('2024-06-01T14:30:05Z')
+    const controller = new AbortController()
+    const kernel = new Kernel(app, { output: new BufferedConsoleOutput(), input: new QueuedConsoleInput() })
+    kernel.register(
+      new ScheduleWorkCommand({ sleep: async () => controller.abort(), signal: controller.signal, now: () => due }),
+    )
+    await kernel.handle(['schedule:work'])
+    expect(lockNames).toHaveLength(1)
+    expect(lockNames[0]!.endsWith(`:${Math.floor(due / 60_000)}`)).toBe(true)
+  })
+})

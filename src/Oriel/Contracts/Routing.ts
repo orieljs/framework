@@ -1,6 +1,6 @@
 import { token, type Class } from './Container'
 import type { Responsable } from './Support'
-import type { MiddlewareClass } from './Http'
+import type { HttpRequest, Middleware, MiddlewareClass } from './Http'
 
 /** Public method names of a controller (excludes non-function members). */
 export type ActionMethods<C> = {
@@ -43,14 +43,14 @@ export interface ResourceOptions {
 }
 
 export interface Router {
-  get<C>(uri: string, action: ControllerAction<C> | RouteClosure): Route
-  post<C>(uri: string, action: ControllerAction<C> | RouteClosure): Route
-  put<C>(uri: string, action: ControllerAction<C> | RouteClosure): Route
-  patch<C>(uri: string, action: ControllerAction<C> | RouteClosure): Route
-  delete<C>(uri: string, action: ControllerAction<C> | RouteClosure): Route
-  options<C>(uri: string, action: ControllerAction<C> | RouteClosure): Route
-  any<C>(uri: string, action: ControllerAction<C> | RouteClosure): Route
-  match<C>(methods: string[], uri: string, action: ControllerAction<C> | RouteClosure): Route
+  get<C>(uri: string, action: ControllerAction<C> | RouteClosure | string): Route
+  post<C>(uri: string, action: ControllerAction<C> | RouteClosure | string): Route
+  put<C>(uri: string, action: ControllerAction<C> | RouteClosure | string): Route
+  patch<C>(uri: string, action: ControllerAction<C> | RouteClosure | string): Route
+  delete<C>(uri: string, action: ControllerAction<C> | RouteClosure | string): Route
+  options<C>(uri: string, action: ControllerAction<C> | RouteClosure | string): Route
+  any<C>(uri: string, action: ControllerAction<C> | RouteClosure | string): Route
+  match<C>(methods: string[], uri: string, action: ControllerAction<C> | RouteClosure | string): Route
   redirect(from: string, to: string, status?: number): Route
   view(uri: string, view: string, data?: Record<string, unknown>): Route
   resource(name: string, controller: Class<unknown>, options?: ResourceOptions): void
@@ -65,9 +65,28 @@ export interface Router {
   /** Custom binding resolver. */
   bind(parameter: string, resolver: (value: string) => unknown | Promise<unknown>): void
   pattern(parameter: string, pattern: string): void
+  /** Name a middleware class, e.g. aliasMiddleware('auth', Authenticate). */
+  aliasMiddleware(name: string, middleware: MiddlewareClass): this
+  /** Define (or replace) a middleware group such as 'web' or 'api'. */
+  middlewareGroup(name: string, middleware: MiddlewareReference[]): this
+  /** Append to a group unless it is already present. */
+  pushMiddlewareToGroup(group: string, middleware: MiddlewareReference): this
+  getMiddlewareGroups(): Record<string, MiddlewareReference[]>
   getRoutes(): readonly Route[]
   current(): Route | undefined
+  /** Match the request, bind parameters, run the route middleware and the action. Called by the Http kernel. */
+  dispatch(request: HttpRequest): Promise<Response>
 }
+
+/** The route matched for the current request (scope-local; set by the router before route middleware runs). */
+export interface CurrentRoute {
+  readonly route: Route
+  /** Route parameters after model binding, in URI order. */
+  readonly parameters: Record<string, unknown>
+  /** Resolved route middleware instances, for HttpKernel.terminate(). */
+  readonly middleware: Middleware[]
+}
+export const CurrentRoute = token<CurrentRoute>('Routing.CurrentRoute')
 export const Router = token<Router>('Routing.Router')
 
 /**

@@ -25,7 +25,7 @@ const pkg = {
   version,
   description: `The Oriel ${name} component.`,
   type: 'module',
-  license: 'MIT',
+  license: 'Apache-2.0',
   sideEffects: false,
   repository: { type: 'git', url: 'git+https://github.com/orieljs/framework.git', directory: `src/Oriel/${name}` },
   engines: { node: '>=22' },
@@ -33,8 +33,8 @@ const pkg = {
   types: './dist/index.d.ts',
   exports: { '.': { 'oriel-source': './index.ts', types: './dist/index.d.ts', import: './dist/index.js' } },
   publishConfig: { access: 'public', exports: { '.': { types: './dist/index.d.ts', import: './dist/index.js' } } },
-  files: ['dist'],
-  scripts: { build: 'tsup' },
+  files: ['dist', 'LICENSE', 'NOTICE'],
+  scripts: { build: 'tsup && node ../../../scripts/copy-license.mjs' },
   dependencies: Object.fromEntries(deps.map((d) => [d, 'workspace:*'])),
 }
 

@@ -1,5 +1,6 @@
 export type ErrorKind =
   | 'Http' // generic HttpException(status)
+  | 'Server' // internal framework failure → 500, logged; message hidden unless app.debug
   | 'ModelNotFound' // → 404
   | 'Validation' // → 422 JSON, or redirect back with errors + old input
   | 'Authentication' // → 401 JSON, or redirect to login

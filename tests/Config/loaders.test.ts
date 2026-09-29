@@ -1,12 +1,16 @@
-import { mkdtempSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { loadConfiguration, loadEnvironment } from '@orieljs/config'
+import { loadConfiguration, loadEnvironment, Repository } from '@orieljs/config'
 import { afterEach, expect, test } from 'vitest'
 
 const fixture = join(import.meta.dirname, '../fixtures/app')
+const dirs: string[] = []
 const touched = ['APP_NAME', 'APP_ENV', 'APP_DEBUG', 'APP_KEY', 'DB_CONNECTION']
-afterEach(() => { for (const k of touched) delete process.env[k] })
+afterEach(() => {
+  for (const k of touched) delete process.env[k]
+  for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true })
+})
 
 test('loads .env: keeps # inside quotes, strips trailing comments, keeps empty values', () => {
   expect(loadEnvironment(fixture)).toBe(join(fixture, '.env'))
@@ -29,7 +33,9 @@ test('APP_ENV selects .env.<env> instead of .env', () => {
 })
 
 test('a missing .env is not an error', () => {
-  expect(loadEnvironment(mkdtempSync(join(tmpdir(), 'oriel-')))).toBeUndefined()
+  const dir = mkdtempSync(join(tmpdir(), 'oriel-'))
+  dirs.push(dir)
+  expect(loadEnvironment(dir)).toBeUndefined()
 })
 
 test('loads every config file keyed by file name, evaluated after env', async () => {
@@ -41,4 +47,20 @@ test('loads every config file keyed by file name, evaluated after env', async ()
 
 test('a missing config directory yields an empty config', async () => {
   expect(await loadConfiguration(join(tmpdir(), 'oriel-does-not-exist'))).toEqual({})
+})
+
+test('each load returns its own copy, so config.set() in one app does not leak into another', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'oriel-config-'))
+  try {
+    mkdirSync(join(dir, 'config'))
+    writeFileSync(join(dir, 'config', 'app.mjs'), 'export default { name: "A", nested: { list: [1] } }\n')
+    const first = new Repository(await loadConfiguration(join(dir, 'config')))
+    first.set('app.name', 'Changed')
+    ;(first.get('app.nested.list') as number[]).push(2)
+    const second = new Repository(await loadConfiguration(join(dir, 'config')))
+    expect(second.get('app.name')).toBe('A')
+    expect(second.get('app.nested.list')).toEqual([1])
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
 })

@@ -14,6 +14,9 @@
     "useDefineForClassFields": true,
     "experimentalDecorators": false,
     "declaration": true,
-    "skipLibCheck": true
-  }
+    "skipLibCheck": true,
+    "jsx": "react-jsx",
+    "jsxImportSource": "@orieljs/view"
+  },
+  "exclude": ["**/dist", "**/node_modules"]
 }

@@ -7,6 +7,47 @@ jobs:
       fail-fast: false
       matrix:
         runtime: [node22, node24, bun]
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: oriel
+          POSTGRES_USER: oriel
+          POSTGRES_PASSWORD: oriel
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U oriel -d oriel"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_DATABASE: oriel
+          MYSQL_USER: oriel
+          MYSQL_PASSWORD: oriel
+          MYSQL_ALLOW_EMPTY_PASSWORD: "yes"
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd "mysqladmin ping -h 127.0.0.1 -u oriel --password=oriel"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+      redis:
+        image: redis:7
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      DB_PG_URL: postgres://oriel:oriel@127.0.0.1:5432/oriel
+      DB_MYSQL_URL: mysql://oriel:oriel@127.0.0.1:3306/oriel
+      REDIS_URL: redis://127.0.0.1:6379
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -25,3 +66,4 @@ jobs:
         if: matrix.runtime == 'bun'
       - run: pnpm build
       - run: pnpm verify:bundle
+      - run: pnpm vitest run tests/Framework/dist.test.ts tests/Framework/dist-jsx.test.ts --maxWorkers=2

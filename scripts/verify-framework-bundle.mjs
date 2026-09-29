@@ -4,6 +4,8 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { builtinModules } from 'node:module'
 import { dirname, join } from 'node:path'
+import { init, parse } from 'es-module-lexer'
+import ts from 'typescript'
 
 const packageDir = process.argv[2] ?? 'src/Oriel/Framework'
 const dist = join(packageDir, 'dist')
@@ -13,13 +15,13 @@ if (!existsSync(dist)) {
 }
 
 const pkg = JSON.parse(readFileSync(join(packageDir, 'package.json'), 'utf8'))
-const allowed = new Set(Object.keys(pkg.dependencies ?? {}))
+const allowed = new Set([...Object.keys(pkg.dependencies ?? {}), ...Object.keys(pkg.peerDependencies ?? {})])
 const builtins = new Set(builtinModules)
 
-const IMPORT = /(?:\bfrom\s*|\bimport\s*\(\s*|\bimport\s+)['"]([^'"]+)['"]/g
 const packageOf = (specifier) => specifier.split('/').slice(0, specifier.startsWith('@') ? 2 : 1).join('/')
 
 const problems = []
+await init
 
 // Every published export target (types and code) must have been built.
 const exportsMap = pkg.publishConfig?.exports ?? pkg.exports ?? {}
@@ -38,9 +40,17 @@ function resolvesInDist(fromFile, specifier) {
   return candidates.some((candidate) => existsSync(candidate))
 }
 
+/** Module specifiers of a built file. JS goes through a lexer, so import-like text in strings or templates is ignored. */
+function specifiersOf(file) {
+  const source = readFileSync(join(dist, file), 'utf8')
+  if (file.endsWith('.d.ts')) return ts.preProcessFile(source, true, false).importedFiles.map((entry) => entry.fileName)
+  const [imports] = parse(source)
+  return imports.flatMap((entry) => (entry.n === undefined ? [] : [entry.n]))
+}
+
 for (const file of readdirSync(dist, { recursive: true, encoding: 'utf8' })) {
   if (!/\.(m?js|d\.ts)$/.test(file)) continue
-  for (const [, specifier] of readFileSync(join(dist, file), 'utf8').matchAll(IMPORT)) {
+  for (const specifier of specifiersOf(file)) {
     if (specifier.startsWith('.')) {
       if (!resolvesInDist(file, specifier)) problems.push(`${file}: imports ${specifier}, which is not in dist`)
       continue

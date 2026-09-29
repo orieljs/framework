@@ -5,7 +5,7 @@ export interface Lock {
   get(): Promise<boolean>
   /** Tries once. Runs the callback and releases if acquired, else returns false. */
   get<T>(callback: () => T | Promise<T>): Promise<T | false>
-  /** Waits up to `seconds` to acquire. Throws LockTimeout (an OrielError, kind 'Http', status 423) on timeout. */
+  /** Waits up to `seconds` to acquire. Throws LockTimeoutError (an OrielError, kind 'Server', status 500) on timeout. */
   block<T>(seconds: number, callback?: () => T | Promise<T>): Promise<T | true>
   release(): Promise<boolean>
   forceRelease(): Promise<void>

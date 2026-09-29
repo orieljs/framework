@@ -1,0 +1,205 @@
+import { Cache, Connection, DatabaseLock, DatabaseStore, Str } from '@orieljs/framework'
+import { ConfigRepository, type Application as AppContract } from '@orieljs/framework/contracts'
+import { RefreshDatabase, RefreshDatabaseState } from '@orieljs/framework/testing'
+import { afterAll, beforeAll, describe, expect, test } from 'vitest'
+import { Post } from './fixtures/app/app/Models/Post'
+import { IntegrationTest, MysqlIntegrationTest, pgSchema, PostgresIntegrationTest } from './support/IntegrationTest'
+
+const fresh = () => void (RefreshDatabaseState.migrated = false)
+
+/** The cache store a backend uses, set on top of the variant's own configuration. */
+function useCache(app: AppContract, store: 'database' | 'redis', prefix: string): void {
+  const config = app.make(ConfigRepository)
+  config.set('cache.default', store)
+  config.set('cache.prefix', prefix)
+  config.set(`cache.stores.${store}.prefix`, prefix)
+  if (store === 'redis') config.set('database.redis.cache.url', process.env.REDIS_URL)
+}
+
+class SqliteCacheTest extends IntegrationTest {
+  protected override async defineEnvironment(app: AppContract): Promise<void> {
+    await super.defineEnvironment(app)
+    useCache(app, 'database', 'it_cache_sqlite_')
+  }
+}
+
+class PostgresCacheTest extends PostgresIntegrationTest {
+  protected override async defineEnvironment(app: AppContract): Promise<void> {
+    await super.defineEnvironment(app)
+    useCache(app, 'database', 'it_cache_pg_')
+  }
+}
+
+class MysqlCacheTest extends MysqlIntegrationTest {
+  protected override async defineEnvironment(app: AppContract): Promise<void> {
+    await super.defineEnvironment(app)
+    useCache(app, 'database', 'it_cache_mysql_')
+  }
+}
+
+class RedisCacheTest extends IntegrationTest {
+  // A prefix unique to this run: only our keys are removed when the test is done.
+  readonly prefix = `it_cache_redis_${Str.random(8)}_`
+
+  protected override async defineEnvironment(app: AppContract): Promise<void> {
+    await super.defineEnvironment(app)
+    useCache(app, 'redis', this.prefix)
+  }
+
+  override async tearDown(): Promise<void> {
+    await Cache.flush()
+    await super.tearDown()
+  }
+}
+
+/** The same behaviour on every backend. */
+function suite(t: IntegrationTest): void {
+  test('two concurrent lock holders: only one gets the lock', async () => {
+    const [a, b] = [Cache.lock('report', 10), Cache.lock('report', 10)]
+    const results = await Promise.all([a.get(), b.get()])
+    expect(results.filter(Boolean)).toHaveLength(1)
+    await (results[0] ? a : b).release()
+    expect(await Cache.lock('report', 10).get()).toBe(true)
+  })
+
+  test('a lock is only released by its owner', async () => {
+    const holder = Cache.lock('owned', 10)
+    await holder.get()
+    expect(await Cache.lock('owned', 10).release()).toBe(false)
+    expect(await Cache.lock('owned', 10).get()).toBe(false)
+    expect(await holder.release()).toBe(true)
+  })
+
+  test('an expired lock can be taken over', async () => {
+    expect(await Cache.lock('short', 1).get()).toBe(true)
+    expect(await Cache.lock('short', 1).get()).toBe(false)
+    await new Promise((r) => setTimeout(r, 2100))
+    expect(await Cache.lock('short', 10).get()).toBe(true)
+  })
+
+  test('concurrent add() of the same key: exactly one wins, and its value stays', async () => {
+    const results = await Promise.all(Array.from({ length: 5 }, (_, i) => Cache.add('k', i, 60)))
+    expect(results.filter(Boolean)).toHaveLength(1)
+    expect(await Cache.get('k')).toBe(results.indexOf(true))
+  })
+
+  test('the transaction survives a failed add() and lock attempt', async () => {
+    expect(await Cache.add('again', 1, 60)).toBe(true)
+    expect(await Cache.add('again', 2, 60)).toBe(false)
+    expect(await Cache.lock('again.lock', 10).get()).toBe(true)
+    expect(await Cache.lock('again.lock', 10).get()).toBe(false)
+    // A statement after the failures still works (Postgres would answer 25P02 once the transaction is aborted).
+    expect(await Cache.get('again')).toBe(1)
+    await t.assertDatabaseCount('posts', 0)
+  })
+
+  test('block() waits for a release, and times out with a Server error', async () => {
+    const holder = Cache.lock('b', 10)
+    await holder.get()
+    await expect(Cache.lock('b', 10).block(1)).rejects.toMatchObject({ kind: 'Server', status: 500 })
+    setTimeout(() => void holder.release(), 200)
+    expect(await Cache.lock('b', 10).block(2, () => 'ran')).toBe('ran')
+  })
+
+  test('a cached query keeps its answer until the key is forgotten', async () => {
+    const user = await t.user()
+    const post = () => Post.create({ title: 'x', body: 'y', user_id: user.getKey() })
+    await post()
+    ;(await t.get('/cached')).assertOk().assertContent('1')
+    await post()
+    ;(await t.get('/cached')).assertOk().assertContent('1')
+    await Cache.forget('posts.count')
+    ;(await t.get('/cached')).assertOk().assertContent('2')
+  })
+}
+
+describe('SQLite :memory:', () => {
+  beforeAll(fresh)
+  suite(SqliteCacheTest.boot({ uses: [RefreshDatabase] }))
+})
+
+/**
+ * Inside RefreshDatabase's transaction every query shares one connection, so the tests above cannot race for real.
+ * These use independent connections (each its own session or pooled connection) against the committed tables.
+ */
+function realRace(connect: () => Connection): void {
+  const name = `race_${Str.random(12)}`
+  const connections: Connection[] = []
+  const open = () => {
+    const connection = connect()
+    connections.push(connection)
+    return connection
+  }
+  afterAll(async () => {
+    const cleanup = open()
+    await cleanup.table('cache_locks').where('key', name).delete()
+    await cleanup.table('cache').where('key', name).delete()
+    await cleanup.table('cache').where('key', `${name}_other`).delete()
+    await Promise.all(connections.map((c) => c.disconnect()))
+  })
+
+  test('lock holders on independent connections: exactly one wins, every round', async () => {
+    for (let round = 0; round < 5; round++) {
+      const locks = Array.from({ length: 6 }, (_, i) => new DatabaseLock(open(), 'cache_locks', name, 10, `owner-${i}`))
+      const results = await Promise.all(locks.map((lock) => lock.get()))
+      expect(results.filter(Boolean)).toHaveLength(1)
+      await locks[results.indexOf(true)]!.release()
+    }
+  })
+
+  test('add() from independent connections: exactly one wins', async () => {
+    const stores = Array.from({ length: 6 }, () => new DatabaseStore(open(), 'cache', ''))
+    const results = await Promise.all(stores.map((store, i) => store.add(name, i, 60)))
+    expect(results.filter(Boolean)).toHaveLength(1)
+    expect(await stores[0]!.get(name)).toBe(results.indexOf(true))
+  })
+
+  test('transactions on one connection do not wait on each other for Cache calls, only on the database row', async () => {
+    // Production shape: separate requests run their own transactions (separate sessions) on the one shared Connection.
+    const connection = open()
+    const other = `${name}_other`
+    const holder = new DatabaseLock(connection, 'cache_locks', name, 10, 'holder')
+    const contender = new DatabaseLock(connection, 'cache_locks', name, 10, 'contender')
+    const store = new DatabaseStore(connection, 'cache', '')
+    let holding!: () => void
+    const held = new Promise<void>((resolve) => (holding = resolve))
+    let go!: () => void
+    const gate = new Promise<void>((resolve) => (go = resolve))
+
+    const b = connection.transaction(async () => {
+      expect(await holder.get()).toBe(true) // uncommitted row
+      holding()
+      await gate
+      return store.add(other, 1, 60) // must not queue behind the contender
+    })
+    await held
+    const a = connection.transaction(() => contender.get()) // blocks on the holder's row until it commits
+    setTimeout(go, 300)
+    let timer: NodeJS.Timeout | undefined
+    const timeout = new Promise<never>((_, reject) => (timer = setTimeout(() => reject(new Error('Cache calls of separate transactions deadlocked')), 8000)))
+    try {
+      expect(await Promise.race([Promise.all([a, b]), timeout])).toEqual([false, true])
+    } finally {
+      clearTimeout(timer)
+    }
+  })
+}
+
+describe.skipIf(!process.env.DB_PG_URL)('Postgres', () => {
+  beforeAll(fresh)
+  const t = PostgresCacheTest.boot({ uses: [RefreshDatabase] })
+  suite(t)
+  realRace(() => new Connection('race', { driver: 'pgsql', url: process.env.DB_PG_URL, search_path: pgSchema() }))
+})
+
+describe.skipIf(!process.env.DB_MYSQL_URL)('MySQL', () => {
+  beforeAll(fresh)
+  const t = MysqlCacheTest.boot({ uses: [RefreshDatabase] })
+  suite(t)
+  realRace(() => new Connection('race', { driver: 'mysql', url: process.env.DB_MYSQL_URL }))
+})
+
+describe.skipIf(!process.env.REDIS_URL)('Redis', () => {
+  beforeAll(fresh)
+  suite(RedisCacheTest.boot({ uses: [RefreshDatabase] }))
+})

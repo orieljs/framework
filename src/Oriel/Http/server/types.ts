@@ -1,0 +1,72 @@
+import { HttpKernel, type Application } from '@orieljs/contracts'
+import { plainServerError } from '../Kernel'
+
+export type Runtime = 'node' | 'bun'
+
+export interface ServeOptions {
+  /** Default: PORT, then SERVER_PORT, then 8000 (Laravel's serve). 0 picks a free port. */
+  port?: number
+  /** Default: 127.0.0.1. */
+  hostname?: string
+  /** Close gracefully on SIGINT/SIGTERM, then exit. Default: true. */
+  signals?: boolean
+  /** How long close() waits for in-flight requests before cutting connections (ms). Default: 10000. */
+  shutdownTimeout?: number
+  /** Default: detected (Bun when globalThis.Bun exists). */
+  runtime?: Runtime
+  /** Called once listening. Default: prints "Server running on [url]." */
+  onListen?: (server: RunningServer) => void
+}
+
+export interface ResolvedServeOptions {
+  readonly port: number
+  readonly hostname: string
+  readonly signals: boolean
+  readonly shutdownTimeout: number
+}
+
+export interface RunningServer {
+  readonly runtime: Runtime
+  readonly hostname: string
+  readonly port: number
+  /** 'http://127.0.0.1:8000' */
+  readonly url: string
+  /** Stops accepting connections, waits for in-flight requests (up to shutdownTimeout), then resolves. */
+  close(): Promise<void>
+  /** Resolves once the server has closed. */
+  readonly closed: Promise<void>
+}
+
+/** HttpKernel.terminate() after the response went out (Laravel's terminable middleware). Never throws. */
+export async function terminateRequest(app: Application, request: Request, response: Response): Promise<void> {
+  try {
+    if (app.bound(HttpKernel)) await app.make(HttpKernel).terminate?.(request, response)
+  } catch (error) {
+    console.error(error)
+  }
+}
+
+/** app.handle(), turning a crash outside the kernel into a plain 500. */
+export async function handleSafely(app: Application, request: Request): Promise<Response> {
+  try {
+    return await app.handle(request)
+  } catch (error) {
+    console.error(error)
+    return plainServerError()
+  }
+}
+
+/** SIGINT/SIGTERM → close() → process.exit(0). The listeners go away when the server closes. */
+export function exitOnSignals(close: () => Promise<void>, closed: Promise<void>): void {
+  const onSignal = () => {
+    void close().then(() => process.exit(0))
+  }
+  process.once('SIGINT', onSignal)
+  process.once('SIGTERM', onSignal)
+  void closed.then(() => {
+    process.off('SIGINT', onSignal)
+    process.off('SIGTERM', onSignal)
+  })
+}
+
+export const displayHost = (hostname: string): string => (hostname.includes(':') ? `[${hostname}]` : hostname)

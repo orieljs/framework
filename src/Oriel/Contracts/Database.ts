@@ -28,6 +28,11 @@ export interface QueryBuilder<T = Row> {
   count(): Promise<number>
   exists(): Promise<boolean>
   insert(values: Row | Row[]): Promise<void>
+  /**
+   * Inserts rows, skipping any that violate a unique key instead of failing (Laravel's insertOrIgnore). Returns the
+   * number of rows inserted. Nothing is thrown for a duplicate, so a caller's transaction stays usable on Postgres.
+   */
+  insertOrIgnore(values: Row | Row[]): Promise<number>
   insertGetId(values: Row, keyName?: string): Promise<number | string>
   update(values: Row): Promise<number>
   upsert(values: Row | Row[], uniqueBy: string[], update?: string[]): Promise<number>
@@ -46,6 +51,16 @@ export interface DatabaseConnection {
   statement(sql: string, bindings?: readonly unknown[]): Promise<void>
   /** Nested calls use savepoints. Rolls back if fn throws. */
   transaction<R>(fn: (connection: DatabaseConnection) => Promise<R>): Promise<R>
+  /**
+   * Start a transaction that stays open, for every caller of this connection, until commit()/rollBack().
+   * Nested calls use savepoints. Meant for test isolation (RefreshDatabase); app code uses transaction(fn).
+   */
+  beginTransaction(): Promise<void>
+  commit(): Promise<void>
+  /** Rolls back the innermost level opened by beginTransaction(). Does nothing when none is open. */
+  rollBack(): Promise<void>
+  /** 0 outside a transaction. */
+  transactionLevel(): number
 }
 
 export interface DatabaseManager extends DatabaseConnection {

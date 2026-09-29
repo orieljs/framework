@@ -1,0 +1,230 @@
+import { createHash } from 'node:crypto'
+import { link, mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
+import { dirname, join } from 'node:path'
+import { deserialize, roundTrip, serialize } from '../serialize'
+import type { Store } from '../Store'
+
+/**
+ * Unix-milliseconds sentinel for "forever" (13 digits, year 2286 — the same horizon as Laravel's FileStore
+ * sentinel, just in milliseconds instead of seconds). Millisecond, not second, resolution: the test suite (and
+ * Console's scheduler, which can pass sub-second-rounding-sensitive TTLs) relies on short TTLs like 0.05s
+ * actually expiring within tens of milliseconds, which a whole-seconds timestamp can't represent.
+ */
+const FOREVER = 9999999999999
+
+/**
+ * How old a key's takeover mutex file must be before another process may assume its holder crashed. The
+ * critical section it guards is one small read plus a rename, so anything this old is not a live holder.
+ */
+const MUTEX_STALE_MS = 10_000
+
+interface Payload {
+  expiresAt: number
+  value: unknown
+}
+
+const now = (): number => Date.now()
+
+const isLive = (payload: Payload | undefined): payload is Payload => payload !== undefined && payload.expiresAt > now()
+
+const errorCode = (error: unknown): string | undefined => (error as NodeJS.ErrnoException).code
+
+/**
+ * Store impl at `storage/framework/cache/data`: hashed paths, atomic writes (temp file + rename). Reads never
+ * delete anything: an expired or corrupt file is simply a miss, and is replaced by the next write.
+ */
+export class FileStore implements Store {
+  constructor(
+    private readonly directory: string,
+    private readonly keyPrefix: string = '',
+  ) {}
+
+  private path(key: string): string {
+    const hash = createHash('sha1').update(this.keyPrefix + key).digest('hex')
+    return join(this.directory, hash.slice(0, 2), hash.slice(2, 4), hash)
+  }
+
+  private tempPath(path: string): string {
+    return `${path}.tmp-${process.pid}-${Math.random().toString(36).slice(2)}`
+  }
+
+  private encode(value: unknown, expiresAt: number): string {
+    return `${String(expiresAt).padStart(13, '0')}${serialize(roundTrip(value))}`
+  }
+
+  /** Undefined for a missing or corrupt file; the payload (possibly expired) otherwise. */
+  private async readPayload(path: string): Promise<Payload | undefined> {
+    let raw: string
+    try {
+      raw = await readFile(path, 'utf8')
+    } catch (error) {
+      if (errorCode(error) === 'ENOENT') return undefined
+      throw error
+    }
+    const header = raw.slice(0, 13)
+    if (!/^\d{13}$/.test(header)) return undefined
+    try {
+      return { expiresAt: Number(header), value: deserialize(raw.slice(13)) }
+    } catch {
+      return undefined
+    }
+  }
+
+  private async writeTemp(path: string, contents: string): Promise<string> {
+    await mkdir(dirname(path), { recursive: true })
+    const temp = this.tempPath(path)
+    await writeFile(temp, contents)
+    return temp
+  }
+
+  private async atomicWrite(path: string, contents: string): Promise<void> {
+    const temp = await this.writeTemp(path, contents)
+    try {
+      await rename(temp, path)
+    } catch (error) {
+      await rm(temp, { force: true })
+      throw error
+    }
+  }
+
+  async get(key: string): Promise<unknown> {
+    const payload = await this.readPayload(this.path(key))
+    return isLive(payload) ? payload.value : undefined
+  }
+
+  async many(keys: string[]): Promise<Record<string, unknown>> {
+    const result: Record<string, unknown> = {}
+    for (const key of keys) {
+      const payload = await this.readPayload(this.path(key))
+      if (isLive(payload)) result[key] = payload.value
+    }
+    return result
+  }
+
+  async put(key: string, value: unknown, seconds: number): Promise<boolean> {
+    await this.atomicWrite(this.path(key), this.encode(value, now() + seconds * 1000))
+    return true
+  }
+
+  async putForever(key: string, value: unknown): Promise<boolean> {
+    await this.atomicWrite(this.path(key), this.encode(value, FOREVER))
+    return true
+  }
+
+  /**
+   * Exclusive create is the atomicity primitive, but the exclusive step is a hard link, not opening `path`
+   * directly with `wx`: the full payload is written to a temp file first, then `link()`'d into place. `link()`
+   * is atomic and fails `EEXIST` if the destination already exists, so no concurrent reader can ever observe a
+   * half-written file at `path` — unlike creating `path` itself with `wx` and writing to it afterwards, which
+   * leaves a window (between file creation and the write completing) where a concurrent `get()`/`add()` can read
+   * an empty or truncated file and throw a JSON parse error instead of losing the race cleanly.
+   *
+   * If the key holds an expired or corrupt entry, the takeover happens under a per-key mutex (see
+   * takeOverExpired), so two callers can never both replace it.
+   */
+  async add(key: string, value: unknown, seconds?: number): Promise<boolean> {
+    const path = this.path(key)
+    const expiresAt = seconds === undefined ? FOREVER : now() + seconds * 1000
+    const temp = await this.writeTemp(path, this.encode(value, expiresAt))
+    try {
+      if (await this.linkExclusive(temp, path)) return true
+      if (isLive(await this.readPayload(path))) return false
+      return await this.takeOverExpired(path, temp)
+    } finally {
+      await rm(temp, { force: true })
+    }
+  }
+
+  private async linkExclusive(from: string, to: string): Promise<boolean> {
+    try {
+      await link(from, to)
+      return true
+    } catch (error) {
+      if (errorCode(error) === 'EEXIST') return false
+      throw error
+    }
+  }
+
+  /**
+   * Replaces an expired or corrupt entry, holding `path + '.lock'` (created with the same link() trick) so only
+   * one add() at a time can take it over. A caller that finds the mutex held loses without waiting: the holder
+   * is replacing the entry right now, so at that moment the key is taken either way. Inside the mutex the entry
+   * is re-read (it may have been replaced by a put() meanwhile), then removed and our file linked in: if anything
+   * else creates the key in between (a put(), or an add() after a forget()), the link fails and we lose cleanly.
+   */
+  private async takeOverExpired(path: string, temp: string): Promise<boolean> {
+    const mutex = `${path}.lock`
+    const token = await this.acquireMutex(mutex)
+    if (token === undefined) return false
+    try {
+      if (isLive(await this.readPayload(path))) return false
+      await rm(path, { force: true })
+      return await this.linkExclusive(temp, path)
+    } finally {
+      await this.releaseMutex(mutex, token)
+    }
+  }
+
+  /** Returns our token once the mutex is held, or undefined if another live holder has it. */
+  private async acquireMutex(mutex: string, retried = false): Promise<string | undefined> {
+    const token = `${process.pid}-${Math.random().toString(36).slice(2)}`
+    const temp = await this.writeTemp(mutex, token)
+    try {
+      if (await this.linkExclusive(temp, mutex)) return token
+    } finally {
+      await rm(temp, { force: true })
+    }
+    if (retried) return undefined
+    let modified: number
+    try {
+      modified = (await stat(mutex)).mtimeMs
+    } catch (error) {
+      if (errorCode(error) === 'ENOENT') return this.acquireMutex(mutex, true) // released meanwhile
+      throw error
+    }
+    if (now() - modified < MUTEX_STALE_MS) return undefined
+    // Its holder crashed: clear it and try once more.
+    await rm(mutex, { force: true })
+    return this.acquireMutex(mutex, true)
+  }
+
+  /** Only removes the mutex if it is still ours (a stalled holder's mutex may have been cleared as stale). */
+  private async releaseMutex(mutex: string, token: string): Promise<void> {
+    try {
+      if ((await readFile(mutex, 'utf8')) === token) await rm(mutex, { force: true })
+    } catch (error) {
+      if (errorCode(error) !== 'ENOENT') throw error
+    }
+  }
+
+  async increment(key: string, by: number): Promise<number> {
+    const path = this.path(key)
+    const payload = await this.readPayload(path)
+    const existing = isLive(payload) ? payload : undefined
+    const current = existing && typeof existing.value === 'number' ? existing.value : 0
+    const next = current + by
+    await this.atomicWrite(path, this.encode(next, existing?.expiresAt ?? FOREVER))
+    return next
+  }
+
+  decrement(key: string, by: number): Promise<number> {
+    return this.increment(key, -by)
+  }
+
+  async forget(key: string): Promise<boolean> {
+    try {
+      await rm(this.path(key))
+      return true
+    } catch (error) {
+      if (errorCode(error) === 'ENOENT') return false
+      throw error
+    }
+  }
+
+  /** Clears the whole directory, regardless of prefix — matches Laravel's FileStore::flush(). */
+  async flush(): Promise<boolean> {
+    await rm(this.directory, { recursive: true, force: true })
+    await mkdir(this.directory, { recursive: true })
+    return true
+  }
+}

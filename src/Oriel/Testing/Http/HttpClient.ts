@@ -1,0 +1,227 @@
+import {
+  AuthFactory,
+  ConfigRepository,
+  Encrypter,
+  ExceptionHandler,
+  HttpKernel,
+  Session,
+  ViewFactory,
+  type Application,
+  type Authenticatable,
+  type Class,
+  type Container,
+} from '@orieljs/contracts'
+import { fail } from '../assert'
+import { clonePlain } from '../environment'
+import { TestResponse, type ResponseContext } from '../TestResponse'
+import { cookieHeader, encryptCookie, isExpired, responseCookies } from './cookies'
+import { actingAsAuthFactory, recordingExceptionHandler, recordingViewFactory } from './recorders'
+
+export type RequestData = Record<string, unknown>
+
+export interface RequestOptions {
+  data?: RequestData
+  headers?: Record<string, string>
+  /** Send data as a JSON body (the *Json methods). */
+  json?: boolean
+}
+
+/** The address Http's request.ip() reads for requests that didn't come through a server (01-http-routing.md). */
+const CLIENT_ADDRESS = Symbol.for('oriel:http.client-address')
+const MAX_REDIRECTS = 20
+
+/**
+ * Laravel's MakesHttpRequests state for one test: default headers, cookies, the session carried between
+ * requests, actingAs users and options, plus the dispatch itself.
+ */
+export class HttpClient {
+  readonly headers: Record<string, string> = {}
+  /** Cookies to encrypt on send (withCookie) and to send as-is (withUnencryptedCookie, or captured from responses). */
+  readonly cookies = new Map<string, { value: string; encrypt: boolean }>()
+  /** actingAs() users by guard name (undefined = the default guard). */
+  readonly users = new Map<string | undefined, Authenticatable>()
+  followRedirects = false
+  handleExceptions = true
+  /** The guard actingAs(user, guard) made the default. */
+  defaultGuard: string | undefined
+  /** Session attributes carried from one request to the next (Laravel keeps one session store per test). */
+  session: Record<string, unknown> | undefined
+  /** from(url): the session's previous URL for the next request only (Laravel sets it once). */
+  previousUrl: string | undefined
+  /** Requests whose actingAs users reached the guards (the AuthFactory they went through). */
+  private readonly actingAsApplied = new WeakMap<ResponseContext, AuthFactory>()
+
+  constructor(protected readonly app: Application) {}
+
+  async request(method: string, uri: string, options: RequestOptions = {}): Promise<TestResponse> {
+    let response = await this.send(this.buildRequest(method, uri, options))
+    if (!this.followRedirects) return response
+    for (let hops = 0; isRedirect(response.status); hops++) {
+      if (hops >= MAX_REDIRECTS) fail(`Too many redirects (more than ${MAX_REDIRECTS}), last location [${response.headers.get('Location')}].`)
+      response = await this.send(this.buildRequest('GET', response.headers.get('Location') ?? '/', {}))
+    }
+    return response
+  }
+
+  /** Runs `fn` in a scope prepared like a request's (carried session, actingAs users), e.g. for assertAuthenticated(). */
+  async inScope<T>(fn: (scope: Container) => T | Promise<T>): Promise<T> {
+    await this.app.boot()
+    const scope = this.app.createScope()
+    return scope.run(async () => {
+      await this.beforeRequest(scope, {})
+      return fn(scope)
+    })
+  }
+
+  /** Runs the request through the app's real HttpKernel, in a request scope this client owns. */
+  protected async send(request: Request): Promise<TestResponse> {
+    const app = this.app
+    await app.boot()
+    setClientAddress(request, '127.0.0.1')
+    const scope = app.createScope()
+    const context: ResponseContext = { request, app }
+    const response = await scope.run(async () => {
+      await this.beforeRequest(scope, context)
+      this.previousUrl = undefined
+      return scope.make(HttpKernel).handle(request)
+    })
+    await scope.run(() => this.afterRequest(scope, context))
+    this.rememberCookies(response)
+    await app.make(HttpKernel).terminate?.(request, response)
+    if (!this.handleExceptions && context.exception !== undefined) throw context.exception
+    return TestResponse.from(response, context)
+  }
+
+  /** Prepares the request scope: recorders, the carried session and actingAs users. */
+  protected beforeRequest(scope: Container, context: ResponseContext): void {
+    const views: NonNullable<ResponseContext['views']> = (context.views = [])
+    if (this.app.bound(ViewFactory)) scope.instance(ViewFactory, recordingViewFactory(this.app.make(ViewFactory), views))
+    if (this.app.bound(ExceptionHandler)) {
+      scope.instance(ExceptionHandler, recordingExceptionHandler(this.app.make(ExceptionHandler), (error) => (context.exception = error)))
+    }
+    const session = this.scopeSession(scope)
+    if (session !== undefined) {
+      if (this.session !== undefined) session.put(clonePlain(this.session))
+      if (this.previousUrl !== undefined) session.setPreviousUrl(this.previousUrl)
+      context.session = session
+    }
+    if ((this.users.size > 0 || this.defaultGuard !== undefined) && this.app.bound(AuthFactory)) {
+      const auth = this.app.make(AuthFactory)
+      const acting = actingAsAuthFactory(auth, this.users, this.defaultGuard, () => {
+        this.actingAsApplied.set(context, auth)
+      })
+      scope.instance(AuthFactory, acting)
+      // Auth also binds its AuthManager class to the same singleton, so inject(AuthManager) must see the users too.
+      const manager: unknown = auth.constructor
+      if (typeof manager === 'function' && manager !== Object && this.app.bound(manager as Class<AuthFactory>)) {
+        scope.instance(manager as Class<AuthFactory>, acting)
+      }
+    }
+  }
+
+  /** Keeps the session for the next request, like Laravel's per-test session store, and the guards' users. */
+  protected async afterRequest(_scope: Container, context: ResponseContext): Promise<void> {
+    if (context.session !== undefined) this.session = clonePlain(context.session.all())
+    const auth = this.actingAsApplied.get(context)
+    if (auth !== undefined) await this.syncActingAs(auth)
+  }
+
+  /**
+   * Laravel's actingAs() sets the user on the guard once, so a logout (or a login as someone else) in the
+   * request sticks. Reads each actingAs guard back and forgets or replaces its user to match.
+   */
+  protected async syncActingAs(auth: AuthFactory): Promise<void> {
+    for (const guard of [...this.users.keys()]) {
+      const user = await auth.guard(guard).user()
+      if (user === undefined) this.users.delete(guard)
+      else this.users.set(guard, user)
+    }
+  }
+
+  /** The request's (scoped) Session, created now so the carried attributes are in place before StartSession. */
+  protected scopeSession(scope: Container): Session | undefined {
+    if (!scope.bound(Session)) return undefined
+    try {
+      return scope.make(Session)
+    } catch {
+      return undefined
+    }
+  }
+
+  buildRequest(method: string, uri: string, options: RequestOptions): Request {
+    const verb = method.toUpperCase()
+    const url = new URL(uri, this.baseUrl())
+    const headers = new Headers({ ...this.headers, ...options.headers })
+    let body: string | FormData | URLSearchParams | undefined
+    const data = options.data ?? {}
+
+    if (verb === 'GET' || verb === 'HEAD') {
+      for (const [key, value] of flatten(data)) if (typeof value === 'string') url.searchParams.append(key, value)
+    } else if (options.json) {
+      body = JSON.stringify(data)
+    } else if (Object.keys(data).length > 0) {
+      const fields = flatten(data)
+      if (fields.some(([, value]) => typeof value !== 'string')) {
+        const form = new FormData()
+        for (const [key, value] of fields) form.append(key, value)
+        body = form
+      } else {
+        body = new URLSearchParams(fields as Array<[string, string]>)
+      }
+    }
+    if (options.json) {
+      if (body !== undefined) headers.set('Content-Type', 'application/json')
+      headers.set('Accept', 'application/json')
+    }
+    const cookies = this.cookieHeader()
+    if (cookies !== '') headers.set('Cookie', cookies)
+    return new Request(url, { method: verb, headers, body })
+  }
+
+  protected baseUrl(): string {
+    const configured = this.app.bound(ConfigRepository) ? this.app.make(ConfigRepository).get<unknown>('app.url') : undefined
+    return typeof configured === 'string' && configured !== '' ? configured : 'http://localhost'
+  }
+
+  protected cookieHeader(): string {
+    const encrypter = this.app.bound(Encrypter) ? this.app.make(Encrypter) : undefined
+    const values = new Map<string, string>()
+    for (const [name, { value, encrypt }] of this.cookies) {
+      values.set(name, encrypt && encrypter !== undefined ? encryptCookie(encrypter, name, value) : value)
+    }
+    return cookieHeader(values)
+  }
+
+  /** Like a browser: cookies the app sets are sent back on later requests in the same test; deleted ones are dropped. */
+  protected rememberCookies(response: Response): void {
+    for (const cookie of responseCookies(response)) {
+      if (isExpired(cookie)) this.cookies.delete(cookie.name)
+      else this.cookies.set(cookie.name, { value: cookie.value, encrypt: false })
+    }
+  }
+}
+
+function isRedirect(status: number): boolean {
+  return status >= 300 && status < 400 && status !== 304
+}
+
+function setClientAddress(request: Request, address: string): void {
+  const g = globalThis as unknown as Record<symbol, WeakMap<Request, string> | undefined>
+  ;(g[CLIENT_ADDRESS] ??= new WeakMap<Request, string>()).set(request, address)
+}
+
+/** `{ user: { name: 'a' }, tags: ['x'] }` → `user[name]=a`, `tags[0]=x` (the PHP bracket form Http parses). */
+export function flatten(data: RequestData, prefix = ''): Array<[string, string | Blob]> {
+  const out: Array<[string, string | Blob]> = []
+  for (const [key, value] of Object.entries(data)) {
+    const name = prefix === '' ? key : `${prefix}[${key}]`
+    if (value === undefined) continue
+    if (value === null) out.push([name, ''])
+    else if (value instanceof Blob) out.push([name, value])
+    else if (value instanceof Date) out.push([name, value.toISOString()])
+    else if (typeof value === 'object') out.push(...flatten(value as RequestData, name))
+    else if (typeof value === 'boolean') out.push([name, value ? '1' : '0'])
+    else out.push([name, String(value as string | number | bigint)])
+  }
+  return out
+}

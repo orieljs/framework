@@ -1,0 +1,82 @@
+import { pathToFileURL } from 'node:url'
+import type { View, ViewFactory } from '@orieljs/contracts'
+import { Str } from '@orieljs/support'
+import type { Component } from './Element'
+import { InvalidViewError, ViewNotFoundError } from './errors'
+import type { FileViewFinder } from './FileViewFinder'
+import { TsxView, type ViewEnvironment } from './TsxView'
+
+type Composer = (view: View) => void | Promise<void>
+
+/** Laravel's view Factory: finds views by dotted name, shares data app-wide and runs view composers. */
+export class Factory implements ViewFactory, ViewEnvironment {
+  private readonly shared: Record<string, unknown> = {}
+  private readonly composers: Array<{ patterns: string[]; composer: Composer }> = []
+
+  constructor(private readonly finder: FileViewFinder) {}
+
+  /** Throws ViewNotFoundError ("View [x] not found.") when no file matches. */
+  make(name: string, data: Record<string, unknown> = {}): TsxView {
+    return new TsxView(this, name, this.finder.find(name), data)
+  }
+
+  /** The first view that exists (Laravel's View::first()). */
+  first(names: string[], data: Record<string, unknown> = {}): TsxView {
+    const name = names.find((candidate) => this.exists(candidate))
+    if (name === undefined) throw new ViewNotFoundError(names.join(', '))
+    return this.make(name, data)
+  }
+
+  exists(name: string): boolean {
+    try {
+      this.finder.find(name)
+      return true
+    } catch (error) {
+      if (error instanceof ViewNotFoundError) return false
+      throw error
+    }
+  }
+
+  /** App-wide data every view receives as props (view data wins on conflicts). */
+  share(key: string | Record<string, unknown>, value?: unknown): void {
+    if (typeof key === 'string') this.shared[key] = value
+    else Object.assign(this.shared, key)
+  }
+
+  getShared(): Record<string, unknown> {
+    return { ...this.shared }
+  }
+
+  /** Runs before matching views render. Patterns use `*` wildcards: 'posts.*', '*'. */
+  composer(views: string | string[], composer: Composer): void {
+    this.composers.push({ patterns: [views].flat(), composer })
+  }
+
+  async callComposer(view: View): Promise<void> {
+    for (const { patterns, composer } of this.composers) {
+      if (patterns.some((pattern) => Str.is(pattern, view.name))) await composer(view)
+    }
+  }
+
+  /** Imports the view file (Node's module cache keeps it) and returns its default-export component. */
+  async load(path: string, name: string): Promise<Component> {
+    const module = (await import(pathToFileURL(path).href)) as { default?: unknown }
+    if (typeof module.default !== 'function') {
+      throw new InvalidViewError(`View [${name}] (${path}) must default-export a component function.`)
+    }
+    return module.default as Component
+  }
+
+  addLocation(path: string): void {
+    this.finder.addLocation(path)
+  }
+
+  addNamespace(namespace: string, hints: string | string[]): this {
+    this.finder.addNamespace(namespace, hints)
+    return this
+  }
+
+  getFinder(): FileViewFinder {
+    return this.finder
+  }
+}
