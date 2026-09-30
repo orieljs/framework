@@ -1,6 +1,6 @@
 {
   "name": "@orieljs/vite",
-  "version": "0.1.0-alpha.1",
+  "version": "0.1.0-alpha.2",
   "description": "The Oriel Vite plugin: dev server and HMR integration, the SSR entry and generated page and route types.",
   "type": "module",
   "license": "Apache-2.0",
