@@ -51,6 +51,27 @@ export default tseslint.config(
     },
   },
   {
+    // Browser code: no server package and no Node API may reach the bundle.
+    files: ['src/Oriel/InertiaClient/**/*.{ts,tsx}'],
+    rules: {
+      'no-restricted-imports': ['error', {
+        patterns: [
+          { group: ['@orieljs/*'], message: 'The Inertia client runs in the browser: it imports no @orieljs package.' },
+          { group: ['node:*'], message: 'The Inertia client runs in the browser: no Node APIs.' },
+        ],
+      }],
+    },
+  },
+  {
+    // A Vite plugin: a dev tool that must not pull the server framework into the Vite process.
+    files: ['src/Oriel/Vite/**/*.{ts,tsx}'],
+    rules: {
+      'no-restricted-imports': ['error', {
+        patterns: [{ group: ['@orieljs/*'], message: 'The Vite plugin imports no @orieljs package.' }],
+      }],
+    },
+  },
+  {
     files: ['src/Oriel/Contracts/**/*.{ts,tsx}'],
     rules: {
       'no-restricted-imports': ['error', { patterns: [{ group: ['@orieljs/*'], message: 'Contracts import nothing.' }] }],

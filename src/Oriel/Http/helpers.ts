@@ -6,6 +6,7 @@ import {
   type BodyInit,
   type HeadersInit,
   type RedirectResponse,
+  type RouteName,
 } from '@orieljs/contracts'
 import { inject } from '@orieljs/container'
 import { HttpException, HttpResponseException } from './errors'
@@ -26,10 +27,15 @@ export function response(content?: BodyInit | null, status?: number, headers?: H
   return content === undefined ? factory : factory.make(content, status, headers)
 }
 
+/** The Redirector with its route() typed by the generated route names. */
+export type TypedRedirector = Omit<Redirector, 'route'> & {
+  route(name: RouteName, parameters?: unknown, status?: number): RedirectResponse
+}
+
 /** redirect() → the Redirector; redirect('/path', status) → a RedirectResponse. */
-export function redirect(): Redirector
+export function redirect(): TypedRedirector
 export function redirect(to: string, status?: number): RedirectResponse
-export function redirect(to?: string, status?: number): Redirector | RedirectResponse {
+export function redirect(to?: string, status?: number): TypedRedirector | RedirectResponse {
   const redirector = inject(Redirector)
   return to === undefined ? redirector : redirector.to(to, status)
 }
@@ -48,7 +54,7 @@ export function url(path?: string, query?: Record<string, unknown>, absolute?: b
 }
 
 /** The URL of a named route. */
-export function route(name: string, parameters?: unknown, absolute?: boolean): string {
+export function route(name: RouteName, parameters?: unknown, absolute?: boolean): string {
   return inject(UrlGenerator).route(name, parameters, absolute)
 }
 

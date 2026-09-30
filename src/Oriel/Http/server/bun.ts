@@ -41,7 +41,7 @@ export async function serveBun(app: Application, options: ResolvedServeOptions):
     hostname: options.hostname,
     async fetch(request, current) {
       setClientAddress(request, current.requestIP(request)?.address)
-      const response = await handleSafely(app, request)
+      const response = await handleSafely(app, request, options.publicPath)
       // Bun has no "response sent" hook: terminate on the next tick.
       setTimeout(() => void terminateRequest(app, request, response), 0)
       return response

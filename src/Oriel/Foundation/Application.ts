@@ -12,6 +12,7 @@ import { Container } from '@orieljs/container'
 import { ClassRegistry, Str } from '@orieljs/support'
 import { ApplicationBuilder } from './ApplicationBuilder'
 import { ProviderBootError, ProviderRegisterError } from './errors'
+import { Vite } from './Vite'
 
 type LifecycleCallback = (app: ApplicationContract) => void | Promise<void>
 
@@ -33,6 +34,8 @@ export class Application extends Container implements ApplicationContract {
     // The class too: otherwise inject(Application) would build a second app and hijack the global instance.
     this.instance(Application, this)
     this.singleton(ClassRegistryToken, ClassRegistry)
+    // One per request: a CSP nonce set with vite().useCspNonce() must not leak into other requests.
+    this.scoped(Vite, () => new Vite(this))
   }
 
   /** Entry point used by bootstrap/app.ts. */

@@ -79,7 +79,7 @@ export class HttpClient {
     await app.boot()
     setClientAddress(request, '127.0.0.1')
     const scope = app.createScope()
-    const context: ResponseContext = { request, app }
+    const context: ResponseContext = { request, app, client: this }
     const response = await scope.run(async () => {
       await this.beforeRequest(scope, context)
       this.previousUrl = undefined

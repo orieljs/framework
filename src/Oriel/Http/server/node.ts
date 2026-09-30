@@ -121,7 +121,7 @@ export async function serveNode(app: Application, options: ResolvedServeOptions)
         return
       }
       setClientAddress(request, req.socket.remoteAddress)
-      const response = await handleSafely(app, request)
+      const response = await handleSafely(app, request, options.publicPath)
       try {
         await writeResponse(res, response)
       } catch {

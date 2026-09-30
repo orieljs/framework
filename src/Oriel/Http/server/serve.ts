@@ -14,6 +14,7 @@ export async function serve(app: Application, options: ServeOptions = {}): Promi
     hostname: options.hostname ?? '127.0.0.1',
     signals: options.signals ?? true,
     shutdownTimeout: options.shutdownTimeout ?? 10_000,
+    ...(options.publicPath !== false && { publicPath: options.publicPath ?? app.publicPath() }),
   }
   await app.boot()
   const runtime = options.runtime ?? detectRuntime()

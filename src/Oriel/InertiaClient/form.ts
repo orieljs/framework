@@ -1,0 +1,259 @@
+import { config, router, type Errors, type Method, type Page, type Progress, type RequestPayload, type VisitOptions } from '@inertiajs/core'
+
+type Data = Record<string, unknown>
+type Listener = () => void
+
+/** Form options passed through to the visit; the helper wraps the callbacks. */
+export type FormSubmitOptions = Omit<VisitOptions, 'data'>
+
+/** The state a form helper exposes (what React's useForm returns, minus the framework plumbing). */
+export interface FormState<T extends Data> {
+  readonly data: T
+  readonly defaults: T
+  readonly errors: Partial<Record<keyof T | string, string>>
+  readonly hasErrors: boolean
+  readonly isDirty: boolean
+  readonly processing: boolean
+  readonly progress: Progress | null
+  readonly wasSuccessful: boolean
+  readonly recentlySuccessful: boolean
+}
+
+/**
+ * A framework-agnostic form helper on the real Inertia router: the core that Solid and Angular adapters wrap in
+ * signals (React, Vue and Svelte use the official useForm). Every change notifies subscribers.
+ */
+export interface FormHelper<T extends Data> extends FormState<T> {
+  subscribe(listener: Listener): () => void
+  setData(key: keyof T & string, value: unknown): void
+  setData(data: Partial<T> | ((data: T) => T)): void
+  setDefaults(): void
+  setDefaults(key: keyof T & string, value: unknown): void
+  setDefaults(fields: Partial<T>): void
+  reset(...fields: Array<keyof T & string>): void
+  clearErrors(...fields: Array<keyof T & string>): void
+  resetAndClearErrors(...fields: Array<keyof T & string>): void
+  setError(field: keyof T & string, message: string): void
+  setError(errors: Record<string, string>): void
+  transform(callback: (data: T) => Data): void
+  submit(method: Method, url: string, options?: FormSubmitOptions): void
+  get(url: string, options?: FormSubmitOptions): void
+  post(url: string, options?: FormSubmitOptions): void
+  put(url: string, options?: FormSubmitOptions): void
+  patch(url: string, options?: FormSubmitOptions): void
+  delete(url: string, options?: FormSubmitOptions): void
+  cancel(): void
+}
+
+const isPlain = (value: object) => Array.isArray(value) || Object.getPrototypeOf(value) === Object.prototype || Object.getPrototypeOf(value) === null
+
+/** Deep-copies plain objects, arrays and dates; files, blobs and other instances are kept by reference so identity comparison holds. */
+function clone<V>(value: V): V {
+  if (typeof value !== 'object' || value === null) return value
+  if (value instanceof Date) return new Date(value.getTime()) as V
+  if (!isPlain(value)) return value
+  if (Array.isArray(value)) return value.map(clone) as V
+  return Object.fromEntries(Object.entries(value).map(([key, entry]) => [key, clone(entry)])) as V
+}
+
+function equal(a: unknown, b: unknown): boolean {
+  if (Object.is(a, b)) return true
+  if (typeof a !== 'object' || typeof b !== 'object' || a === null || b === null) return false
+  if (a instanceof Date || b instanceof Date) return a instanceof Date && b instanceof Date && a.getTime() === b.getTime()
+  if (Array.isArray(a) !== Array.isArray(b)) return false
+  if (!isPlain(a) || !isPlain(b)) return false
+  const keys = Object.keys(a)
+  if (keys.length !== Object.keys(b).length) return false
+  return keys.every((key) => Object.hasOwn(b, key) && equal((a as Data)[key], (b as Data)[key]))
+}
+
+function getPath(target: Data, path: string): unknown {
+  return path.split('.').reduce<unknown>((current, segment) => (typeof current === 'object' && current !== null ? (current as Data)[segment] : undefined), target)
+}
+
+function hasPath(target: Data, path: string): boolean {
+  const segments = path.split('.')
+  const last = segments.pop()!
+  const parent = segments.length === 0 ? target : getPath(target, segments.join('.'))
+  return typeof parent === 'object' && parent !== null && Object.hasOwn(parent, last)
+}
+
+function setPath<V extends Data>(target: V, path: string, value: unknown): V {
+  const segments = path.split('.')
+  const last = segments.pop()!
+  let current: Data = target
+  for (const segment of segments) {
+    if (typeof current[segment] !== 'object' || current[segment] === null) current[segment] = {}
+    current = current[segment] as Data
+  }
+  current[last] = value
+  return target
+}
+
+/** createForm({ title: '' }): a headless form helper (Inertia's useForm without remember or Precognition). */
+export function createForm<T extends Data>(initial: T | (() => T)): FormHelper<T> {
+  const resolve = (): T => clone(typeof initial === 'function' ? (initial as () => T)() : initial)
+  const listeners = new Set<Listener>()
+  let data = resolve()
+  let defaults = clone(data)
+  let errors: Record<string, string> = {}
+  let processing = false
+  let progress: Progress | null = null
+  let wasSuccessful = false
+  let recentlySuccessful = false
+  let recentlyTimer: ReturnType<typeof setTimeout> | undefined
+  let transformer: (data: T) => Data = (value) => value
+  let cancelToken: { cancel(): void } | undefined
+  let defaultsSetInOnSuccess = false
+
+  const notify = () => {
+    for (const listener of [...listeners]) listener()
+  }
+
+  const clearErrors = (...fields: string[]) => {
+    errors = fields.length === 0 ? {} : Object.fromEntries(Object.entries(errors).filter(([field]) => !fields.includes(field)))
+    notify()
+  }
+
+  const setError = (fieldOrErrors: string | Record<string, string>, message?: string) => {
+    errors = { ...errors, ...(typeof fieldOrErrors === 'string' ? { [fieldOrErrors]: message ?? '' } : fieldOrErrors) }
+    notify()
+  }
+
+  const reset = (...fields: string[]) => {
+    const source = typeof initial === 'function' ? resolve() : clone(defaults)
+    if (fields.length === 0) {
+      if (typeof initial === 'function') defaults = clone(source)
+      data = source
+    } else {
+      const next = { ...data }
+      for (const field of fields) if (hasPath(source, field)) setPath(next, field, getPath(source, field))
+      data = next
+    }
+    notify()
+  }
+
+  const submit = (method: Method, url: string, options: FormSubmitOptions = {}) => {
+    defaultsSetInOnSuccess = false
+    const payload = transformer(data) as RequestPayload
+    const visit: VisitOptions = {
+      ...options,
+      onCancelToken: (token) => {
+        cancelToken = token
+        return options.onCancelToken?.(token)
+      },
+      onBefore: (pending) => {
+        wasSuccessful = false
+        recentlySuccessful = false
+        clearTimeout(recentlyTimer)
+        return options.onBefore?.(pending)
+      },
+      onStart: (pending) => {
+        processing = true
+        notify()
+        return options.onStart?.(pending)
+      },
+      onProgress: (event) => {
+        progress = event ?? null
+        notify()
+        return options.onProgress?.(event)
+      },
+      onSuccess: async (page: Page) => {
+        errors = {}
+        wasSuccessful = true
+        recentlySuccessful = true
+        recentlyTimer = setTimeout(() => {
+          recentlySuccessful = false
+          notify()
+        }, config.get('form.recentlySuccessfulDuration') as number)
+        notify()
+        const result = await options.onSuccess?.(page)
+        if (!defaultsSetInOnSuccess) defaults = clone(data)
+        notify()
+        return result
+      },
+      onError: (received: Errors) => {
+        errors = Object.fromEntries(Object.entries(received).map(([field, value]) => [field, Array.isArray(value) ? String(value[0] ?? '') : String(value)]))
+        notify()
+        return options.onError?.(received)
+      },
+      onCancel: () => options.onCancel?.(),
+      onFinish: (visitInfo) => {
+        processing = false
+        progress = null
+        cancelToken = undefined
+        notify()
+        return options.onFinish?.(visitInfo)
+      },
+    }
+    if (method === 'delete') router.delete(url, { ...visit, data: payload })
+    else router[method](url, payload, visit)
+  }
+
+  const helper = {
+    get data() {
+      return data
+    },
+    get defaults() {
+      return defaults
+    },
+    get errors() {
+      return errors
+    },
+    get hasErrors() {
+      return Object.keys(errors).length > 0
+    },
+    get isDirty() {
+      return !equal(data, defaults)
+    },
+    get processing() {
+      return processing
+    },
+    get progress() {
+      return progress
+    },
+    get wasSuccessful() {
+      return wasSuccessful
+    },
+    get recentlySuccessful() {
+      return recentlySuccessful
+    },
+    subscribe(listener: Listener) {
+      listeners.add(listener)
+      return () => void listeners.delete(listener)
+    },
+    setData(keyOrData: string | Partial<T> | ((data: T) => T), value?: unknown) {
+      if (typeof keyOrData === 'string') data = setPath({ ...data }, keyOrData, value)
+      else if (typeof keyOrData === 'function') data = keyOrData(data)
+      else data = { ...data, ...keyOrData }
+      notify()
+    },
+    setDefaults(keyOrFields?: string | Partial<T>, value?: unknown) {
+      defaultsSetInOnSuccess = true
+      if (keyOrFields === undefined) defaults = clone(data)
+      else if (typeof keyOrFields === 'string') defaults = setPath(clone(defaults), keyOrFields, value)
+      else defaults = { ...clone(defaults), ...keyOrFields }
+      notify()
+    },
+    reset,
+    clearErrors,
+    resetAndClearErrors(...fields: string[]) {
+      reset(...fields)
+      clearErrors(...fields)
+    },
+    setError,
+    transform(callback: (data: T) => Data) {
+      transformer = callback
+    },
+    submit,
+    get: (url: string, options?: FormSubmitOptions) => submit('get', url, options),
+    post: (url: string, options?: FormSubmitOptions) => submit('post', url, options),
+    put: (url: string, options?: FormSubmitOptions) => submit('put', url, options),
+    patch: (url: string, options?: FormSubmitOptions) => submit('patch', url, options),
+    delete: (url: string, options?: FormSubmitOptions) => submit('delete', url, options),
+    cancel() {
+      cancelToken?.cancel()
+    },
+  }
+  return helper as unknown as FormHelper<T>
+}

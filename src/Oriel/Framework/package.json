@@ -96,6 +96,7 @@
     "@orieljs/foundation": "workspace:*",
     "@orieljs/hashing": "workspace:*",
     "@orieljs/http": "workspace:*",
+    "@orieljs/inertia": "workspace:*",
     "@orieljs/log": "workspace:*",
     "@orieljs/mail": "workspace:*",
     "@orieljs/notifications": "workspace:*",

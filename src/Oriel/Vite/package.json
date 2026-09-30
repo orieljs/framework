@@ -1,0 +1,89 @@
+{
+  "name": "@orieljs/vite",
+  "version": "0.1.0-alpha.1",
+  "description": "The Oriel Vite plugin: dev server and HMR integration, the SSR entry and generated page and route types.",
+  "type": "module",
+  "license": "Apache-2.0",
+  "sideEffects": false,
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/orieljs/framework.git",
+    "directory": "src/Oriel/Vite"
+  },
+  "engines": {
+    "node": "^20.19.0 || >=22.12.0"
+  },
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "oriel-source": "./index.ts",
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./types": {
+      "oriel-source": "./types.ts",
+      "types": "./dist/types.d.ts",
+      "import": "./dist/types.js"
+    }
+  },
+  "publishConfig": {
+    "access": "public",
+    "exports": {
+      ".": {
+        "types": "./dist/index.d.ts",
+        "import": "./dist/index.js"
+      },
+      "./types": {
+        "types": "./dist/types.d.ts",
+        "import": "./dist/types.js"
+      }
+    }
+  },
+  "files": [
+    "dist",
+    "LICENSE",
+    "NOTICE"
+  ],
+  "scripts": {
+    "build": "tsup && node ../../../scripts/copy-license.mjs"
+  },
+  "dependencies": {
+    "@inertiajs/vite": "3.7.1",
+    "typescript": "5.9.3"
+  },
+  "peerDependencies": {
+    "vite": "^8.0.0",
+    "@vitejs/plugin-react": "^6.1.1",
+    "@vitejs/plugin-vue": "^6.0.9",
+    "@sveltejs/vite-plugin-svelte": "^7.3.1",
+    "vite-plugin-solid": "^2.11.14",
+    "@analogjs/vite-plugin-angular": "^2.7.5"
+  },
+  "peerDependenciesMeta": {
+    "@vitejs/plugin-react": {
+      "optional": true
+    },
+    "@vitejs/plugin-vue": {
+      "optional": true
+    },
+    "@sveltejs/vite-plugin-svelte": {
+      "optional": true
+    },
+    "vite-plugin-solid": {
+      "optional": true
+    },
+    "@analogjs/vite-plugin-angular": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@sveltejs/vite-plugin-svelte": "7.3.1",
+    "@vitejs/plugin-react": "6.1.1",
+    "@vitejs/plugin-vue": "6.0.9",
+    "solid-js": "1.9.15",
+    "svelte": "5.57.1",
+    "vite": "8.3.1",
+    "vite-plugin-solid": "2.11.14",
+    "vue": "3.5.43"
+  }
+}

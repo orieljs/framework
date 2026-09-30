@@ -13,7 +13,7 @@ test('defaultProviders() follows the ruled order', () => {
     'HashingServiceProvider', 'LogServiceProvider', 'EventServiceProvider', 'CacheServiceProvider',
     'FilesystemServiceProvider', 'DatabaseServiceProvider', 'QueueServiceProvider', 'BusServiceProvider',
     'MailServiceProvider', 'NotificationsServiceProvider', 'ValidationServiceProvider', 'AuthServiceProvider',
-    'ViewServiceProvider', 'RoutingServiceProvider', 'HttpServiceProvider', 'ConsoleServiceProvider',
+    'ViewServiceProvider', 'InertiaServiceProvider', 'RoutingServiceProvider', 'HttpServiceProvider', 'ConsoleServiceProvider',
   ])
 })
 
@@ -24,7 +24,7 @@ test('configure() registers the defaults first, then the app providers', async (
   const app = await Application.configure({ basePath: dir }).withProviders([AppServiceProvider]).create()
   const names = app.getProviders().map((p) => p.constructor.name)
   expect(names.at(-1)).toBe('AppServiceProvider')
-  expect(names.slice(0, 20)).toEqual(defaultProviders().map((p) => p.name))
+  expect(names.slice(0, 21)).toEqual(defaultProviders().map((p) => p.name))
 })
 
 test('inject(Application) from the framework returns the running app', async () => {

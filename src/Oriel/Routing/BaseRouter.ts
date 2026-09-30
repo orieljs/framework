@@ -1,5 +1,6 @@
 import {
   CurrentRoute,
+  InertiaFactory,
   UrlGenerator,
   ViewFactory,
   type Class,
@@ -121,6 +122,24 @@ export class BaseRouter implements Router {
       const container = currentContainer() ?? this.container
       if (container === undefined) throw new RoutingError(`Cannot render view [${view}]: no container is available.`)
       return container.make(ViewFactory).make(view, { ...data, ...parameters })
+    }
+    holder.route = this.addRoute(['GET', 'HEAD'], uri, action)
+    return holder.route
+  }
+
+  /**
+   * Route.inertia('/about', 'About', props): GET/HEAD; renders the page through the InertiaFactory (resolved when
+   * the route runs, so Routing needs no Inertia import). Route parameters are merged into the props.
+   */
+  inertia(uri: string, component: string, props: Record<string, unknown> = {}): RouteDefinition {
+    const holder: { route?: RouteDefinition } = {}
+    const action = (...values: unknown[]) => {
+      const parameters = Object.fromEntries(holder.route!.parameters.map((parameter, index) => [parameter.name, values[index]]))
+      const container = currentContainer() ?? this.container
+      if (container === undefined || !container.bound(InertiaFactory)) {
+        throw new RoutingError(`Cannot render Inertia page [${component}]: no InertiaFactory is bound.`)
+      }
+      return container.make(InertiaFactory).render(component, { ...props, ...parameters })
     }
     holder.route = this.addRoute(['GET', 'HEAD'], uri, action)
     return holder.route

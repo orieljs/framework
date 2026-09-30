@@ -53,6 +53,8 @@ export interface Router {
   match<C>(methods: string[], uri: string, action: ControllerAction<C> | RouteClosure | string): Route
   redirect(from: string, to: string, status?: number): Route
   view(uri: string, view: string, data?: Record<string, unknown>): Route
+  /** Route.inertia('/about', 'About', props): a GET route that renders an Inertia page (Laravel's Route::inertia). */
+  inertia(uri: string, component: string, props?: Record<string, unknown>): Route
   resource(name: string, controller: Class<unknown>, options?: ResourceOptions): void
   apiResource(name: string, controller: Class<unknown>, options?: ResourceOptions): void
   fallback(action: RouteAction): Route
@@ -99,6 +101,17 @@ export interface RouteModelResolver {
   resolveExplicit(model: Class<unknown>, value: string, field?: string): Promise<unknown>
 }
 export const RouteModelResolver = token<RouteModelResolver>('Routing.ModelResolver')
+
+/**
+ * Route name → parameters, for the typed route() and redirect().route() helpers. Empty until `oriel route:types`
+ * augments it (types/routes.d.ts); while it is empty any string is accepted. The contracts themselves keep taking
+ * strings: the framework builds route names at run time.
+ */
+// eslint-disable-next-line @typescript-eslint/no-empty-object-type
+export interface RouteList {}
+
+/** A route name: the generated ones, or any string before `oriel route:types` has run. */
+export type RouteName = [keyof RouteList] extends [never] ? string : Extract<keyof RouteList, string>
 
 export interface UrlGenerator {
   to(path: string, query?: Record<string, unknown>, absolute?: boolean): string

@@ -97,6 +97,17 @@ describe('JSON', () => {
     expect(() => response.assertExactJson({ ok: true })).toThrow('matches exactly')
   })
 
+  test('assertJson(callback) runs fluent assertions and checks an object root', async () => {
+    const response = await json({ data: [1], meta: { total: 2 } })
+    expect(() => response.assertJson((j) => j.has('data'))).toThrow('Unexpected properties were found on the root level.')
+    expect(response.assertJson((j) => j.has('data').etc())).toBe(response)
+    response.assertJson((j) => j.has('data').has('meta'))
+  })
+
+  test('assertJson(callback) does not require every element of an array root to be checked', async () => {
+    ;(await json([{ id: 1 }, { id: 2 }])).assertJson((j) => j.has(2))
+  })
+
   test('assertJsonPath compares strictly or runs a predicate', async () => {
     const response = await json(body)
     response.assertJsonPath('data.0.name', 'Ann').assertJsonPath('meta', { total: 2 }).assertJsonPath('data', (d: unknown[]) => d.length === 2)

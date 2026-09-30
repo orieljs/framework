@@ -1,7 +1,10 @@
-import { Encrypter, UrlGenerator, type Application, type Session, type View } from '@orieljs/contracts'
+import { Encrypter, UrlGenerator, type Application, type InertiaPage, type Session, type View } from '@orieljs/contracts'
 import { Arr } from '@orieljs/support'
 import { assert, assertStructure, containsPair, equals, escapeHtml, fail, format, isSubset, stripTags, type JsonStructure } from './assert'
+import { AssertableInertia, inertiaPageOf } from './Fluent/AssertableInertia'
+import { AssertableJson } from './Fluent/AssertableJson'
 import { decryptCookie, isExpired, responseCookies, type ResponseCookie } from './Http/cookies'
+import type { HttpClient } from './Http/HttpClient'
 
 /** Field → messages, as Http flashes them per bag: `errors: { [bag]: { field: string[] } }`. */
 type ErrorMessages = Record<string, string[]>
@@ -20,6 +23,8 @@ export interface ResponseContext {
   views?: View[]
   /** The last error the exception handler rendered. */
   exception?: unknown
+  /** The client that sent the request (Inertia reloads reuse it, keeping the session and cookies). */
+  client?: HttpClient
 }
 
 const REDIRECTS = new Set([201, 301, 302, 303, 307, 308])
@@ -221,10 +226,55 @@ export class TestResponse {
 
   // JSON --------------------------------------------------------------------------------------------------
 
-  /** The response JSON contains `data` (a subset match: extra keys in the response are fine). */
-  assertJson(data: Record<string, unknown> | unknown[]): this {
+  /**
+   * The response JSON contains `data` (a subset match: extra keys in the response are fine), or fluent
+   * assertions: assertJson(json => json.has('data', 3).etc()).
+   */
+  assertJson(data: Record<string, unknown> | unknown[] | ((json: AssertableJson) => unknown)): this {
+    if (typeof data === 'function') {
+      const json = AssertableJson.fromJson(this.json())
+      data(json)
+      if (!Array.isArray(json.toArray())) json.interacted()
+      return this
+    }
     const actual = this.json()
     assert(isSubset(data, actual), 'Unable to find the expected JSON subset in the response.', { actual, expected: data })
+    return this
+  }
+
+  // Inertia -----------------------------------------------------------------------------------------------
+
+  /**
+   * An Inertia page response, with optional fluent assertions over its props. An async callback (reload(),
+   * loadDeferredProps()) makes this return a promise: await it.
+   */
+  assertInertia(callback: (page: AssertableInertia) => Promise<unknown>): Promise<this>
+  assertInertia(callback?: (page: AssertableInertia) => unknown): this
+  assertInertia(callback?: (page: AssertableInertia) => unknown): this | Promise<this> {
+    const page = AssertableInertia.fromTestResponse(this)
+    const result = callback?.(page)
+    if (typeof (result as PromiseLike<unknown> | undefined)?.then === 'function') return Promise.resolve(result).then(() => this)
+    return this
+  }
+
+  /** The Inertia page object of this response. */
+  inertiaPage(): InertiaPage {
+    return inertiaPageOf(this)
+  }
+
+  /** The page props, or one prop by dot path. */
+  inertiaProps<T = unknown>(key?: string): T {
+    return Arr.get<T>(inertiaPageOf(this).props, key)
+  }
+
+  /** Inertia flash data waiting in the session for the next page (after a redirect). */
+  assertInertiaFlash(key: string, ...expected: [] | [unknown]): this {
+    AssertableInertia.assertFlashHas(this.session().get<Record<string, unknown>>('inertia.flash_data', {}), key, ...expected)
+    return this
+  }
+
+  assertInertiaFlashMissing(key: string): this {
+    AssertableInertia.assertFlashMissing(this.session().get<Record<string, unknown>>('inertia.flash_data', {}), key)
     return this
   }
 

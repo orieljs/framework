@@ -1,5 +1,6 @@
 import { HttpKernel, type Application } from '@orieljs/contracts'
 import { plainServerError } from '../Kernel'
+import { servePublicFile } from './static'
 
 export type Runtime = 'node' | 'bun'
 
@@ -16,6 +17,8 @@ export interface ServeOptions {
   runtime?: Runtime
   /** Called once listening. Default: prints "Server running on [url]." */
   onListen?: (server: RunningServer) => void
+  /** Serve existing files from this directory before the app (Laravel's server.php). Default: app.publicPath(); false turns it off. */
+  publicPath?: string | false
 }
 
 export interface ResolvedServeOptions {
@@ -23,6 +26,8 @@ export interface ResolvedServeOptions {
   readonly hostname: string
   readonly signals: boolean
   readonly shutdownTimeout: number
+  /** Where public files are served from, or undefined when turned off. */
+  readonly publicPath?: string
 }
 
 export interface RunningServer {
@@ -46,9 +51,13 @@ export async function terminateRequest(app: Application, request: Request, respo
   }
 }
 
-/** app.handle(), turning a crash outside the kernel into a plain 500. */
-export async function handleSafely(app: Application, request: Request): Promise<Response> {
+/** A public file when one matches, else app.handle(), turning a crash outside the kernel into a plain 500. */
+export async function handleSafely(app: Application, request: Request, publicPath?: string): Promise<Response> {
   try {
+    if (publicPath !== undefined) {
+      const file = await servePublicFile(publicPath, request)
+      if (file !== undefined) return file
+    }
     return await app.handle(request)
   } catch (error) {
     console.error(error)

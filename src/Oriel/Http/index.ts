@@ -8,7 +8,7 @@ export { IncomingRequest, ipMatches, type IncomingRequestOptions } from './Incom
 export { fromEntries, isBlank, mergeRecursive, normalizeLists, parseBracketKey, sanitize, transformLeaves } from './input'
 export { extensionFromMime, mimeFromExtension } from './mime'
 export { HttpException, HttpResponseException, HttpServerError } from './errors'
-export { abort, abortIf, abortUnless, back, redirect, request, response, route, url } from './helpers'
+export { abort, abortIf, abortUnless, back, redirect, request, response, route, url, type TypedRedirector } from './helpers'
 export { contentDisposition, HttpResponseFactory } from './HttpResponseFactory'
 export { Kernel } from './Kernel'
 export { ConvertEmptyStringsToNull } from './middleware/ConvertEmptyStringsToNull'
@@ -20,6 +20,7 @@ export { debugPage, escapeHtml, minimalPage, stackFrames, statusText, type Stack
 export { bunRuntime, serveBun } from './server/bun'
 export { serveNode, toWebRequest, writeResponse } from './server/node'
 export { detectRuntime, serve } from './server/serve'
+export { servePublicFile } from './server/static'
 export type { ResolvedServeOptions, Runtime, RunningServer, ServeOptions } from './server/types'
 export {
   addApiRouting,

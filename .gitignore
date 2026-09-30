@@ -9,3 +9,4 @@ coverage/
 tests/**/.tmp-app-*
 src/Oriel/*/LICENSE
 src/Oriel/*/NOTICE
+/.tmp-types-*
