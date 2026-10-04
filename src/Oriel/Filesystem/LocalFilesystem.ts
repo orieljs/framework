@@ -76,7 +76,7 @@ export class LocalFilesystem implements Filesystem {
     const full = this.resolve(path)
     await mkdir(dirname(full), { recursive: true })
     if (contents instanceof ReadableStream) {
-      await pipeline(Readable.fromWeb(contents), createWriteStream(full))
+      await pipeline(Readable.fromWeb(contents as never), createWriteStream(full))
     } else {
       await writeFile(full, contents)
     }

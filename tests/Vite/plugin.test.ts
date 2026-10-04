@@ -1,10 +1,11 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Application, Vite } from '@orieljs/foundation'
-import { FrameworkPluginError, frameworkPlugin, oriel, PLACEHOLDER_ORIGIN, refreshPlugin, typesPlugin } from '@orieljs/vite'
+import { frameworkPlugin, oriel, PLACEHOLDER_ORIGIN, refreshPlugin, typesPlugin } from '@orieljs/vite'
 import { build, createServer, type Plugin, type UserConfig, type ViteDevServer } from 'vite'
-import { afterEach, beforeEach, describe, expect, test } from 'vitest'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
 let root: string
 
@@ -138,8 +139,20 @@ describe('framework plugins', () => {
   })
 
   test('a missing plugin fails with the install command', async () => {
-    await expect(frameworkPlugin('angular')).rejects.toThrow(FrameworkPluginError)
-    await expect(frameworkPlugin('angular')).rejects.toThrow('npm install -D @analogjs/vite-plugin-angular@2.7.5')
+    // The plugin is installed in the monorepo: make the copy @orieljs/vite resolves fail to load, as in an app without it.
+    const installed = createRequire(join(import.meta.dirname, '../../src/Oriel/Vite/package.json')).resolve('@analogjs/vite-plugin-angular')
+    vi.resetModules()
+    vi.doMock(installed, () => {
+      throw new Error("Cannot find package '@analogjs/vite-plugin-angular'")
+    })
+    try {
+      const vite = await import('@orieljs/vite')
+      await expect(vite.frameworkPlugin('angular')).rejects.toThrow(vite.FrameworkPluginError)
+      await expect(vite.frameworkPlugin('angular')).rejects.toThrow('npm install -D @analogjs/vite-plugin-angular@2.7.5')
+    } finally {
+      vi.doUnmock(installed)
+      vi.resetModules()
+    }
   })
 
   test('oriel() adds the framework and @inertiajs/vite plugins only for an Inertia app', () => {
@@ -147,6 +160,63 @@ describe('framework plugins', () => {
     const withFramework = oriel({ input: 'a.js', framework: 'vue', types: false, refresh: false })
     expect(withFramework).toHaveLength(3)
     expect((withFramework[2] as Plugin).name).toBe('@inertiajs/vite')
+  })
+})
+
+describe('Oriel Inertia adapters', () => {
+  /**
+   * @inertiajs/vite's transform, as oriel() configures it. It finds the adapter by the import in the entry, whatever
+   * the `framework` option (React here, so the Angular plugin is never loaded and SSR stays on).
+   */
+  function inertiaTransform() {
+    const plugin = oriel({ input: 'a.js', framework: 'react', types: false, refresh: false })[2] as Plugin
+    return (code: string, id: string, ssr: boolean) =>
+      (plugin.transform as (code: string, id: string, options: { ssr: boolean }) => string | null)(code, id, { ssr })
+  }
+  const entry = (pkg: string) => `import { createInertiaApp } from '${pkg}'\n\ncreateInertiaApp({ pages: './pages' })\n`
+
+  test.each([
+    ['react', '@orieljs/inertia-react', "import { renderToString } from 'react-dom/server'"],
+    ['vue', '@orieljs/inertia-vue', "import { renderToString } from 'vue/server-renderer'"],
+    ['svelte', '@orieljs/inertia-svelte', "import { render as renderToString } from 'svelte/server'"],
+  ] as const)('the %s SSR entry gets the adapter server bootstrap', (_framework, pkg, renderer) => {
+    const code = inertiaTransform()(entry(pkg), '/app/resources/js/ssr.ts', true)!
+    expect(code).toContain(`import createServer from '${pkg}/server'`)
+    expect(code).toContain(renderer)
+    expect(code).toContain('const renderPage = (page) => render(page, renderToString)')
+    expect(code).toContain('createServer(renderPage')
+    expect(code).toContain('export default renderPage')
+  })
+
+  test('the Solid SSR entry exports the adapter render function itself', () => {
+    const code = inertiaTransform()(entry('@orieljs/inertia-solid'), '/app/resources/js/ssr.tsx', true)!
+    expect(code).toContain("import createServer from '@orieljs/inertia-solid/server'")
+    expect(code).toContain('createServer(render')
+    expect(code).toContain('export default render')
+    expect(code).not.toContain('renderToString')
+  })
+
+  test('Angular has no SSR bootstrap', () => {
+    const code = inertiaTransform()(entry('@orieljs/inertia-angular'), '/app/resources/js/app.ts', true)!
+    expect(code).not.toContain('createServer')
+  })
+
+  test.each([
+    ['react', '@orieljs/inertia-react', ['.tsx', '.jsx'], true],
+    ['vue', '@orieljs/inertia-vue', ['.vue'], true],
+    ['svelte', '@orieljs/inertia-svelte', ['.svelte'], false],
+    ['solid', '@orieljs/inertia-solid', ['.tsx', '.jsx'], true],
+    ['angular', '@orieljs/inertia-angular', ['.component.ts'], true],
+  ] as const)('the %s pages shorthand resolves its page files', (_framework, pkg, extensions, extractDefault) => {
+    const code = inertiaTransform()(entry(pkg), '/app/resources/js/app.ts', false)!
+    expect(code).toContain("import.meta.glob('./pages/**/*")
+    for (const extension of extensions) expect(code).toContain(`${extension}\`]`)
+    expect(code).toContain(extractDefault ? 'return module.default ?? module' : 'return module\n')
+  })
+
+  test('the official adapters keep their own configurations', () => {
+    const code = inertiaTransform()(entry('@inertiajs/react'), '/app/resources/js/ssr.tsx', true)!
+    expect(code).toContain("import createServer from '@inertiajs/react/server'")
   })
 })
 

@@ -83,6 +83,7 @@ describe('HttpResponseFactory', () => {
       exists: () => true,
       share: () => undefined,
       composer: () => undefined,
+      renderToString: async () => '',
     })
     const view = await root.run(() => factory.view('home', { title: 'Hi' }, 201))
     expect([view.status, await view.text()]).toEqual([201, 'home:Hi'])

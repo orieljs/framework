@@ -1,4 +1,4 @@
-import type { Method, VisitOptions } from '@inertiajs/core'
+import type { Method, RequestPayload, VisitOptions } from '@inertiajs/core'
 import type { FormHelper } from './form'
 import type { RouteName, RouteArguments } from './routes'
 import type { PageName, TypedPage } from './types'
@@ -19,7 +19,7 @@ export interface LinkProps {
   /** A URL, or the result of route(). */
   href: string
   method?: Method
-  data?: Record<string, unknown>
+  data?: RequestPayload
   replace?: boolean
   preserveScroll?: boolean
   preserveState?: boolean

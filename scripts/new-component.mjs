@@ -21,11 +21,13 @@ const frameworkManifest = join(root, 'src/Oriel/Framework/package.json')
 const version = await readFile(frameworkManifest, 'utf8').then((json) => JSON.parse(json).version, () => '0.0.0')
 
 const pkg = {
-  name: `@orieljs/${name.toLowerCase()}`,
+  // InertiaReact -> @orieljs/inertia-react
+  name: `@orieljs/${name.replace(/(?<!^)([A-Z])/g, '-$1').toLowerCase()}`,
   version,
   description: `The Oriel ${name} component.`,
   type: 'module',
   license: 'Apache-2.0',
+  homepage: 'https://orieljs.vercel.app',
   sideEffects: false,
   repository: { type: 'git', url: 'git+https://github.com/orieljs/framework.git', directory: `src/Oriel/${name}` },
   engines: { node: '>=22' },

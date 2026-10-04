@@ -102,7 +102,7 @@ export class IncomingRequest implements HttpRequest {
             this.#content = new TextDecoder().decode(bytes)
             this.#body = fromEntries(new URLSearchParams(this.#content).entries())
           } else {
-            this.#parseForm(await new Response(bytes, { headers: { 'content-type': this.raw.headers.get('content-type') ?? '' } }).formData())
+            this.#parseForm(await new Response(bytes as Uint8Array<ArrayBuffer>, { headers: { 'content-type': this.raw.headers.get('content-type') ?? '' } }).formData())
           }
         } catch {
           // A malformed body reads as empty input, as in Laravel.

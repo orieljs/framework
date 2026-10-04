@@ -5,6 +5,7 @@ import inertia, { type InertiaPluginOptions } from '@inertiajs/vite'
 import { defaultAllowedOrigins, loadEnv, type Plugin, type PluginOption, type ResolvedConfig, type UserConfig } from 'vite'
 import { devServerIndex, PLACEHOLDER_ORIGIN, resolveDevServerUrl } from './devServer'
 import { frameworkPlugin, type Framework } from './frameworks'
+import { ORIEL_INERTIA_FRAMEWORKS } from './inertiaFrameworks'
 import { REFRESH_PATHS, refreshPlugin } from './refresh'
 import { typesPlugin, type TypesOptions } from './typesPlugin'
 
@@ -153,7 +154,14 @@ export function oriel(options: OrielPluginOptions): PluginOption[] {
   const plugins: PluginOption[] = [corePlugin(resolved)]
   if (options.framework !== undefined) plugins.push(frameworkPlugin(options.framework, options.frameworkOptions))
   if (options.framework !== undefined && options.inertia !== false) {
-    plugins.push(inertia({ ...options.inertia, ssr: resolved.ssr === undefined ? undefined : resolved.ssr }))
+    plugins.push(
+      inertia({
+        ...options.inertia,
+        // The Oriel adapters first: @inertiajs/vite finds the framework by the package createInertiaApp comes from.
+        frameworks: [...ORIEL_INERTIA_FRAMEWORKS, ...[options.inertia?.frameworks ?? []].flat()],
+        ssr: resolved.ssr === undefined ? undefined : resolved.ssr,
+      }),
+    )
   }
   const refresh = options.refresh ?? true
   if (refresh !== false) plugins.push(refreshPlugin(refresh === true ? REFRESH_PATHS : [refresh].flat()))

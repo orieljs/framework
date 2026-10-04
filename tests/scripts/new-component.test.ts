@@ -30,6 +30,15 @@ test('creates a component package with workspace deps', () => {
   expect(existsSync(join(root, 'tests/Cache'))).toBe(true)
 })
 
+test('a two-word name becomes a kebab-case package name', () => {
+  const root = tempRoot()
+  run(root, 'InertiaReact', '@orieljs/inertia-client')
+  const pkg = JSON.parse(readFileSync(join(root, 'src/Oriel/InertiaReact/package.json'), 'utf8'))
+  expect(pkg.name).toBe('@orieljs/inertia-react')
+  expect(pkg.repository.directory).toBe('src/Oriel/InertiaReact')
+  expect(existsSync(join(root, 'tests/InertiaReact'))).toBe(true)
+})
+
 test('new packages are publishable and share the framework version', () => {
   const root = tempRoot()
   mkdirSync(join(root, 'src/Oriel/Framework'), { recursive: true })
@@ -39,6 +48,7 @@ test('new packages are publishable and share the framework version', () => {
   expect(pkg.version).toBe('0.1.0-alpha.3')
   expect(pkg.description).toBe('The Oriel Cache component.')
   expect(pkg.repository).toEqual({ type: 'git', url: 'git+https://github.com/orieljs/framework.git', directory: 'src/Oriel/Cache' })
+  expect(pkg.homepage).toBe('https://orieljs.vercel.app')
   expect(pkg.engines).toEqual({ node: '>=22' })
   expect(pkg.types).toBe('./dist/index.d.ts')
   expect(pkg.files).toEqual(['dist', 'LICENSE', 'NOTICE'])

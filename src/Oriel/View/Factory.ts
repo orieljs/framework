@@ -1,9 +1,10 @@
 import { pathToFileURL } from 'node:url'
 import type { View, ViewFactory } from '@orieljs/contracts'
 import { Str } from '@orieljs/support'
-import type { Component } from './Element'
+import type { Component, Renderable } from './Element'
 import { InvalidViewError, ViewNotFoundError } from './errors'
 import type { FileViewFinder } from './FileViewFinder'
+import { renderToString } from './render'
 import { TsxView, type ViewEnvironment } from './TsxView'
 
 type Composer = (view: View) => void | Promise<void>
@@ -56,6 +57,11 @@ export class Factory implements ViewFactory, ViewEnvironment {
     for (const { patterns, composer } of this.composers) {
       if (patterns.some((pattern) => Str.is(pattern, view.name))) await composer(view)
     }
+  }
+
+  /** Renders TSX, a string, an Htmlable or a View (or promises of them) to HTML, like Laravel's Blade::render(). */
+  renderToString(node: unknown): Promise<string> {
+    return renderToString(node as Renderable)
   }
 
   /** Imports the view file (Node's module cache keeps it) and returns its default-export component. */

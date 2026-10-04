@@ -51,6 +51,6 @@ export const FakeFile = {
 
   /** A real PNG image of the given size (typed by the name's extension, like Laravel's image()). */
   image(name: string, width = 10, height = 10): File {
-    return new File([png(width, height)], name, { type: guessMimeType(name) ?? 'image/png' })
+    return new File([png(width, height) as Uint8Array<ArrayBuffer>], name, { type: guessMimeType(name) ?? 'image/png' })
   },
 }

@@ -1,5 +1,6 @@
 import type {
-  BusDispatcher, CacheRepository, EventDispatcher, Filesystem, InertiaFactory, Job, LiveManager, Mailer, Queue,
+  BusDispatcher, CacheRepository, EventDispatcher, Filesystem, InertiaFactory, Job, LiveEffects, LiveManager, Mailer, Queue,
+  ViewFactory,
 } from '@orieljs/contracts'
 import { expectTypeOf, test } from 'vitest'
 
@@ -29,4 +30,20 @@ test('other surfaces exist', () => {
   expectTypeOf<Filesystem['put']>().returns.resolves.toEqualTypeOf<boolean>()
   expectTypeOf<InertiaFactory['render']>().toBeFunction()
   expectTypeOf<LiveManager['update']>().toBeFunction()
+})
+
+test('live effects carry listeners, object event params and navigate redirects', () => {
+  expectTypeOf<NonNullable<LiveEffects['dispatches']>[number]>().toEqualTypeOf<{ name: string; params: Record<string, unknown>; self?: true; to?: string }>()
+  expectTypeOf<LiveEffects['listeners']>().toEqualTypeOf<string[] | undefined>()
+  expectTypeOf<LiveEffects['redirectUsingNavigate']>().toEqualTypeOf<true | undefined>()
+  expectTypeOf<LiveManager['mount']>().toBeCallableWith('counter', { count: 1 }, 'c1')
+  expectTypeOf<LiveManager['mount']>().returns.resolves.toEqualTypeOf<string>()
+  // A full-page component as a route action: Route.get('/counter', Counter) calls __invoke(), which asks for its page.
+  expectTypeOf<LiveManager['page']>().parameter(0).toEqualTypeOf<object>()
+  expectTypeOf<LiveManager['page']>().returns.resolves.toEqualTypeOf<unknown>()
+})
+
+test('the view factory renders TSX to a string', () => {
+  expectTypeOf<ViewFactory['renderToString']>().parameters.toEqualTypeOf<[node: unknown]>()
+  expectTypeOf<ViewFactory['renderToString']>().returns.resolves.toEqualTypeOf<string>()
 })

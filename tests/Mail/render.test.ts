@@ -29,6 +29,9 @@ class FakeViewFactory implements ViewFactory {
   }
   share(): void {}
   composer(): void {}
+  async renderToString(node: unknown): Promise<string> {
+    return String(node)
+  }
 }
 
 function boot() {

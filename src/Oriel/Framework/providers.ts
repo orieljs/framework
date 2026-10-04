@@ -11,6 +11,7 @@ import { FilesystemServiceProvider } from '@orieljs/filesystem'
 import { HashingServiceProvider } from '@orieljs/hashing'
 import { HttpServiceProvider } from '@orieljs/http'
 import { InertiaServiceProvider } from '@orieljs/inertia'
+import { LiveServiceProvider } from '@orieljs/live'
 import { LogServiceProvider } from '@orieljs/log'
 import { MailServiceProvider } from '@orieljs/mail'
 import { NotificationsServiceProvider } from '@orieljs/notifications'
@@ -32,6 +33,7 @@ export function defaultProviders(): ServiceProviderClass[] {
     HashingServiceProvider, LogServiceProvider, EventServiceProvider, CacheServiceProvider,
     FilesystemServiceProvider, DatabaseServiceProvider, QueueServiceProvider, BusServiceProvider,
     MailServiceProvider, NotificationsServiceProvider, ValidationServiceProvider, AuthServiceProvider,
-    ViewServiceProvider, InertiaServiceProvider, RoutingServiceProvider, HttpServiceProvider, ConsoleServiceProvider,
+    ViewServiceProvider, InertiaServiceProvider, LiveServiceProvider, RoutingServiceProvider, HttpServiceProvider,
+    ConsoleServiceProvider,
   ]
 }

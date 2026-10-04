@@ -1,0 +1,62 @@
+{
+  "name": "@orieljs/inertia-vue",
+  "version": "0.1.0-alpha.2",
+  "description": "The Oriel Vue adapter: the official Inertia Vue 3 adapter with typed pages and Oriel route helpers.",
+  "type": "module",
+  "license": "Apache-2.0",
+  "homepage": "https://orieljs.vercel.app",
+  "sideEffects": false,
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/orieljs/framework.git",
+    "directory": "src/Oriel/InertiaVue"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "oriel-source": "./index.ts",
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./server": {
+      "oriel-source": "./server.ts",
+      "types": "./dist/server.d.ts",
+      "import": "./dist/server.js"
+    }
+  },
+  "publishConfig": {
+    "access": "public",
+    "exports": {
+      ".": {
+        "types": "./dist/index.d.ts",
+        "import": "./dist/index.js"
+      },
+      "./server": {
+        "types": "./dist/server.d.ts",
+        "import": "./dist/server.js"
+      }
+    }
+  },
+  "files": [
+    "dist",
+    "LICENSE",
+    "NOTICE"
+  ],
+  "scripts": {
+    "build": "tsup && node ../../../scripts/copy-license.mjs"
+  },
+  "dependencies": {
+    "@inertiajs/core": "3.7.1",
+    "@inertiajs/vue3": "3.7.1",
+    "@orieljs/inertia-client": "workspace:*"
+  },
+  "peerDependencies": {
+    "vue": "^3.5.0"
+  },
+  "devDependencies": {
+    "vue": "3.5.43"
+  }
+}

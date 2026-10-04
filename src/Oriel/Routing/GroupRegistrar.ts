@@ -1,4 +1,4 @@
-import type { Class, ControllerAction, MiddlewareReference, ResourceOptions, RouteClosure, RouteRegistrar } from '@orieljs/contracts'
+import type { Class, ControllerAction, InvokableClass, MiddlewareReference, ResourceOptions, RouteClosure, RouteRegistrar } from '@orieljs/contracts'
 import type { RouteDefinition, RouteHandler } from './RouteDefinition'
 
 /** Attributes shared by the routes of a group (Laravel's group attribute array). */
@@ -71,35 +71,35 @@ export class GroupRegistrar implements RouteRegistrar {
     return this.router.group({ ...this.#attributes }, routes)
   }
 
-  get<C>(uri: string, action: ControllerAction<C> | RouteClosure | string): RouteDefinition {
+  get<C>(uri: string, action: ControllerAction<C> | RouteClosure | InvokableClass | string): RouteDefinition {
     return this.#one(['GET', 'HEAD'], uri, action)
   }
 
-  post<C>(uri: string, action: ControllerAction<C> | RouteClosure | string): RouteDefinition {
+  post<C>(uri: string, action: ControllerAction<C> | RouteClosure | InvokableClass | string): RouteDefinition {
     return this.#one(['POST'], uri, action)
   }
 
-  put<C>(uri: string, action: ControllerAction<C> | RouteClosure | string): RouteDefinition {
+  put<C>(uri: string, action: ControllerAction<C> | RouteClosure | InvokableClass | string): RouteDefinition {
     return this.#one(['PUT'], uri, action)
   }
 
-  patch<C>(uri: string, action: ControllerAction<C> | RouteClosure | string): RouteDefinition {
+  patch<C>(uri: string, action: ControllerAction<C> | RouteClosure | InvokableClass | string): RouteDefinition {
     return this.#one(['PATCH'], uri, action)
   }
 
-  delete<C>(uri: string, action: ControllerAction<C> | RouteClosure | string): RouteDefinition {
+  delete<C>(uri: string, action: ControllerAction<C> | RouteClosure | InvokableClass | string): RouteDefinition {
     return this.#one(['DELETE'], uri, action)
   }
 
-  options<C>(uri: string, action: ControllerAction<C> | RouteClosure | string): RouteDefinition {
+  options<C>(uri: string, action: ControllerAction<C> | RouteClosure | InvokableClass | string): RouteDefinition {
     return this.#one(['OPTIONS'], uri, action)
   }
 
-  any<C>(uri: string, action: ControllerAction<C> | RouteClosure | string): RouteDefinition {
+  any<C>(uri: string, action: ControllerAction<C> | RouteClosure | InvokableClass | string): RouteDefinition {
     return this.#one(ALL_VERBS, uri, action)
   }
 
-  match<C>(methods: string[], uri: string, action: ControllerAction<C> | RouteClosure | string): RouteDefinition {
+  match<C>(methods: string[], uri: string, action: ControllerAction<C> | RouteClosure | InvokableClass | string): RouteDefinition {
     return this.#one(methods, uri, action)
   }
 

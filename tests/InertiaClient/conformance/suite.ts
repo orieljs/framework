@@ -129,7 +129,8 @@ export function runConformance(adapter: ConformanceAdapter): void {
     describe('forms and errors', () => {
       const type = (value: string) => {
         const input = document.querySelector<HTMLInputElement>('input[name="title"]')!
-        input.value = value
+        // The prototype's setter, like a user typing: React tracks values set through the element's own property.
+        Object.getOwnPropertyDescriptor(Object.getPrototypeOf(input) as object, 'value')!.set!.call(input, value)
         input.dispatchEvent(new browserWindow.Event('input', { bubbles: true }))
       }
 

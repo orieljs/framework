@@ -12,8 +12,11 @@ export type ActionMethods<C> = {
 export type ControllerAction<C> = readonly [Class<C>, ActionMethods<C>]
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export type RouteClosure = (...args: any[]) => unknown
+/** A class with __invoke(): Route.get('/counter', Counter) (single-action controllers, full-page Live components). */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-export type RouteAction = RouteClosure | ControllerAction<any>
+export type InvokableClass = Class<{ __invoke(...args: any[]): unknown }>
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export type RouteAction = RouteClosure | ControllerAction<any> | InvokableClass
 export type MiddlewareReference = string | MiddlewareClass
 
 export interface Route {
@@ -43,14 +46,14 @@ export interface ResourceOptions {
 }
 
 export interface Router {
-  get<C>(uri: string, action: ControllerAction<C> | RouteClosure | string): Route
-  post<C>(uri: string, action: ControllerAction<C> | RouteClosure | string): Route
-  put<C>(uri: string, action: ControllerAction<C> | RouteClosure | string): Route
-  patch<C>(uri: string, action: ControllerAction<C> | RouteClosure | string): Route
-  delete<C>(uri: string, action: ControllerAction<C> | RouteClosure | string): Route
-  options<C>(uri: string, action: ControllerAction<C> | RouteClosure | string): Route
-  any<C>(uri: string, action: ControllerAction<C> | RouteClosure | string): Route
-  match<C>(methods: string[], uri: string, action: ControllerAction<C> | RouteClosure | string): Route
+  get<C>(uri: string, action: ControllerAction<C> | RouteClosure | InvokableClass | string): Route
+  post<C>(uri: string, action: ControllerAction<C> | RouteClosure | InvokableClass | string): Route
+  put<C>(uri: string, action: ControllerAction<C> | RouteClosure | InvokableClass | string): Route
+  patch<C>(uri: string, action: ControllerAction<C> | RouteClosure | InvokableClass | string): Route
+  delete<C>(uri: string, action: ControllerAction<C> | RouteClosure | InvokableClass | string): Route
+  options<C>(uri: string, action: ControllerAction<C> | RouteClosure | InvokableClass | string): Route
+  any<C>(uri: string, action: ControllerAction<C> | RouteClosure | InvokableClass | string): Route
+  match<C>(methods: string[], uri: string, action: ControllerAction<C> | RouteClosure | InvokableClass | string): Route
   redirect(from: string, to: string, status?: number): Route
   view(uri: string, view: string, data?: Record<string, unknown>): Route
   /** Route.inertia('/about', 'About', props): a GET route that renders an Inertia page (Laravel's Route::inertia). */

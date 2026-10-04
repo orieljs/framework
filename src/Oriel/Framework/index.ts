@@ -56,10 +56,14 @@ export type { MailTransporter, SmtpConfig, TransporterFactory, RenderedContent, 
 // notifications: aliased Dispatcher as NotificationDispatcherImpl
 export { DatabaseUnavailableError, MailUnavailableError, NotDatabaseNotifiableError, NotificationDispatcherUnavailableError, NotificationQueueUnavailableError, UnknownNotificationChannelError, UnrenderableNotificationDataError, UnrenderableNotificationMailError, MailMessage, MailNotificationChannel, DatabaseNotificationChannel, fetchNotifications, NOTIFICATIONS_TABLE, NOTIFICATIONS_TABLE_MIGRATION, Dispatcher as NotificationDispatcherImpl, toNotifiableList, SendQueuedNotifications, Notifiable, AnonymousNotifiable, NotificationFacade, NotificationsServiceProvider } from '@orieljs/notifications'
 export type { MailMessageAction, PlainNotificationMail, DatabaseNotificationRecord, NotifiableConstructor } from '@orieljs/notifications'
-// view: aliased Factory as ViewFactoryImpl
+// view: aliased Factory as ViewFactoryImpl; the function-component type is ViewComponent (Component is Live's class)
 export { createElement, isElement, ELEMENT, Fragment, e, HtmlString, isHtmlable, raw, classNames, styleString, renderToString, renderToStream, InvalidViewError, ViewNotFoundError, ViewRenderError, FileViewFinder, TsxView, Factory as ViewFactoryImpl, csrfField, methodField, view, View, ViewServiceProvider } from '@orieljs/view'
-export type { Component, OrielElement, Props, Renderable, ClassValue, StyleObject, HtmlAttributes, ViewEnvironment } from '@orieljs/view'
+export type { Component as ViewComponent, OrielElement, Props, Renderable, ClassValue, StyleObject, HtmlAttributes, ViewEnvironment } from '@orieljs/view'
 
 // inertia: aliased HttpGateway as SsrHttpGateway
 export { AlwaysProp, DeferProp, MergeProp, OnceProp, OptionalProp, ScrollProp, PropsResolver, InertiaPageResponse, InertiaResponseFactory, InertiaMiddleware, EncryptHistory, HttpGateway as SsrHttpGateway, SSR_RENDER_FAILED, InertiaHtml, inertiaBody, inertiaHead, Inertia, inertia, ComponentNotFoundError, InertiaError, SsrError, InertiaServiceProvider } from '@orieljs/inertia'
 export type { ScrollMetadata, UrlResolver, ValidationErrors as InertiaValidationErrors, SsrFailure, CursorPage, LengthAwarePage, PagePropsFrom, Serialized, SerializedObject, SharedPropsFrom, SimplePage } from '@orieljs/inertia'
+
+// live: Component is Live's base class (View's function-component type is ViewComponent above)
+export { Component, ErrorBag, PendingEvent, On, Locked, Computed, Live, live, Testable, LiveComponentManager, LiveServiceProvider, UPDATE_URI, componentName, LiveError, CorruptComponentPayloadError, MethodNotCallableError, PropertyNotUpdatableError, LiveComponentNotFoundError, InvalidLiveRequestError } from '@orieljs/live'
+export type { LiveProps, ComponentResult } from '@orieljs/live'

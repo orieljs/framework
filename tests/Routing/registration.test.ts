@@ -161,6 +161,7 @@ describe('redirect, view and fallback routes', () => {
       exists: () => true,
       share: () => undefined,
       composer: () => undefined,
+      renderToString: async () => '',
     })
     const router = new BaseRouter(root)
     const route = router.view('/pages/{page}', 'pages.show', { title: 'Hi' })

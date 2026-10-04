@@ -15,6 +15,19 @@ describe.skipIf(!existsSync(new URL('index.js', dist)))('built framework', () =>
     expect(definitions).toHaveLength(1)
   })
 
+  test('Live is bundled once: one Component class, shared by the main and testing entries', async () => {
+    const dir = fileURLToPath(dist)
+    const definitions = readdirSync(dir)
+      .filter((file) => file.endsWith('.js'))
+      // esbuild emits a class with static fields as `var Component = class …`.
+      .filter((file) => /\bclass\s+_?Component\b|\b(?:var|let|const)\s+_?Component\d*\s*=\s*class\b/.test(readFileSync(join(dir, file), 'utf8')))
+    expect(definitions).toHaveLength(1)
+    const main = await import(new URL('index.js', dist).href)
+    const testing = await import(new URL('testing.js', dist).href)
+    expect(testing.Live).toBe(main.Live)
+    expect(main.defaultProviders()).toContain(main.LiveServiceProvider)
+  })
+
   test('the testing and main entries share one container', async () => {
     const main = await import(new URL('index.js', dist).href)
     const testing = await import(new URL('testing.js', dist).href)

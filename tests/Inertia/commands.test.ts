@@ -20,10 +20,12 @@ afterEach(() => rmSync(output, { recursive: true, force: true }))
 describe('route:types', () => {
   test('writes the named routes and their parameter types', async () => {
     const file = join(output, 'routes.ts')
-    await t.artisan('route:types', { '--output': file, '--server': join(output, 'server.d.ts') }).expectsOutputToContain('Route types for 1 named routes').assertExitCode(0)
+    await t.artisan('route:types', { '--output': file, '--server': join(output, 'server.d.ts') }).expectsOutputToContain('Route types for 2 named routes').assertExitCode(0)
     const source = readFileSync(file, 'utf8')
     expect(source).toContain("'posts.index': { uri: 'posts', methods: ['GET', 'HEAD'] },")
     expect(source).toContain("    'posts.index': Record<never, never>")
+    // Live's update endpoint: LiveServiceProvider is a default provider, so every app has the route.
+    expect(source).toContain("'live.update': { uri: 'oriel/live/update', methods: ['POST'] },")
     expect(readFileSync(join(output, 'server.d.ts'), 'utf8')).toContain("declare module '@orieljs/framework' {")
   })
 

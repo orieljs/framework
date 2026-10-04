@@ -4,6 +4,7 @@
   "description": "Oriel: a Laravel-style, full-stack TypeScript framework for Node.js and Bun.",
   "type": "module",
   "license": "Apache-2.0",
+  "homepage": "https://orieljs.vercel.app",
   "sideEffects": false,
   "repository": {
     "type": "git",
@@ -97,6 +98,7 @@
     "@orieljs/hashing": "workspace:*",
     "@orieljs/http": "workspace:*",
     "@orieljs/inertia": "workspace:*",
+    "@orieljs/live": "workspace:*",
     "@orieljs/log": "workspace:*",
     "@orieljs/mail": "workspace:*",
     "@orieljs/notifications": "workspace:*",

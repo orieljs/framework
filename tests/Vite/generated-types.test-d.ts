@@ -28,7 +28,8 @@ test('every page has the shared props and the errors', () => {
 })
 
 test('route names and parameters are typed', () => {
-  expectTypeOf<RouteName>().toEqualTypeOf<'home' | 'posts.index' | 'posts.show'>()
+  // live.update: the Live update endpoint every app registers (LiveServiceProvider is a default provider).
+  expectTypeOf<RouteName>().toEqualTypeOf<'home' | 'live.update' | 'posts.index' | 'posts.show'>()
   expectTypeOf(route('posts.show', { post: 1 })).toBeString()
   expectTypeOf(route('posts.show', { post: 1, tab: 'comments', page: 2 })).toBeString()
   expectTypeOf(route('posts.index')).toBeString()

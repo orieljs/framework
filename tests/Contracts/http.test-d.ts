@@ -1,4 +1,4 @@
-import type { ControllerAction, HttpRequest, Middleware, Next, Router, RouteAction } from '@orieljs/contracts'
+import type { ControllerAction, HttpRequest, InvokableClass, Middleware, Next, Router, RouteAction } from '@orieljs/contracts'
 import { expectTypeOf, test } from 'vitest'
 
 class PostController {
@@ -30,4 +30,18 @@ test('router accepts closures and controller tuples', () => {
 test('middleware shape', () => {
   expectTypeOf<Parameters<Middleware['handle']>[0]>().toEqualTypeOf<HttpRequest>()
   expectTypeOf<Parameters<Middleware['handle']>[1]>().toEqualTypeOf<Next>()
+})
+
+test('router accepts invokable classes (single-action controllers, full-page Live components)', () => {
+  class ShowPost {
+    __invoke(_post: string) { return 'ok' }
+  }
+  const router = {} as Router
+  expectTypeOf(router.get).toBeCallableWith('/posts/{post}', ShowPost)
+  expectTypeOf(router.post).toBeCallableWith('/posts', ShowPost)
+  expectTypeOf(router.match).toBeCallableWith(['GET', 'POST'], '/posts', ShowPost)
+  expectTypeOf(ShowPost).toExtend<InvokableClass>()
+  expectTypeOf(ShowPost).toExtend<RouteAction>()
+  // A class without __invoke is not an action.
+  expectTypeOf(PostController).not.toExtend<InvokableClass>()
 })

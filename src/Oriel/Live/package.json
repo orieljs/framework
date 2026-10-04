@@ -1,0 +1,48 @@
+{
+  "name": "@orieljs/live",
+  "version": "0.1.0-alpha.2",
+  "description": "Livewire-style server components for Oriel: TSX rendering, signed snapshots, actions, events and Live.test().",
+  "type": "module",
+  "license": "Apache-2.0",
+  "homepage": "https://orieljs.vercel.app",
+  "sideEffects": false,
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/orieljs/framework.git",
+    "directory": "src/Oriel/Live"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "oriel-source": "./index.ts",
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "publishConfig": {
+    "access": "public",
+    "exports": {
+      ".": {
+        "types": "./dist/index.d.ts",
+        "import": "./dist/index.js"
+      }
+    }
+  },
+  "files": [
+    "dist",
+    "LICENSE",
+    "NOTICE"
+  ],
+  "scripts": {
+    "build": "tsup && node ../../../scripts/copy-license.mjs"
+  },
+  "dependencies": {
+    "@orieljs/contracts": "workspace:*",
+    "@orieljs/container": "workspace:*",
+    "@orieljs/support": "workspace:*",
+    "@orieljs/collections": "workspace:*"
+  }
+}

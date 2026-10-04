@@ -1,5 +1,22 @@
 {
   "extends": "./tsconfig.base.json",
-  "compilerOptions": { "noEmit": true },
-  "include": ["src", "tests", "scripts", "*.ts"]
+  "compilerOptions": { "noEmit": true, "allowImportingTsExtensions": true },
+  "include": ["src", "tests", "scripts", "*.ts"],
+  "exclude": [
+    "**/dist",
+    "**/node_modules",
+    "src/Oriel/InertiaReact",
+    "src/Oriel/InertiaVue",
+    "src/Oriel/InertiaSvelte",
+    "src/Oriel/InertiaSolid",
+    "src/Oriel/InertiaAngular",
+    "src/Oriel/LiveClient",
+    "tests/InertiaReact",
+    "tests/InertiaVue",
+    "tests/InertiaSvelte",
+    "tests/InertiaSolid",
+    "tests/InertiaAngular",
+    "tests/LiveClient",
+    "tests/Integration/Live"
+  ]
 }

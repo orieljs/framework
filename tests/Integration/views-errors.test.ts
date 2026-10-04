@@ -45,9 +45,9 @@ describe('views and error pages', () => {
     ;(await t.get('/mail-then-view')).assertViewIs('home')
   })
 
-  test('a JSON route that rendered a mail view is not a view response', async () => {
-    // Pins BR-view ruling 2's current fallback: TestResponse.original falls back to the last view made.
-    // If this assertion is inverted later, update the ruling.
+  test('a JSON route that rendered a mail view still reports the mail view as the response view', async () => {
+    // Pins the current fallback: TestResponse.original falls back to the last view made, so the mail view
+    // still counts as the response view here. Change this assertion if that fallback is ever removed.
     ;(await t.get('/mail-then-json')).assertViewIs('mail.welcome')
   })
 

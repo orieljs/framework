@@ -63,6 +63,30 @@ export default tseslint.config(
     },
   },
   {
+    // The Inertia adapters: browser code built on the Inertia client, never on a server package.
+    files: ['src/Oriel/Inertia{React,Vue,Svelte,Solid,Angular}/**/*.{ts,tsx}'],
+    rules: {
+      'no-restricted-imports': ['error', {
+        patterns: [
+          { group: ['@orieljs/*', '!@orieljs/inertia-client'], message: 'An Inertia adapter imports only @orieljs/inertia-client from Oriel.' },
+          { group: ['node:*'], message: 'An Inertia adapter runs in the browser: no Node APIs.' },
+        ],
+      }],
+    },
+  },
+  {
+    // The Live client runtime: browser code, morphdom only.
+    files: ['src/Oriel/LiveClient/**/*.{ts,tsx}'],
+    rules: {
+      'no-restricted-imports': ['error', {
+        patterns: [
+          { group: ['@orieljs/*'], message: 'The Live client runs in the browser: it imports no @orieljs package.' },
+          { group: ['node:*'], message: 'The Live client runs in the browser: no Node APIs.' },
+        ],
+      }],
+    },
+  },
+  {
     // A Vite plugin: a dev tool that must not pull the server framework into the Vite process.
     files: ['src/Oriel/Vite/**/*.{ts,tsx}'],
     rules: {

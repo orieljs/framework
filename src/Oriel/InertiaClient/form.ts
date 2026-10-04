@@ -78,6 +78,24 @@ function hasPath(target: Data, path: string): boolean {
   return typeof parent === 'object' && parent !== null && Object.hasOwn(parent, last)
 }
 
+/**
+ * A copy of `target` with `path` set to `value`: the plain objects and arrays along the path are copied, so whoever
+ * holds the old ones (a computed, an OnPush child) sees the change; everything off the path stays shared. Other
+ * instances along the path (a File, a class) are written in place, as before.
+ */
+function withPath<V>(target: V, path: string, value: unknown): V {
+  const [segment, ...rest] = path.split('.') as [string, ...string[]]
+  const node = typeof target === 'object' && target !== null ? (target as Data) : {}
+  const next = rest.length === 0 ? value : withPath(node[segment], rest.join('.'), value)
+  if (!isPlain(node)) {
+    node[segment] = next
+    return node as V
+  }
+  const copy = (Array.isArray(node) ? [...node] : { ...node }) as Data
+  copy[segment] = next
+  return copy as V
+}
+
 function setPath<V extends Data>(target: V, path: string, value: unknown): V {
   const segments = path.split('.')
   const last = segments.pop()!
@@ -126,8 +144,8 @@ export function createForm<T extends Data>(initial: T | (() => T)): FormHelper<T
       if (typeof initial === 'function') defaults = clone(source)
       data = source
     } else {
-      const next = { ...data }
-      for (const field of fields) if (hasPath(source, field)) setPath(next, field, getPath(source, field))
+      let next = data
+      for (const field of fields) if (hasPath(source, field)) next = withPath(next, field, getPath(source, field))
       data = next
     }
     notify()
@@ -146,6 +164,7 @@ export function createForm<T extends Data>(initial: T | (() => T)): FormHelper<T
         wasSuccessful = false
         recentlySuccessful = false
         clearTimeout(recentlyTimer)
+        notify()
         return options.onBefore?.(pending)
       },
       onStart: (pending) => {
@@ -223,7 +242,7 @@ export function createForm<T extends Data>(initial: T | (() => T)): FormHelper<T
       return () => void listeners.delete(listener)
     },
     setData(keyOrData: string | Partial<T> | ((data: T) => T), value?: unknown) {
-      if (typeof keyOrData === 'string') data = setPath({ ...data }, keyOrData, value)
+      if (typeof keyOrData === 'string') data = withPath(data, keyOrData, value)
       else if (typeof keyOrData === 'function') data = keyOrData(data)
       else data = { ...data, ...keyOrData }
       notify()

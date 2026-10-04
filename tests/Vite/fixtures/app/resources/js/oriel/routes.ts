@@ -3,6 +3,7 @@ import { defineRoutes, type RouteParameter } from '@orieljs/inertia-client'
 
 export const routes = defineRoutes({
   'home': { uri: '/', methods: ['GET', 'HEAD'] },
+  'live.update': { uri: 'oriel/live/update', methods: ['POST'] },
   'posts.index': { uri: 'posts', methods: ['GET', 'HEAD'] },
   'posts.show': { uri: 'posts/{post}/{tab?}', methods: ['GET', 'HEAD'] },
 })
@@ -10,6 +11,7 @@ export const routes = defineRoutes({
 declare module '@orieljs/inertia-client' {
   interface RouteList {
     'home': Record<never, never>
+    'live.update': Record<never, never>
     'posts.index': Record<never, never>
     'posts.show': { post: RouteParameter; tab?: RouteParameter }
   }

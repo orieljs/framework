@@ -4,6 +4,7 @@
   "description": "Laravel-style Collection and LazyCollection for TypeScript.",
   "type": "module",
   "license": "Apache-2.0",
+  "homepage": "https://orieljs.vercel.app",
   "sideEffects": false,
   "repository": {
     "type": "git",

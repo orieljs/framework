@@ -1,0 +1,170 @@
+import { AssertionError } from 'node:assert'
+import { isDeepStrictEqual } from 'node:util'
+import { LiveManager, type Class, type LiveEffects } from '@orieljs/contracts'
+import { inject } from '@orieljs/container'
+import { stateOf, type Component } from './Component'
+import { escapeAttribute } from './html'
+import type { ComponentResult, LiveComponentManager } from './LiveComponentManager'
+
+const fail = (message: string, actual?: unknown, expected?: unknown): never => {
+  throw new AssertionError({ message, actual, expected, operator: 'live' })
+}
+
+const getPath = (target: unknown, path: string): unknown =>
+  path.split('.').reduce<unknown>((node, segment) => (typeof node === 'object' && node !== null ? (node as Record<string, unknown>)[segment] : undefined), target)
+
+/**
+ * Livewire's Livewire::test(): drives one component through the real mount → snapshot → checksum → update pipeline
+ * (no HTTP). Actions are async (`await counter.call('increment')`); assertions are sync and return `this`.
+ */
+export class Testable<C extends Component = Component> {
+  #snapshot: string
+  #html: string
+  #effects: LiveEffects
+  #instance: C
+
+  private constructor(
+    private readonly manager: LiveComponentManager,
+    result: ComponentResult,
+  ) {
+    this.#snapshot = JSON.stringify(result.snapshot)
+    this.#html = result.html ?? ''
+    this.#effects = result.effects
+    this.#instance = result.instance as C
+  }
+
+  /** Mounts `component` with `params`, as `<Live component={…} {...params} />` would. */
+  static async create<C extends Component>(component: Class<C> | string, params: Record<string, unknown> = {}): Promise<Testable<C>> {
+    const manager = inject(LiveManager) as unknown as LiveComponentManager
+    return new Testable<C>(manager, await manager.mountComponent(component, params))
+  }
+
+  /** The component instance after the last request. */
+  instance(): C {
+    return this.#instance
+  }
+
+  /** A public property (dotted paths reach into arrays and objects). */
+  get<T = unknown>(path: string): T {
+    return getPath(this.#instance, path) as T
+  }
+
+  /** The last rendered HTML, without the o:id, o:snapshot and o:effects attributes (Livewire strips them too). */
+  html(): string {
+    return this.#html.replace(/ o:(id|snapshot|effects)="[^"]*"/g, '')
+  }
+
+  /** The effects of the last request. */
+  effects(): LiveEffects {
+    return this.#effects
+  }
+
+  async set(path: string | Record<string, unknown>, value?: unknown): Promise<this> {
+    return this.#update(typeof path === 'string' ? { [path]: value } : path, [])
+  }
+
+  async call(method: string, ...params: unknown[]): Promise<this> {
+    return this.#update({}, [{ method, params }])
+  }
+
+  async toggle(path: string): Promise<this> {
+    return this.#update({}, [{ method: '$toggle', params: [path] }])
+  }
+
+  /** Dispatches an event to this component, as the browser does for its listeners. */
+  async dispatch(event: string, params: Record<string, unknown> = {}): Promise<this> {
+    return this.#update({}, [{ method: '__dispatch', params: [event, params] }])
+  }
+
+  async refresh(): Promise<this> {
+    return this.#update({}, [{ method: '$refresh', params: [] }])
+  }
+
+  async #update(updates: Record<string, unknown>, calls: Array<{ method: string; params: unknown[] }>): Promise<this> {
+    const result = await this.manager.updateComponent(this.#snapshot, updates, calls)
+    this.#snapshot = JSON.stringify(result.snapshot)
+    if (result.html !== undefined) this.#html = result.html
+    this.#effects = result.effects
+    this.#instance = result.instance as C
+    return this
+  }
+
+  assertSet(path: string, value: unknown): this {
+    const actual = this.get(path)
+    if (!isDeepStrictEqual(actual, value)) fail(`Failed asserting that property [${path}] is set to the expected value.`, actual, value)
+    return this
+  }
+
+  assertNotSet(path: string, value: unknown): this {
+    if (isDeepStrictEqual(this.get(path), value)) fail(`Failed asserting that property [${path}] is not set to the given value.`, this.get(path), value)
+    return this
+  }
+
+  /** Each value, HTML-escaped, appears in the rendered HTML. */
+  assertSee(...values: string[]): this {
+    for (const value of values) if (!this.html().includes(escapeAttribute(value))) fail(`Failed asserting that [${value}] is in the rendered HTML.`, this.html(), value)
+    return this
+  }
+
+  assertDontSee(...values: string[]): this {
+    for (const value of values) if (this.html().includes(escapeAttribute(value))) fail(`Failed asserting that [${value}] is not in the rendered HTML.`, this.html(), value)
+    return this
+  }
+
+  /** Each value appears in the rendered HTML as written (not escaped). */
+  assertSeeHtml(...values: string[]): this {
+    for (const value of values) if (!this.html().includes(value)) fail(`Failed asserting that [${value}] is in the rendered HTML.`, this.html(), value)
+    return this
+  }
+
+  assertDispatched(name: string, params?: Record<string, unknown>): this {
+    const dispatched = (this.#effects.dispatches ?? []).filter((event) => event.name === name)
+    if (dispatched.length === 0) fail(`Failed asserting that an event [${name}] was dispatched.`, this.#effects.dispatches ?? [], name)
+    if (params !== undefined && !dispatched.some((event) => isDeepStrictEqual(event.params, params))) {
+      fail(`Failed asserting that event [${name}] was dispatched with the expected params.`, dispatched.map((event) => event.params), params)
+    }
+    return this
+  }
+
+  assertNotDispatched(name: string): this {
+    if ((this.#effects.dispatches ?? []).some((event) => event.name === name)) fail(`Failed asserting that an event [${name}] was not dispatched.`)
+    return this
+  }
+
+  /** The error bag has errors for every key given (or any error at all with no keys). */
+  assertHasErrors(keys: string | string[] = []): this {
+    const errors = stateOf(this.#instance).errors
+    const wanted = [keys].flat()
+    if (wanted.length === 0 && Object.keys(errors).length === 0) fail('Component has no errors.', errors)
+    for (const key of wanted) if ((errors[key]?.length ?? 0) === 0) fail(`Component missing error: ${key}`, errors, key)
+    return this
+  }
+
+  /** No errors for the keys given (or none at all with no keys). */
+  assertHasNoErrors(keys: string | string[] = []): this {
+    const errors = stateOf(this.#instance).errors
+    const wanted = [keys].flat()
+    const found = wanted.length === 0 ? Object.keys(errors).filter((key) => (errors[key]?.length ?? 0) > 0) : wanted.filter((key) => (errors[key]?.length ?? 0) > 0)
+    if (found.length > 0) fail(`Component has errors: "${found.join('", "')}"`, errors)
+    return this
+  }
+
+  assertRedirect(url?: string): this {
+    const redirect = this.#effects.redirect
+    if (redirect === undefined) fail('Component did not perform a redirect.')
+    if (url !== undefined && redirect !== url) fail('Component redirected to an unexpected URL.', redirect, url)
+    return this
+  }
+
+  assertNoRedirect(): this {
+    if (this.#effects.redirect !== undefined) fail('Component performed a redirect.', this.#effects.redirect)
+    return this
+  }
+
+  /** The last call returned `value`. */
+  assertReturned(value: unknown): this {
+    const returned = this.#effects.returns?.at(-1)
+    if (!isDeepStrictEqual(returned, value)) fail('Failed asserting that the method returned the expected value.', returned, value)
+    return this
+  }
+}

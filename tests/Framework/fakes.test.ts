@@ -39,3 +39,11 @@ test('the testing subpath hides internal helpers', async () => {
   expect(testing).toHaveProperty('TestCase')
   expect(testing).toHaveProperty('RefreshDatabase')
 })
+
+test('Live.test() is on the testing subpath and the main entry alike', async () => {
+  const testing = await import('@orieljs/framework/testing')
+  const framework = await import('@orieljs/framework')
+  expect(testing.Live).toBe(framework.Live)
+  expect(testing.Testable).toBe(framework.Testable)
+  expect(typeof testing.Live.test).toBe('function')
+})

@@ -1,5 +1,6 @@
+import { router, type Page } from '@inertiajs/core'
 import { createForm } from '@orieljs/inertia-client'
-import { describe, expect, test } from 'vitest'
+import { afterEach, describe, expect, test, vi } from 'vitest'
 
 // Submitting goes through the real router: tests/InertiaClient/conformance covers it end to end.
 describe('createForm() state', () => {
@@ -73,5 +74,62 @@ describe('createForm() state', () => {
     form.reset()
     form.setData('file', new Blob(['b']))
     expect(form.isDirty).toBe(true)
+  })
+})
+
+// Dotted keys work at run time, as in Inertia's useForm; FormHelper types top-level keys only, hence the casts.
+const path = (key: string) => key as never
+
+describe('createForm() copies on write', () => {
+  test('setData with a dotted key copies the objects along the path and shares the rest', () => {
+    const form = createForm({ user: { name: 'Ann', tags: ['a'] }, other: { keep: true } })
+    const before = form.data
+    form.setData(path('user.name'), 'Bea')
+    expect(form.data.user.name).toBe('Bea')
+    expect(form.data).not.toBe(before)
+    expect(form.data.user).not.toBe(before.user)
+    expect(before.user.name).toBe('Ann')
+    expect(form.data.user.tags).toBe(before.user.tags)
+    expect(form.data.other).toBe(before.other)
+  })
+
+  test('a dotted key into an array copies the array', () => {
+    const form = createForm({ items: [{ qty: 1 }, { qty: 2 }] })
+    const before = form.data.items
+    form.setData(path('items.1.qty'), 5)
+    expect(Array.isArray(form.data.items)).toBe(true)
+    expect(form.data.items).not.toBe(before)
+    expect(form.data.items[1]).toEqual({ qty: 5 })
+    expect(before[1]).toEqual({ qty: 2 })
+    expect(form.data.items[0]).toBe(before[0])
+  })
+
+  test('reset() of a dotted field copies too', () => {
+    const form = createForm({ user: { name: 'Ann', email: 'a@b.c' } })
+    form.setData(path('user.name'), 'Bea')
+    const before = form.data.user
+    form.reset(path('user.name'))
+    expect(form.data.user).toEqual({ name: 'Ann', email: 'a@b.c' })
+    expect(form.data.user).not.toBe(before)
+    expect(before.name).toBe('Bea')
+  })
+})
+
+describe('createForm() submit flags', () => {
+  afterEach(() => vi.restoreAllMocks())
+
+  test('a new submit resets wasSuccessful and tells subscribers, even when onBefore cancels the visit', async () => {
+    const form = createForm({ title: '' })
+    const post = vi.spyOn(router, 'post')
+    post.mockImplementationOnce((_url, _data, options) => void options?.onSuccess?.({} as Page))
+    form.post('/posts')
+    await vi.waitFor(() => expect(form.wasSuccessful).toBe(true))
+    const seen: boolean[] = []
+    form.subscribe(() => seen.push(form.wasSuccessful))
+    post.mockImplementationOnce((_url, _data, options) => void options?.onBefore?.({} as never))
+    form.post('/posts', { onBefore: () => false })
+    expect(form.wasSuccessful).toBe(false)
+    expect(form.recentlySuccessful).toBe(false)
+    expect(seen).toEqual([false])
   })
 })

@@ -30,8 +30,8 @@ const packageOf = (specifier: string) => specifier.split('/').slice(0, specifier
  */
 function sourceFiles(folder: string, base = root): string[] {
   return readdirSync(join(base, folder), { recursive: true, encoding: 'utf8' })
-    .filter((file) => file.endsWith('.ts') && !/(^|\/)(dist|node_modules)\//.test(file))
-    .filter((file) => !/\.test(-d)?\.ts$/.test(file) && file !== 'tsup.config.ts')
+    .filter((file) => /\.tsx?$/.test(file) && !/(^|\/)(dist|node_modules)\//.test(file))
+    .filter((file) => !/\.test(-d)?\.tsx?$/.test(file) && file !== 'tsup.config.ts')
     .map((file) => join(base, folder, file))
 }
 
@@ -116,6 +116,19 @@ describe.each(folders.filter((folder) => folder !== BUNDLER))('src/Oriel/%s', (f
 
 test('finds the imports it is meant to check', () => {
   expect(importedPackages('Config')).toEqual(new Set(['@orieljs/contracts', '@orieljs/support', 'dotenv']))
+})
+
+test('reads .tsx sources too', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'oriel-tsx-'))
+  try {
+    mkdirSync(join(dir, 'Pkg'))
+    writeFileSync(join(dir, 'Pkg', 'index.ts'), "export { Link } from './Link'\n")
+    writeFileSync(join(dir, 'Pkg', 'Link.tsx'), "import { router } from '@inertiajs/core'\nexport const Link = () => router\n")
+    writeFileSync(join(dir, 'Pkg', 'Link.test.tsx'), "import { test } from 'vitest'\n")
+    expect(importedPackages('Pkg', dir)).toEqual(new Set(['@inertiajs/core']))
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
 })
 
 describe('scaffold exemption', () => {

@@ -225,6 +225,7 @@ describe('HTML pages', () => {
       exists: (name: string) => existing.includes(name),
       share: () => undefined,
       composer: () => undefined,
+      renderToString: async () => '',
     }
     return { factory, rendered }
   }

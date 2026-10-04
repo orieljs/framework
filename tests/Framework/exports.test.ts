@@ -14,15 +14,15 @@ test('runtime API surface (update deliberately when adding exports)', () => {
     'BusDispatcherImpl', 'BusError', 'BusServiceProvider', 'CACHE_TABLE_MIGRATION', 'CHAIN', 'Cache', 'CacheManager',
     'CacheRepositoryImpl', 'CacheServiceProvider', 'CallQueuedHandler', 'CallQueuedListener', 'CircularDependencyError',
     'ClassRegistry', 'ClosureCommand', 'ClosureKernel', 'Collection', 'ColumnDefinition', 'Command',
-    'CommandNotFoundError', 'ComponentNotFoundError', 'Connection', 'ConsoleKernelImpl', 'ConsoleServiceProvider',
+    'CommandNotFoundError', 'Component', 'ComponentNotFoundError', 'Computed', 'Connection', 'ConsoleKernelImpl', 'ConsoleServiceProvider',
     'Container', 'ContainerNotAvailableError', 'ControllerMethodNotFoundError', 'ConvertEmptyStringsToNull', 'Cookie',
-    'CookieJar', 'CookieServiceProvider', 'CookieSessionHandler', 'CookieValuePrefix', 'Crypt', 'Cursor',
+    'CookieJar', 'CookieServiceProvider', 'CookieSessionHandler', 'CookieValuePrefix', 'CorruptComponentPayloadError', 'Crypt', 'Cursor',
     'CursorPaginator', 'DB', 'DEFAULT_MESSAGES', 'DailyRotatingStream', 'DatabaseBatchRepository',
     'DatabaseConfigError', 'DatabaseError', 'DatabaseFailedJobProvider', 'DatabaseJob', 'DatabaseLock',
     'DatabaseManagerImpl', 'DatabaseNotificationChannel', 'DatabaseQueue', 'DatabaseServiceProvider',
     'DatabaseSessionHandler', 'DatabaseStore', 'DatabaseTokenRepository', 'DatabaseUnavailableError', 'DecryptError',
     'DeferProp', 'Dispatchable', 'ELEMENT', 'EloquentUserProvider', 'EncryptCookies', 'EncryptError', 'EncryptHistory',
-    'Encrypter', 'EncryptionServiceProvider', 'EnsureEmailIsVerified', 'ErrorHandler', 'Event', 'EventDispatcherImpl',
+    'Encrypter', 'EncryptionServiceProvider', 'EnsureEmailIsVerified', 'ErrorBag', 'ErrorHandler', 'Event', 'EventDispatcherImpl',
     'EventServiceProvider', 'EventsNeedBusDispatcherError', 'EventsNeedClassRegistryError', 'ExceptionsConfiguration',
     'Expression', 'Factory', 'Failed', 'FailoverTransport', 'Faker', 'FakerOverflowError', 'FileNotFoundError',
     'FileSessionHandler', 'FileStore', 'FileViewFinder', 'FilesystemManager', 'FilesystemServiceProvider',
@@ -32,10 +32,10 @@ test('runtime API surface (update deliberately when adding exports)', () => {
     'HelpCommand', 'HtmlString', 'HttpException', 'HttpKernelImpl', 'HttpRedirectResponse', 'HttpRedirector',
     'HttpResponseException', 'HttpResponseFactory', 'HttpServerError', 'HttpServiceProvider', 'Hub', 'IncomingRequest',
     'Inertia', 'InertiaError', 'InertiaHtml', 'InertiaMiddleware', 'InertiaPageResponse', 'InertiaResponseFactory',
-    'InertiaServiceProvider', 'InvalidCacheConfigError', 'InvalidCastError', 'InvalidListenerError',
+    'InertiaServiceProvider', 'InvalidCacheConfigError', 'InvalidCastError', 'InvalidListenerError', 'InvalidLiveRequestError',
     'InvalidLogLevelError', 'InvalidRuleParameterError', 'InvalidSignatureError', 'InvalidViewError',
     'JOBS_TABLE_MIGRATION', 'JobClassNotFoundError', 'JobSerializationError', 'JoinClause', 'KEY_GENERATE_SIGNATURE',
-    'LEVEL_SEVERITY', 'LazyCollection', 'LengthAwarePaginator', 'ListCommand', 'LocalFilesystem', 'LockTimeoutError',
+    'LEVEL_SEVERITY', 'LazyCollection', 'LengthAwarePaginator', 'ListCommand', 'Live', 'LiveComponentManager', 'LiveComponentNotFoundError', 'LiveError', 'LiveServiceProvider', 'LocalFilesystem', 'LockTimeoutError', 'Locked',
     'Log', 'LogChannelCycleError', 'LogManager', 'LogServiceProvider', 'LogTransport', 'LogicError', 'Login', 'Logout',
     'MIGRATION_CREATE_STUB', 'MIGRATION_STUB', 'MIGRATION_UPDATE_STUB', 'MODEL_EVENTS', 'Mail', 'MailManager',
     'MailMessage', 'MailNotificationChannel', 'MailQueueUnavailableError', 'MailServiceProvider',
@@ -44,17 +44,17 @@ test('runtime API surface (update deliberately when adding exports)', () => {
     'MakeMiddlewareCommand', 'MakeModelCommand', 'MakeNotificationCommand', 'MakeObserverCommand', 'MakePolicyCommand',
     'MakeProviderCommand', 'MakeRequestCommand', 'MakeResourceCommand', 'MakeRuleCommand', 'MakeSeederCommand',
     'MakeTestCommand', 'ManuallyFailedError', 'MassAssignmentError', 'MaxAttemptsExceededError', 'MemoryStore',
-    'MergeProp', 'MessageBagImpl', 'MethodNotAllowedHttpError', 'MiddlewareConfiguration', 'MiddlewareNotFoundError',
+    'MergeProp', 'MessageBagImpl', 'MethodNotAllowedHttpError', 'MethodNotCallableError', 'MiddlewareConfiguration', 'MiddlewareNotFoundError',
     'Migration', 'MigrationCreator', 'MigrationRepository', 'Migrator', 'MissingAppKeyError', 'MissingModelError',
     'MissingRecipientError', 'Model', 'ModelNotFoundError', 'ModelRegistry', 'MorphMany', 'MorphOne', 'MorphTo',
     'MySqlSchemaGrammar', 'NOTIFICATIONS_TABLE', 'NOTIFICATIONS_TABLE_MIGRATION', 'NodeConsoleInput',
     'NodeConsoleOutput', 'NotDatabaseNotifiableError', 'NotFoundHttpError', 'Notifiable', 'Notification',
     'NotificationDispatcherImpl', 'NotificationDispatcherUnavailableError', 'NotificationFacade',
     'NotificationQueueUnavailableError', 'NotificationsServiceProvider', 'NullFailedJobProvider', 'NullLogger',
-    'NullQueue', 'OPERATORS', 'OnceProp', 'OptionalProp', 'PERSONAL_ACCESS_TOKENS_MIGRATION', 'Paginator', 'Password',
+    'NullQueue', 'OPERATORS', 'On', 'OnceProp', 'OptionalProp', 'PERSONAL_ACCESS_TOKENS_MIGRATION', 'Paginator', 'Password',
     'PasswordBroker', 'PasswordBrokerManager', 'PasswordReset', 'PathTraversalError', 'PendingBatch', 'PendingChain',
-    'PendingDispatch', 'PersonalAccessToken', 'PinoLogger', 'PipelineError', 'PipelineServiceProvider', 'Pivot',
-    'PostgresSchemaGrammar', 'PropsResolver', 'ProviderBootError', 'ProviderRegisterError', 'QUEUE_JOB', 'QueryBuilder',
+    'PendingDispatch', 'PendingEvent', 'PersonalAccessToken', 'PinoLogger', 'PipelineError', 'PipelineServiceProvider', 'Pivot',
+    'PostgresSchemaGrammar', 'PropertyNotUpdatableError', 'PropsResolver', 'ProviderBootError', 'ProviderRegisterError', 'QUEUE_JOB', 'QueryBuilder',
     'QueryError', 'Queue', 'QueueBase', 'QueueError', 'QueueManager', 'QueueServiceProvider', 'QueueUnavailableError',
     'Queueable', 'QueuedConsoleInput', 'QueuedMailSender', 'RESTART_CACHE_KEY', 'RedirectIfAuthenticated', 'RedisJob',
     'RedisLock', 'RedisQueue', 'RedisRepository', 'RedisSessionHandler', 'RedisStore', 'RedisTaggedStore', 'Relation',
@@ -66,8 +66,8 @@ test('runtime API surface (update deliberately when adding exports)', () => {
     'SendQueuedMailable', 'SendQueuedNotifications', 'ServiceProvider', 'Session', 'SessionGuard', 'SessionManager',
     'SessionMessageBag', 'SessionServiceProvider', 'SessionStore', 'SmtpTransport', 'SoftDeletingScope',
     'SqliteSchemaGrammar', 'SsrError', 'SsrHttpGateway', 'StackLogger', 'StartSession', 'Storage', 'Str', 'SyncJob',
-    'SyncQueue', 'TagsNotSupportedError', 'TestCommand', 'TimeoutExceededError', 'TinkerCommand', 'TokenGuard',
-    'TokenMismatchError', 'TokenRepository', 'TrimStrings', 'TsxView', 'TypeGenerator', 'UNIQUE_LOCK',
+    'SyncQueue', 'TagsNotSupportedError', 'TestCommand', 'Testable', 'TimeoutExceededError', 'TinkerCommand', 'TokenGuard',
+    'TokenMismatchError', 'TokenRepository', 'TrimStrings', 'TsxView', 'TypeGenerator', 'UNIQUE_LOCK', 'UPDATE_URI',
     'USERS_TABLE_MIGRATION', 'UniqueJobsNeedCacheError', 'UniqueLock', 'UnknownCacheDriverError',
     'UnknownCacheStoreError', 'UnknownDiskError', 'UnknownFilesystemDriverError', 'UnknownLogChannelError',
     'UnknownLogDriverError', 'UnknownMailTransportError', 'UnknownMailerError', 'UnknownNotificationChannelError',
@@ -79,7 +79,7 @@ test('runtime API surface (update deliberately when adding exports)', () => {
     'ViteHtml', 'WORKER_DISCOVERY_DIRECTORIES', 'WithoutOverlapping', 'Worker', 'abort', 'abortIf', 'abortUnless',
     'addApiRouting', 'allowGuests', 'app', 'applyExceptionCallbacks', 'applyMiddlewareCallbacks', 'applyReplacements',
     'auth', 'back', 'bcrypt', 'builtinRules', 'bunRuntime', 'cache', 'castGet', 'castSet', 'classNameOf', 'classNames',
-    'clientAddress', 'collect', 'columnKey', 'compareRoutes', 'config', 'contentDisposition', 'cookie',
+    'clientAddress', 'collect', 'columnKey', 'compareRoutes', 'componentName', 'config', 'contentDisposition', 'cookie',
     'createDailyChannel', 'createDialect', 'createElement', 'createPayload', 'createSingleChannel',
     'createStderrChannel', 'createToken', 'csrfField', 'csrfToken', 'currentContainer', 'currentLogContext',
     'currentRequest', 'currentVite', 'databaseConfigDefaults', 'debugPage', 'decodePayload', 'decrypt',
@@ -92,7 +92,7 @@ test('runtime API surface (update deliberately when adding exports)', () => {
     'getMorphAlias', 'getMorphedModel', 'guessTable', 'hashInfo', 'healthResponse', 'inertia', 'inertiaBody',
     'inertiaHead', 'inject', 'ipMatches', 'isBlank', 'isBun', 'isDateCast', 'isElement', 'isEmptyValue', 'isEquivalent',
     'isHtmlable', 'isJsonCast', 'isListenerClass', 'isListenerTuple', 'isModel', 'isQueueable', 'isQueueableListener',
-    'isUnique', 'isUploadedFileLike', 'joinDiskPath', 'keyGenerateHandler', 'loadRelations', 'loadRoutesFrom', 'logger',
+    'isUnique', 'isUploadedFileLike', 'joinDiskPath', 'keyGenerateHandler', 'live', 'loadRelations', 'loadRoutesFrom', 'logger',
     'makeFailedJobProvider', 'meetsLevel', 'mergeGroup', 'mergeLogContext', 'mergeRecursive', 'methodField',
     'migrationDatePrefix', 'minimalPage', 'modelEventName', 'morphMap', 'normalizeAddress', 'normalizeAddresses',
     'normalizeBackoff', 'normalizeLists', 'normalizePath', 'normalizeUri', 'now', 'old', 'openSqlite',
@@ -120,10 +120,19 @@ test('collisions are aliased, not dropped', () => {
 })
 
 test('the names generated stubs import exist', () => {
-  for (const name of ['Command', 'Artisan', 'Schedule', 'Queueable', 'Dispatchable', 'Mailable', 'MailMessage', 'Notification', 'Seeder', 'Factory', 'Model', 'FormRequest', 'Migration', 'Schema', 'Route', 'serve', 'runConsoleAndExit']) {
+  for (const name of ['Command', 'Artisan', 'Schedule', 'Queueable', 'Dispatchable', 'Mailable', 'MailMessage', 'Notification', 'Seeder', 'Factory', 'Model', 'FormRequest', 'Migration', 'Schema', 'Route', 'serve', 'runConsoleAndExit', 'Component', 'Live']) {
     expect(framework, name).toHaveProperty(name)
   }
   expect(typeof framework.Notification.send).toBe('function') // the base class carries the facade statics
+})
+
+test('Component is the Live base class; View\'s function-component type is ViewComponent', async () => {
+  const live = await import('@orieljs/live')
+  expect(framework.Component).toBe(live.Component)
+  expect(framework.Live).toBe(live.Live)
+  expect(framework.LiveServiceProvider).toBe(live.LiveServiceProvider)
+  // Inertia keeps ComponentNotFoundError; Live's 404 is LiveComponentNotFoundError.
+  expect(framework.ComponentNotFoundError).not.toBe(framework.LiveComponentNotFoundError)
 })
 
 test('contracts subpath re-exports tokens', () => {

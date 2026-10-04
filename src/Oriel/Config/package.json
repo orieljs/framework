@@ -4,6 +4,7 @@
   "description": "Oriel configuration repository, env() and .env loading.",
   "type": "module",
   "license": "Apache-2.0",
+  "homepage": "https://orieljs.vercel.app",
   "sideEffects": false,
   "repository": {
     "type": "git",

@@ -146,6 +146,20 @@ describe('controllers and per-request state', () => {
     expect(router.current()).toBeUndefined()
   })
 
+  test('an invokable class is a route action: Route.get(uri, Controller) calls __invoke in the request scope', async () => {
+    class ShowPost {
+      private readonly request = inject(HttpRequest)
+      __invoke(post: string) {
+        return `post ${post} at ${this.request.path()}`
+      }
+    }
+    const { app, router } = await makeRouterApp()
+    router.get('/posts/{post}', ShowPost).name('posts.show')
+    router.prefix('admin').get('/posts/{post}', ShowPost)
+    expect(await (await send(app, router, 'GET', '/posts/4')).text()).toBe('post 4 at posts/4')
+    expect(await (await send(app, router, 'GET', '/admin/posts/5')).text()).toBe('post 5 at admin/posts/5')
+  })
+
   test('a missing controller method fails clearly', async () => {
     const { app, router } = await makeRouterApp()
     router.get('/x', [ShowController, 'nope' as never])

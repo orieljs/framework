@@ -1,0 +1,120 @@
+import { scheduler, type Commit, type Component, type Effects } from './component'
+import { dispatchFrom } from './events'
+import { setLoading, syncModels } from './features'
+import { initialize } from './lifecycle'
+import { morph } from './morph'
+import { navigateOrLoad } from './navigate'
+
+/** Where updates are POSTed (Live.start({ updateUri }) changes it). */
+export const config = { updateUri: '/oriel/live/update' }
+
+const waiting = new Set<Component>()
+let scheduled = false
+let active = 0
+const idle: Array<() => void> = []
+
+function settle(): void {
+  if (!scheduled && active === 0 && waiting.size === 0) for (const resolve of idle.splice(0)) resolve()
+}
+
+/** Resolves once no request is queued or running. */
+export function settled(): Promise<void> {
+  return new Promise((resolve) => {
+    idle.push(resolve)
+    settle()
+  })
+}
+
+/** Everything queued in one tick goes out in one request; a component with a request in flight waits for it. */
+scheduler.schedule = (component) => {
+  waiting.add(component)
+  if (scheduled) return
+  scheduled = true
+  queueMicrotask(() => void flush())
+}
+
+async function flush(): Promise<void> {
+  scheduled = false
+  const batch = [...waiting].filter((component) => !component.inFlight)
+  for (const component of batch) waiting.delete(component)
+  const commits = batch.filter((component) => component.hasWork()).map((component) => component.take())
+  if (commits.length > 0) await send(commits)
+  settle()
+}
+
+/** The XSRF-TOKEN cookie VerifyCsrfToken sets on every response (sent back as X-XSRF-TOKEN). */
+function xsrfToken(): string | undefined {
+  const match = /(?:^|;\s*)XSRF-TOKEN=([^;]*)/.exec(document.cookie)
+  return match === null ? undefined : decodeURIComponent(match[1]!)
+}
+
+async function send(commits: Commit[]): Promise<void> {
+  active++
+  for (const commit of commits) {
+    commit.component.inFlight = true
+    setLoading(commit.component, true, commit)
+  }
+  let applied = 0
+  try {
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/json',
+      Accept: 'application/json',
+      'X-Oriel-Live': 'true',
+      'X-Requested-With': 'XMLHttpRequest',
+    }
+    const token = xsrfToken()
+    if (token !== undefined) headers['X-XSRF-TOKEN'] = token
+    const body = {
+      components: commits.map(({ component, updates, calls }) => ({
+        snapshot: component.snapshotJson,
+        updates,
+        calls: calls.map(({ method, params }) => ({ method, params })),
+      })),
+    }
+    const response = await window.fetch(config.updateUri, { method: 'POST', headers, body: JSON.stringify(body) })
+    if (!response.ok) {
+      if (response.status === 419 && window.confirm('This page has expired.\nWould you like to refresh the page?')) window.location.reload()
+      window.dispatchEvent(new window.CustomEvent('live:request-failed', { detail: { status: response.status } }))
+      throw new Error(`Live request failed with status ${response.status}.`)
+    }
+    const { components } = (await response.json()) as { components: Array<{ snapshot: string; effects: Effects }> }
+    for (const [index, commit] of commits.entries()) {
+      commit.component.inFlight = false
+      apply(commit, components[index]!.snapshot, components[index]!.effects)
+      applied++
+    }
+  } catch (error) {
+    // Commits the server's answer wasn't applied for: their updates go out again with the next request, their calls reject.
+    for (const commit of commits.slice(applied)) {
+      commit.component.restore(commit.updates)
+      for (const call of commit.calls) call.reject(error)
+    }
+  } finally {
+    for (const { component } of commits) {
+      component.inFlight = false
+      setLoading(component, false, undefined)
+    }
+    active--
+    if (waiting.size > 0 && !scheduled) {
+      scheduled = true
+      queueMicrotask(() => void flush())
+    }
+  }
+}
+
+/** Applies one component's response: snapshot, morph, models, return values, events, redirect. */
+function apply(commit: Commit, snapshot: string, effects: Effects): void {
+  const { component } = commit
+  component.receive(snapshot)
+  if (effects.html !== undefined) {
+    morph(component, effects.html)
+    initialize(component.el)
+  }
+  syncModels(component)
+  for (const [index, call] of commit.calls.entries()) call.resolve(effects.returns?.[index])
+  for (const event of effects.dispatches ?? []) dispatchFrom(component, event)
+  if (effects.redirect !== undefined) {
+    if (effects.redirectUsingNavigate === true) navigateOrLoad(effects.redirect)
+    else window.location.href = effects.redirect
+  }
+}

@@ -31,7 +31,7 @@ class AppTest extends KernelTest {
     // Like Auth's provider: the class key resolves to the same singleton (inject(AuthManager)).
     app.singleton(FakeAuth, (container) => container.make(AuthFactory) as FakeAuth)
     app.instance(Encrypter, new FakeEncrypter())
-    app.instance(ViewFactory, { make: fakeView, exists: () => true, share() {}, composer() {} })
+    app.instance(ViewFactory, { make: fakeView, exists: () => true, share() {}, composer() {}, renderToString: async () => '' })
     app.instance(ExceptionHandler, {
       report: async () => {},
       shouldReport: () => true,

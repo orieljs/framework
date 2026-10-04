@@ -13,5 +13,7 @@ export interface ViewFactory {
   exists(name: string): boolean
   share(key: string | Record<string, unknown>, value?: unknown): void
   composer(views: string | string[], composer: (view: View) => void | Promise<void>): void
+  /** Renders TSX (an element, a string, an Htmlable, a View, promises of them) to HTML, like Blade::render(). */
+  renderToString(node: unknown): Promise<string>
 }
 export const ViewFactory = token<ViewFactory>('View.Factory')

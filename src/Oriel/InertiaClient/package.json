@@ -4,6 +4,7 @@
   "description": "The Oriel Inertia client: typed page props, route(), the form helper and the adapter contract.",
   "type": "module",
   "license": "Apache-2.0",
+  "homepage": "https://orieljs.vercel.app",
   "sideEffects": false,
   "repository": {
     "type": "git",
@@ -39,7 +40,7 @@
     "build": "tsup && node ../../../scripts/copy-license.mjs"
   },
   "peerDependencies": {
-    "@inertiajs/core": "^3.7.1"
+    "@inertiajs/core": "3.7.1"
   },
   "devDependencies": {
     "@inertiajs/core": "3.7.1"

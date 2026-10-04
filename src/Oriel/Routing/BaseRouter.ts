@@ -7,6 +7,7 @@ import {
   type Container,
   type ControllerAction,
   type HttpRequest,
+  type InvokableClass,
   type MiddlewareClass,
   type MiddlewareReference,
   type ResourceOptions,
@@ -38,35 +39,35 @@ export class BaseRouter implements Router {
   /** `container` is the application; request-time lookups use the current (request) container first. */
   constructor(protected readonly container?: Container) {}
 
-  get<C>(uri: string, action: ControllerAction<C> | RouteClosure | string): RouteDefinition {
+  get<C>(uri: string, action: ControllerAction<C> | RouteClosure | InvokableClass | string): RouteDefinition {
     return this.addRoute(['GET', 'HEAD'], uri, action)
   }
 
-  post<C>(uri: string, action: ControllerAction<C> | RouteClosure | string): RouteDefinition {
+  post<C>(uri: string, action: ControllerAction<C> | RouteClosure | InvokableClass | string): RouteDefinition {
     return this.addRoute(['POST'], uri, action)
   }
 
-  put<C>(uri: string, action: ControllerAction<C> | RouteClosure | string): RouteDefinition {
+  put<C>(uri: string, action: ControllerAction<C> | RouteClosure | InvokableClass | string): RouteDefinition {
     return this.addRoute(['PUT'], uri, action)
   }
 
-  patch<C>(uri: string, action: ControllerAction<C> | RouteClosure | string): RouteDefinition {
+  patch<C>(uri: string, action: ControllerAction<C> | RouteClosure | InvokableClass | string): RouteDefinition {
     return this.addRoute(['PATCH'], uri, action)
   }
 
-  delete<C>(uri: string, action: ControllerAction<C> | RouteClosure | string): RouteDefinition {
+  delete<C>(uri: string, action: ControllerAction<C> | RouteClosure | InvokableClass | string): RouteDefinition {
     return this.addRoute(['DELETE'], uri, action)
   }
 
-  options<C>(uri: string, action: ControllerAction<C> | RouteClosure | string): RouteDefinition {
+  options<C>(uri: string, action: ControllerAction<C> | RouteClosure | InvokableClass | string): RouteDefinition {
     return this.addRoute(['OPTIONS'], uri, action)
   }
 
-  any<C>(uri: string, action: ControllerAction<C> | RouteClosure | string): RouteDefinition {
+  any<C>(uri: string, action: ControllerAction<C> | RouteClosure | InvokableClass | string): RouteDefinition {
     return this.addRoute(ALL_VERBS, uri, action)
   }
 
-  match<C>(methods: string[], uri: string, action: ControllerAction<C> | RouteClosure | string): RouteDefinition {
+  match<C>(methods: string[], uri: string, action: ControllerAction<C> | RouteClosure | InvokableClass | string): RouteDefinition {
     return this.addRoute(methods, uri, action)
   }
 
