@@ -1,5 +1,13 @@
 # @orieljs/support
 
+## 0.1.0-alpha.3
+
+### Patch Changes
+
+- @orieljs/collections@0.1.0-alpha.3
+  - @orieljs/container@0.1.0-alpha.3
+  - @orieljs/contracts@0.1.0-alpha.3
+
 ## 0.1.0-alpha.2
 
 ### Patch Changes

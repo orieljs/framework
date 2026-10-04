@@ -1,6 +1,6 @@
 {
   "name": "@orieljs/inertia-client",
-  "version": "0.1.0-alpha.2",
+  "version": "0.1.0-alpha.3",
   "description": "The Oriel Inertia client: typed page props, route(), the form helper and the adapter contract.",
   "type": "module",
   "license": "Apache-2.0",

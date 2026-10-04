@@ -1,5 +1,12 @@
 # @orieljs/config
 
+## 0.1.0-alpha.3
+
+### Patch Changes
+
+- @orieljs/contracts@0.1.0-alpha.3
+  - @orieljs/support@0.1.0-alpha.3
+
 ## 0.1.0-alpha.2
 
 ### Patch Changes

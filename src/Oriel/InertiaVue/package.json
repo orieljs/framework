@@ -1,6 +1,6 @@
 {
   "name": "@orieljs/inertia-vue",
-  "version": "0.1.0-alpha.2",
+  "version": "0.1.0-alpha.3",
   "description": "The Oriel Vue adapter: the official Inertia Vue 3 adapter with typed pages and Oriel route helpers.",
   "type": "module",
   "license": "Apache-2.0",

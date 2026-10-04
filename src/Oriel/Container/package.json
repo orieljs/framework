@@ -1,6 +1,6 @@
 {
   "name": "@orieljs/container",
-  "version": "0.1.0-alpha.2",
+  "version": "0.1.0-alpha.3",
   "description": "The Oriel IoC container: bindings, request scopes and inject().",
   "type": "module",
   "license": "Apache-2.0",
