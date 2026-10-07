@@ -4,6 +4,7 @@ import {
   Encrypter,
   ExceptionHandler,
   HttpKernel,
+  HttpRequest,
   Session,
   ViewFactory,
   type Application,
@@ -11,6 +12,7 @@ import {
   type Class,
   type Container,
 } from '@orieljs/contracts'
+import { IncomingRequest } from '@orieljs/http'
 import { fail } from '../assert'
 import { clonePlain } from '../environment'
 import { TestResponse, type ResponseContext } from '../TestResponse'
@@ -71,6 +73,35 @@ export class HttpClient {
       await this.beforeRequest(scope, {})
       return fn(scope)
     })
+  }
+
+  /**
+   * Runs `run` in a request scope like this client's requests have (a request for `method uri` bound, the carried
+   * session, actingAs users), then carries the session and the users on, as after a request. Live.test() runs its
+   * mount and updates through it.
+   */
+  async withinRequest<T>(run: () => Promise<T>, method = 'GET', uri = '/'): Promise<T> {
+    await this.app.boot()
+    const request = this.buildRequest(method, uri, {})
+    setClientAddress(request, '127.0.0.1')
+    const scope = this.app.createScope()
+    const context: ResponseContext = { request, app: this.app, client: this }
+    const result = await scope.run(async () => {
+      this.beforeRequest(scope, context)
+      scope.instance(HttpRequest, new IncomingRequest(request))
+      // As the auth middleware does: request().user() then has the session's (or actingAs) user. An app whose
+      // guard can't be built (no user provider) has nobody to find, as before.
+      if (scope.bound(AuthFactory)) {
+        try {
+          await scope.make(AuthFactory).guard().check()
+        } catch {
+          // request().user() stays undefined; Auth calls in the component report the configuration error.
+        }
+      }
+      return run()
+    })
+    await scope.run(() => this.afterRequest(scope, context))
+    return result
   }
 
   /** Runs the request through the app's real HttpKernel, in a request scope this client owns. */

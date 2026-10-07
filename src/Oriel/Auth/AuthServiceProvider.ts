@@ -1,8 +1,10 @@
-import { AuthFactory, DatabaseManager, Gate as GateToken, PasswordBroker as PasswordBrokerToken, Router } from '@orieljs/contracts'
+import { AuthFactory, DatabaseManager, EventDispatcher, Gate as GateToken, PasswordBroker as PasswordBrokerToken, Router } from '@orieljs/contracts'
 import { ServiceProvider } from '@orieljs/support'
 import { AccessGate } from './Access/Gate'
 import { AuthManager } from './AuthManager'
 import { discoverPolicies } from './discoverPolicies'
+import { Registered } from './events'
+import { SendEmailVerificationNotification } from './listeners/SendEmailVerificationNotification'
 import { Authenticate } from './middleware/Authenticate'
 import { Authorize } from './middleware/Authorize'
 import { EnsureEmailIsVerified } from './middleware/EnsureEmailIsVerified'
@@ -45,6 +47,8 @@ export class AuthServiceProvider extends ServiceProvider {
         .aliasMiddleware('can', Authorize)
         .aliasMiddleware('verified', EnsureEmailIsVerified)
     }
+    // Laravel's default: Registered sends the verification mail to users who must verify their email.
+    if (this.app.bound(EventDispatcher)) this.app.make(EventDispatcher).listen(Registered, SendEmailVerificationNotification)
     await discoverPolicies(this.app.appPath('Policies'), this.app.make(GateToken) as AccessGate)
   }
 }

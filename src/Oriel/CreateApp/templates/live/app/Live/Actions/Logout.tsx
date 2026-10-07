@@ -1,0 +1,28 @@
+import { Auth, Component, request } from '@orieljs/framework'
+
+/** The nav's Log out button: logs the current user out of the application. */
+export default class Logout extends Component {
+  /** Logs the user out, invalidates the session and renews the CSRF token (the verify page and account deletion too). */
+  static async run(): Promise<void> {
+    await Auth.logout()
+
+    await request().session().invalidate()
+    request().session().regenerateToken()
+  }
+
+  /** Log the current user out of the application. */
+  async logout(): Promise<void> {
+    await Logout.run()
+
+    // A full page load: the welcome page is a plain view with its own styles.
+    this.redirect('/')
+  }
+
+  render() {
+    return (
+      <button type="button" class="btn btn-secondary" o:click="logout">
+        Log out
+      </button>
+    )
+  }
+}

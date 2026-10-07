@@ -60,3 +60,23 @@ export class RoutingError extends Error implements OrielError {
   readonly status = 500
   override readonly name = 'RoutingError'
 }
+
+/** A signed URL whose signature is missing, wrong or expired (Laravel's InvalidSignatureException). */
+export class InvalidUrlSignatureError extends Error implements OrielError {
+  readonly kind = 'Http' as const
+  readonly status = 403
+  override readonly name = 'InvalidUrlSignatureError'
+  constructor() {
+    super('Invalid signature.')
+  }
+}
+
+/** Too many requests in the window (Laravel's ThrottleRequestsException): 429 with Retry-After and X-RateLimit-*. */
+export class ThrottleRequestsError extends Error implements OrielError {
+  readonly kind = 'Http' as const
+  readonly status = 429
+  override readonly name = 'ThrottleRequestsError'
+  constructor(readonly headers: Record<string, string> = {}) {
+    super('Too Many Attempts.')
+  }
+}

@@ -22,6 +22,8 @@ export interface BuiltinRule {
   replacements?(ctx: RuleContext): Record<string, string>
   /** Used when messageKey() isn't in DEFAULT_MESSAGES (e.g. an extend()ed rule with a custom message). */
   defaultMessage?: string
+  /** An extend()ed rule's own message: it wins over the default lines, as Laravel's fallback messages do. */
+  message?: string
   /** Runs even when the value is missing, blank, or null under nullable (the required* family, and accepted); a failure stops the field. */
   implicit?: boolean
 }

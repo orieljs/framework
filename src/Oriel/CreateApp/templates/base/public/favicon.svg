@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="18 14 92 100" width="32" height="32" role="img" aria-label="Oriel">
+  <defs>
+    <linearGradient id="o-left" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5a92e6"/><stop offset="1" stop-color="#c93be6"/></linearGradient>
+    <linearGradient id="o-front" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#6cb0ff"/><stop offset="1" stop-color="#f747ff"/></linearGradient>
+    <linearGradient id="o-right" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#a4ccff"/><stop offset="1" stop-color="#ff8dff"/></linearGradient>
+    <clipPath id="o-arch"><path d="M22 102V60a42 42 0 0 1 84 0v42q0 10-10 10H32q-10 0-10-10Z"/></clipPath>
+  </defs>
+  <g clip-path="url(#o-arch)">
+    <rect x="0" y="0" width="47" height="128" fill="url(#o-left)"/>
+    <rect x="53" y="0" width="22" height="128" fill="url(#o-front)"/>
+    <rect x="81" y="0" width="47" height="128" fill="url(#o-right)"/>
+  </g>
+</svg>

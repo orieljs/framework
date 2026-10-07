@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 196" width="200" height="196" role="img" aria-label="Oriel">
+  <defs>
+    <linearGradient id="o-left" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5a92e6"/><stop offset="1" stop-color="#c93be6"/></linearGradient>
+    <linearGradient id="o-front" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#6cb0ff"/><stop offset="1" stop-color="#f747ff"/></linearGradient>
+    <linearGradient id="o-right" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#a4ccff"/><stop offset="1" stop-color="#ff8dff"/></linearGradient>
+    <clipPath id="o-arch"><path d="M22 102V60a42 42 0 0 1 84 0v42q0 10-10 10H32q-10 0-10-10Z"/></clipPath>
+  </defs>
+  <g transform="translate(36 0)" clip-path="url(#o-arch)">
+    <rect x="0" y="0" width="47" height="128" fill="url(#o-left)"/>
+    <rect x="53" y="0" width="22" height="128" fill="url(#o-front)"/>
+    <rect x="81" y="0" width="47" height="128" fill="url(#o-right)"/>
+  </g>
+  <text x="100" y="180" text-anchor="middle" font-family="system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-weight="300" font-size="48" letter-spacing=".5" fill="#ffffff">Oriel</text>
+</svg>

@@ -1,4 +1,5 @@
 import type { BuiltinRule } from './parse'
+import { authRules } from './rules/auth'
 import { databaseRules } from './rules/database'
 import { fileRules } from './rules/file'
 import { formatRules } from './rules/format'
@@ -14,4 +15,5 @@ export const builtinRules: Record<string, BuiltinRule> = {
   ...sizeRules,
   ...fileRules,
   ...databaseRules,
+  ...authRules,
 }

@@ -1,0 +1,108 @@
+import { Head, Link, route, useForm, type PageProps } from '@orieljs/inertia-solid'
+import { Show } from 'solid-js'
+import InputError from '../../components/InputError'
+import AuthLayout from '../../layouts/AuthLayout'
+
+interface LoginForm {
+  email: string
+  password: string
+  remember: boolean
+}
+
+export default function Login(props: PageProps<'Auth/Login'>) {
+  const form = useForm<LoginForm>({
+    email: '',
+    password: '',
+    remember: false,
+  })
+
+  const submit = (event: SubmitEvent) => {
+    event.preventDefault()
+    form.post(route('login'), {
+      onFinish: () => form.reset('password'),
+    })
+  }
+
+  return (
+    <AuthLayout title="Log in to your account" description="Enter your email and password below to log in">
+      <Head title="Log in" />
+
+      <Show when={props.status}>
+        <p role="status" class="status">
+          {props.status}
+        </p>
+      </Show>
+
+      <form class="card grid gap-5" onSubmit={submit}>
+        <div class="field">
+          <label class="label" for="email">
+            Email address
+          </label>
+          <input
+            class="input"
+            id="email"
+            name="email"
+            type="email"
+            autocomplete="email"
+            placeholder="email@example.com"
+            required
+            autofocus
+            value={form.data.email}
+            onInput={(event) => form.setData('email', event.currentTarget.value)}
+          />
+          <InputError message={form.errors.email} />
+        </div>
+
+        <div class="field">
+          <div class="flex items-center">
+            <label class="label" for="password">
+              Password
+            </label>
+            <Show when={props.canResetPassword}>
+              <Link class="link ml-auto" href={route('password.request')}>
+                Forgot password?
+              </Link>
+            </Show>
+          </div>
+          <input
+            class="input"
+            id="password"
+            name="password"
+            type="password"
+            autocomplete="current-password"
+            placeholder="Password"
+            required
+            value={form.data.password}
+            onInput={(event) => form.setData('password', event.currentTarget.value)}
+          />
+          <InputError message={form.errors.password} />
+        </div>
+
+        <div class="flex items-center gap-3">
+          <input
+            id="remember"
+            name="remember"
+            type="checkbox"
+            class="accent-glow-violet"
+            checked={form.data.remember}
+            onChange={(event) => form.setData('remember', event.currentTarget.checked)}
+          />
+          <label class="label" for="remember">
+            Remember me
+          </label>
+        </div>
+
+        <button type="submit" class="btn w-full" disabled={form.processing}>
+          Log in
+        </button>
+
+        <p class="text-center text-dim">
+          Don't have an account?{' '}
+          <Link class="link" href={route('register')}>
+            Sign up
+          </Link>
+        </p>
+      </form>
+    </AuthLayout>
+  )
+}

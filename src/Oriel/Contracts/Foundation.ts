@@ -1,4 +1,5 @@
 import { token, type Container } from './Container'
+import type { HttpRequest } from './Http'
 
 export interface ServiceProvider {
   /** Bind things into the container. Synchronous. Don't resolve other services here. */
@@ -52,8 +53,9 @@ export const ExceptionHandler = token<ExceptionHandler>('Foundation.ExceptionHan
 
 /** Paths passed to Application.configure().withRouting(). Routing (Wave 1) loads them. */
 export interface RoutingPaths {
-  web?: string
-  api?: string
+  /** One route file or several, loaded in order (Laravel's `withRouting(web: [...])`). */
+  web?: string | string[]
+  api?: string | string[]
   console?: string
   health?: string
   apiPrefix: string
@@ -68,6 +70,8 @@ export interface ExceptionsConfigurator {
   render(callback: (error: unknown, request: unknown) => Response | undefined | Promise<Response | undefined>): this
   /** Never report errors of these classes. */
   dontReport(...classes: Array<abstract new (...args: never[]) => Error>): this
+  /** Render errors as JSON when the callback returns true, whatever the Accept header. */
+  shouldRenderJsonWhen(callback: (request: HttpRequest, error: unknown) => boolean): this
 }
 
 /** Callbacks collected by withMiddleware()/withExceptions(); invoked by Http / the exception handler (Wave 1). */

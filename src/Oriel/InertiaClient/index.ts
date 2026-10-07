@@ -16,5 +16,5 @@ export {
   type RouteParameters,
   type RouteTable,
 } from './routes'
-export { createForm, type FormHelper, type FormState, type FormSubmitOptions } from './form'
+export { createForm, type FormHelper, type FormKey, type FormState, type FormSubmitOptions, type FormValue } from './form'
 export type { AdapterForm, LinkProps, LinkVisitOptions, OrielClientApi, UsePage } from './adapter'

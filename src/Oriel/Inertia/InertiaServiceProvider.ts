@@ -1,6 +1,6 @@
 import { ConsoleKernel, InertiaFactory, InertiaSsrGateway, Router } from '@orieljs/contracts'
 import { ServiceProvider } from '@orieljs/support'
-import { registerInertiaCommands } from './commands'
+import { DEFAULT_EXCEPT_ROUTES, registerInertiaCommands } from './commands'
 import { EncryptHistory } from './EncryptHistory'
 import { ResponseFactory } from './ResponseFactory'
 import { HttpGateway } from './ssr/HttpGateway'
@@ -33,7 +33,8 @@ export class InertiaServiceProvider extends ServiceProvider {
         expose_shared_prop_keys: true,
         store_previous_url: false,
         history: { encrypt: false },
-        types: { pages: 'resources/js/oriel/pages.d.ts', routes: 'resources/js/oriel/routes.ts', server_routes: 'types/routes.d.ts', except_routes: [] },
+        // live.* (Live's update endpoint) stays out of the browser's route table; the server's route names keep it.
+        types: { pages: 'resources/js/oriel/pages.d.ts', routes: 'resources/js/oriel/routes.ts', server_routes: 'types/routes.d.ts', except_routes: [...DEFAULT_EXCEPT_ROUTES] },
       },
       'inertia',
     )

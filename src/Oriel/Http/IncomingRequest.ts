@@ -8,7 +8,8 @@ import {
 } from '@orieljs/contracts'
 import { currentContainer, inject } from '@orieljs/container'
 import { Arr, Str } from '@orieljs/support'
-import { readBody } from './body'
+import { exceedsJsonDepth, readBody } from './body'
+import { HttpException } from './errors'
 import { clientAddress } from './clientAddress'
 import { FormUploadedFile } from './FormUploadedFile'
 import { fromEntries, isBlank, isPlainObject, mergeRecursive, sanitize, transformLeaves } from './input'
@@ -20,6 +21,8 @@ export interface IncomingRequestOptions {
   trustedProxies?: readonly string[]
   /** Largest request body in bytes before a 413 (config http.max_body_size); null is unlimited. Default 8 MB. */
   maxBodySize?: number | null
+  /** Deepest nesting of objects and arrays in a JSON body before a 400 (config http.max_json_depth); null is unlimited. Default 512. */
+  maxJsonDepth?: number | null
 }
 
 const TRUE_VALUES = new Set(['1', 'true', 'on', 'yes'])
@@ -59,6 +62,7 @@ export class IncomingRequest implements HttpRequest {
   readonly #url: URL
   readonly #trustedProxies: readonly string[]
   readonly #maxBodySize: number | null
+  readonly #maxJsonDepth: number | null
   #query: Tree
   #body: Tree = {}
   #files: Tree = {}
@@ -75,6 +79,7 @@ export class IncomingRequest implements HttpRequest {
     this.#url = new URL(raw.url)
     this.#trustedProxies = options.trustedProxies ?? []
     this.#maxBodySize = options.maxBodySize === undefined ? 8 * 1024 * 1024 : options.maxBodySize
+    this.#maxJsonDepth = options.maxJsonDepth === undefined ? 512 : options.maxJsonDepth
     this.#query = fromEntries(this.#url.searchParams.entries())
     this.#method = raw.method.toUpperCase()
   }
@@ -92,8 +97,11 @@ export class IncomingRequest implements HttpRequest {
       const isUrlencoded = type.startsWith('application/x-www-form-urlencoded')
       const isMultipart = type.startsWith('multipart/form-data')
       if (isJson || isUrlencoded || isMultipart) {
-        // Size errors (413) must reach the caller; only a malformed body reads as empty input, as in Laravel.
+        // Size (413) and depth (400) errors must reach the caller; only a malformed body reads as empty input, as in Laravel.
         const bytes = await readBody(this.raw, this.#maxBodySize)
+        if (isJson && this.#maxJsonDepth !== null && exceedsJsonDepth(new TextDecoder().decode(bytes), this.#maxJsonDepth)) {
+          throw new HttpException(400, 'The request body is nested too deeply.')
+        }
         try {
           if (isJson) {
             this.#content = new TextDecoder().decode(bytes)

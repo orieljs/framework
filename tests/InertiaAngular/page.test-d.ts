@@ -58,6 +58,24 @@ test('useForm() is typed by its data', () => {
   form.setData('nope', 1)
 })
 
+/** A form shape declared as an interface (no index signature). */
+interface ProfileForm {
+  name: string
+  address: { city: string; zip: string | null }
+}
+
+test('useForm() takes an interface, and dotted keys are typed', () => {
+  const form = useForm<ProfileForm>({ name: '', address: { city: '', zip: null } })
+  expectTypeOf(form).toEqualTypeOf<InertiaForm<ProfileForm>>()
+  form.setData('address.city', 'Paris')
+  form.reset('address.zip')
+  form.setError('address.city', 'Required')
+  // @ts-expect-error: a dotted key takes that field's type
+  form.setData('address.zip', 1)
+  // @ts-expect-error: not a field of the form
+  form.clearErrors('address.country')
+})
+
 test('createInertiaApp() resolves to the Angular application', () => {
   expectTypeOf(createInertiaApp).returns.toEqualTypeOf<Promise<ApplicationRef>>()
 })

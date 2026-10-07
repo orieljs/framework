@@ -6,7 +6,8 @@ import { describe, expect, test } from 'vitest'
 
 const dist = new URL('../../src/Oriel/Framework/dist/', import.meta.url)
 
-describe.skipIf(!existsSync(new URL('index.js', dist)))('built framework', () => {
+// Importing the whole bundle takes about a second alone, and several times that on a busy machine: 30 s, not the default 5.
+describe.skipIf(!existsSync(new URL('index.js', dist)))('built framework', { timeout: 30_000 }, () => {
   test('class Container is defined in exactly one dist file', () => {
     const dir = fileURLToPath(dist)
     const definitions = readdirSync(dir)

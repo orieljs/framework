@@ -1,0 +1,1 @@
+{ "remove": ["routes/web.ts", "resources/views", "tests/Feature/Welcome.test.ts"] }

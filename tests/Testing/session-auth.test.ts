@@ -44,6 +44,9 @@ class AppTest extends KernelTest {
       current: () => '',
       previous: () => '',
       hasRoute: () => true,
+      signedRoute: () => '',
+      temporarySignedRoute: () => '',
+      hasValidSignature: () => false,
     })
     const scope = () => currentContainer()!
     // StartSession-like wrapper: every route runs with a started session that is saved afterwards.

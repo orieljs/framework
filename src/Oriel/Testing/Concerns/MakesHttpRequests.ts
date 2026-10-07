@@ -1,4 +1,4 @@
-import { AuthFactory, type Authenticatable } from '@orieljs/contracts'
+import { AuthFactory, token, type Authenticatable } from '@orieljs/contracts'
 import { assert } from '../assert'
 import { HttpClient, type RequestData } from '../Http/HttpClient'
 import type { TestResponse } from '../TestResponse'
@@ -17,6 +17,12 @@ export abstract class MakesHttpRequests extends InteractsWithApplication {
 
   protected createHttpClient(): HttpClient {
     return new HttpClient(this.app)
+  }
+
+  /** Live.test() runs in this test's request scope (Live reads the same token: no import between the packages). */
+  override async setUp(): Promise<void> {
+    await super.setUp()
+    this.app.instance(token<<T>(run: () => Promise<T>) => Promise<T>>('Testing.RequestScope'), (run) => this.http.withinRequest(run))
   }
 
   override async tearDown(): Promise<void> {

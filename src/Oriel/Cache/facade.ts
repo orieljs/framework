@@ -1,9 +1,12 @@
-import type { CacheManager } from '@orieljs/contracts'
-import { CacheManager as CacheManagerToken } from '@orieljs/contracts'
+import type { CacheManager, RateLimiter as RateLimiterContract } from '@orieljs/contracts'
+import { CacheManager as CacheManagerToken, RateLimiter as RateLimiterToken } from '@orieljs/contracts'
 import { inject } from '@orieljs/container'
 import { facade } from '@orieljs/support'
 
 export const Cache = facade<CacheManager>(CacheManagerToken)
+
+/** The RateLimiter facade: RateLimiter.tooManyAttempts(key, 5), RateLimiter.hit(key), RateLimiter.clear(key). */
+export const RateLimiter = facade<RateLimiterContract>(RateLimiterToken)
 
 export function cache(): CacheManager
 export function cache(key: string): Promise<unknown>

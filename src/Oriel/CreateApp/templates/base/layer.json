@@ -1,0 +1,6 @@
+{
+  "allowBuilds": {
+    "esbuild": true,
+    "better-sqlite3": false
+  }
+}

@@ -1,3 +1,6 @@
+import { ConfigRepository } from '@orieljs/contracts'
+import { Container } from '@orieljs/container'
+import { Repository } from '@orieljs/config'
 import { MailMessage } from '@orieljs/notifications'
 import { expect, test } from 'vitest'
 
@@ -33,10 +36,16 @@ test('line() before action() goes to the intro; after, to the outro', () => {
   expect(message.outroLines).toEqual(['after'])
 })
 
-test('no greeting defaults to "Hello!"; no salutation defaults to "Regards,\\nApplication"', () => {
+test('no greeting defaults to "Hello!"; no salutation defaults to "Regards," and the app name (config app.name)', () => {
   const { text } = new MailMessage().line('Just a note.').render()
   expect(text.startsWith('Hello!')).toBe(true)
-  expect(text.endsWith('Regards,\nApplication')).toBe(true)
+  expect(text.endsWith('Regards,\nOriel')).toBe(true)
+  const container = new Container()
+  container.instance(ConfigRepository, new Repository({ app: { name: 'Acme' } }))
+  const rendered = container.run(() => new MailMessage().line('Hi.').render())
+  expect(rendered.text.endsWith('Regards,\nAcme')).toBe(true)
+  expect(rendered.html).toContain('<p>Regards,<br>Acme</p>')
+  expect(new MailMessage().salutation('Cheers').render().text.endsWith('Cheers')).toBe(true)
 })
 
 test('subject/from/to/cc/bcc are recorded for the mail channel to read', () => {

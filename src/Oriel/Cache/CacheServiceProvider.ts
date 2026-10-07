@@ -1,6 +1,7 @@
-import { CacheManager as CacheManagerToken } from '@orieljs/contracts'
+import { CacheManager as CacheManagerToken, ConfigRepository, RateLimiter } from '@orieljs/contracts'
 import { ServiceProvider } from '@orieljs/support'
 import { CacheManager } from './CacheManager'
+import { CacheRateLimiter } from './RateLimiter'
 
 export class CacheServiceProvider extends ServiceProvider {
   override register(): void {
@@ -21,5 +22,12 @@ export class CacheServiceProvider extends ServiceProvider {
       'cache',
     )
     this.app.singleton(CacheManagerToken, (container) => new CacheManager(container))
+    // Laravel: the store named by cache.limiter, else the default store.
+    this.app.singleton(RateLimiter, (container) => {
+      return new CacheRateLimiter(() => {
+        const name = container.make(ConfigRepository).get<string | undefined>('cache.limiter', undefined)
+        return container.make(CacheManagerToken).store(name === undefined || name === '' ? undefined : name)
+      })
+    })
   }
 }

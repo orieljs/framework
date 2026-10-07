@@ -1,0 +1,92 @@
+import { CacheManager as CacheManagerToken, ConfigRepository, RateLimiter as RateLimiterToken } from '@orieljs/contracts'
+import { Container } from '@orieljs/container'
+import { Repository as ConfigRepositoryImpl } from '@orieljs/config'
+import { Application } from '@orieljs/foundation'
+import { CacheRateLimiter, CacheServiceProvider, DatabaseStore, MemoryStore, RateLimiter, Repository } from '@orieljs/cache'
+import { afterEach, describe, expect, test, vi } from 'vitest'
+import { FakeDatabaseManager } from './support/FakeDatabase'
+
+afterEach(() => {
+  vi.useRealTimers()
+  Container.setInstance(undefined)
+})
+
+/** A limiter over one store (the factory is called on every operation, so it must return the same store). */
+const over = (store: Repository) => new CacheRateLimiter(() => store)
+const memoryLimiter = () => over(new Repository(new MemoryStore()))
+
+describe.each([
+  ['memory', memoryLimiter],
+  ['database', () => over(new Repository(new DatabaseStore(new FakeDatabaseManager().connection(), 'cache')))],
+])('CacheRateLimiter over the %s store', (_name, make) => {
+  test('hit() counts attempts in a window; tooManyAttempts() is true at the limit', async () => {
+    const limiter = make()
+    expect(await limiter.attempts('login|1.2.3.4')).toBe(0)
+    expect(await limiter.hit('login|1.2.3.4')).toBe(1)
+    expect(await limiter.hit('login|1.2.3.4')).toBe(2)
+    expect(await limiter.attempts('login|1.2.3.4')).toBe(2)
+    expect(await limiter.remaining('login|1.2.3.4', 5)).toBe(3)
+    expect(await limiter.tooManyAttempts('login|1.2.3.4', 3)).toBe(false)
+    await limiter.hit('login|1.2.3.4')
+    expect(await limiter.tooManyAttempts('login|1.2.3.4', 3)).toBe(true)
+    expect(await limiter.remaining('login|1.2.3.4', 3)).toBe(0)
+    expect(await limiter.attempts('other')).toBe(0)
+  })
+
+  test('availableIn() counts down from the decay of the first hit; clear() resets the key', async () => {
+    const limiter = make()
+    await limiter.hit('k', 120)
+    await limiter.hit('k', 30) // the window started at the first hit: its decay wins
+    expect(await limiter.availableIn('k')).toBeGreaterThanOrEqual(119)
+    expect(await limiter.availableIn('k')).toBeLessThanOrEqual(120)
+    await limiter.clear('k')
+    expect([await limiter.attempts('k'), await limiter.availableIn('k')]).toEqual([0, 0])
+  })
+})
+
+test('the window ends after the decay: attempts start again from zero', async () => {
+  vi.useFakeTimers({ now: new Date('2030-01-01T00:00:00Z') })
+  const limiter = memoryLimiter()
+  for (let i = 0; i < 5; i++) await limiter.hit('k', 60)
+  expect(await limiter.tooManyAttempts('k', 5)).toBe(true)
+  vi.advanceTimersByTime(59_000)
+  expect(await limiter.tooManyAttempts('k', 5)).toBe(true)
+  expect(await limiter.availableIn('k')).toBe(1)
+  vi.advanceTimersByTime(2_000)
+  expect(await limiter.tooManyAttempts('k', 5)).toBe(false)
+  expect(await limiter.hit('k', 60)).toBe(1)
+})
+
+test('keys are cleaned like Laravel: accented letters count as their plain letter', async () => {
+  const limiter = memoryLimiter()
+  await limiter.hit('zoë@example.com|1.2.3.4')
+  await limiter.hit('zoe@example.com|1.2.3.4')
+  expect(await limiter.attempts('zoé@example.com|1.2.3.4')).toBe(2)
+})
+
+describe('CacheServiceProvider and the RateLimiter facade', () => {
+  async function boot(cache: Record<string, unknown>) {
+    const app = new Application('/tmp/oriel-cache-limiter')
+    app.instance(ConfigRepository, new ConfigRepositoryImpl({ cache }))
+    await app.register(CacheServiceProvider)
+    await app.boot()
+    Container.setInstance(app)
+    return app
+  }
+
+  test('binds one limiter over the default store, reachable through the facade', async () => {
+    const app = await boot({ default: 'array' })
+    const limiter = app.make(RateLimiterToken)
+    expect(limiter).toBeInstanceOf(CacheRateLimiter)
+    expect(app.make(RateLimiterToken)).toBe(limiter)
+    await RateLimiter.hit('facade')
+    expect(await limiter.attempts('facade')).toBe(1)
+  })
+
+  test('cache.limiter names another store', async () => {
+    const app = await boot({ default: 'array', limiter: 'memory' })
+    await RateLimiter.hit('k')
+    expect(await app.make(CacheManagerToken).store('memory').get('k')).toBe(1)
+    expect(await app.make(CacheManagerToken).store('array').get('k')).toBeUndefined()
+  })
+})

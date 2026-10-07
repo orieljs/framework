@@ -2,7 +2,7 @@ import { createForm, type FormHelper } from '@orieljs/inertia-client'
 import { createSignal, getOwner, onCleanup } from 'solid-js'
 
 /** The form helper as a Solid signal source: reading a field inside JSX or an effect tracks it. */
-export type SolidForm<T extends Record<string, unknown>> = Omit<FormHelper<T>, 'subscribe'>
+export type SolidForm<T extends object> = Omit<FormHelper<T>, 'subscribe'>
 
 const STATE = ['data', 'defaults', 'errors', 'hasErrors', 'isDirty', 'processing', 'progress', 'wasSuccessful', 'recentlySuccessful'] as const
 
@@ -11,7 +11,7 @@ const STATE = ['data', 'defaults', 'errors', 'hasErrors', 'isDirty', 'processing
  * `form.setData('title', value)`, `form.post(route('posts.store'))`, `form.errors.title`, `form.processing`.
  * Built on @orieljs/inertia-client's createForm (no remember, no Precognition). Reading a field is reactive.
  */
-export function useForm<T extends Record<string, unknown>>(initial: T | (() => T)): SolidForm<T> {
+export function useForm<T extends object>(initial: T | (() => T)): SolidForm<T> {
   const helper = createForm(initial)
   const [version, bump] = createSignal(undefined, { equals: false })
   const unsubscribe = helper.subscribe(() => bump())

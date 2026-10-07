@@ -94,7 +94,8 @@ describe('AuthenticatableModel', () => {
     expect(ann.hasVerifiedEmail()).toBe(true)
     expect(db.rows('users')[0]!.email_verified_at).toBeInstanceOf(Date)
     expect(ann.getEmailForVerification()).toBe('ann@example.com')
-    await expect(ann.sendEmailVerificationNotification()).rejects.toThrow(/sendEmailVerificationUsing/)
+    // By default it sends VerifyEmail through notify(); this fake model has none and no dispatcher is bound.
+    await expect(ann.sendEmailVerificationNotification()).rejects.toThrow(/notify\(\)/)
     const sent: unknown[] = []
     sendEmailVerificationUsing(async (user) => void sent.push(user))
     await ann.sendEmailVerificationNotification()

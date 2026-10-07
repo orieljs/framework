@@ -1,5 +1,6 @@
 export { oriel, oriel as default, type OrielPluginOptions } from './plugin'
 export { decorators } from './decorators'
+export { angularLinker } from './angular'
 export { ORIEL_INERTIA_FRAMEWORKS } from './inertiaFrameworks'
 export { FRAMEWORK_PLUGINS, frameworkPlugin, FrameworkPluginError, type Framework } from './frameworks'
 export { devServerIndex, PLACEHOLDER_ORIGIN, resolveDevServerUrl } from './devServer'

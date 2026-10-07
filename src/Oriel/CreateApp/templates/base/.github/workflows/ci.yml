@@ -1,0 +1,40 @@
+name: CI
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        runtime: [node22, node24, bun]
+    env:
+      RUNTIME: ${{ matrix.runtime == 'bun' && 'bun' || 'node' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.runtime == 'node22' && 22 || 24 }}
+          cache: pnpm
+      - uses: oven-sh/setup-bun@v2
+        if: matrix.runtime == 'bun'
+      - run: pnpm install --frozen-lockfile
+      - run: cp .env.example .env
+      - run: $RUNTIME oriel key:generate
+      - run: $RUNTIME oriel migrate --force
+      - run: pnpm typecheck
+      - run: pnpm test
+        if: matrix.runtime != 'bun'
+      - run: pnpm test:bun
+        if: matrix.runtime == 'bun'
+      - name: Serve the app
+        run: |
+          ($RUNTIME oriel serve --port=8000 >server.log 2>&1 &)
+          for i in $(seq 1 30); do curl -sf --max-time 5 http://127.0.0.1:8000/up >/dev/null && break; sleep 1; done
+          curl -sf --max-time 5 http://127.0.0.1:8000/up
+      - name: Print the server log
+        if: failure()
+        run: cat server.log || true

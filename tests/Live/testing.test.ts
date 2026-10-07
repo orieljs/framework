@@ -1,12 +1,15 @@
-import { Live } from '@orieljs/live'
+import { HttpRequest } from '@orieljs/framework/contracts'
+import { IncomingRequest } from '@orieljs/http'
+import { Live, TestRequestScope } from '@orieljs/live'
 import { AssertionError } from 'node:assert'
-import { expect, test } from 'vitest'
+import { describe, expect, test } from 'vitest'
 import Counter from './fixtures/app/app/Live/Counter'
 import CreatePost from './fixtures/app/app/Live/Posts/CreatePost'
+import { Whereabouts } from './support/accounts'
 import { Inbox } from './support/components'
 import { LiveTest } from './support/LiveTest'
 
-LiveTest.boot()
+const t = LiveTest.boot()
 
 test('mount, call and assert state, HTML and return values', async () => {
   const counter = await Live.test(Counter, { count: 3 })
@@ -56,4 +59,29 @@ test('failed assertions throw AssertionError with the actual and expected values
 
 test('components can be named by their registered name', async () => {
   ;(await Live.test('posts.create-post')).assertSet('author', 'ann')
+})
+
+describe('the request scope', () => {
+  test('Live.test() mounts and updates inside the request scope the testing package binds', async () => {
+    const runs: string[] = []
+    t.app.instance(TestRequestScope, async (run) => {
+      runs.push('scope')
+      const scope = t.app.createScope()
+      scope.instance(HttpRequest, new IncomingRequest(new Request('http://localhost/profile')))
+      return scope.run(run)
+    })
+    Whereabouts.paths = []
+    const component = await Live.test(Whereabouts)
+    expect(component.html()).toBe('<p>profile</p>')
+    await component.call('visit')
+    expect(Whereabouts.paths).toEqual(['profile'])
+    expect(runs).toEqual(['scope', 'scope'])
+  })
+
+  test('without one, Live.test() runs in the current scope', async () => {
+    t.app.forgetInstance(TestRequestScope)
+    const component = await Live.test(Counter)
+    await component.call('increment')
+    component.assertSet('count', 1)
+  })
 })

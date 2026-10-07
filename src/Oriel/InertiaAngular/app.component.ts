@@ -6,6 +6,7 @@ import {
   createComponent,
   DOCUMENT,
   EnvironmentInjector,
+  ErrorHandler,
   inject,
   InjectionToken,
   type OnDestroy,
@@ -76,6 +77,7 @@ export class InertiaAppComponent implements OnInit, OnDestroy {
   private readonly document = inject(DOCUMENT)
   private readonly injector = inject(EnvironmentInjector)
   private readonly appRef = inject(ApplicationRef)
+  private readonly errorHandler = inject(ErrorHandler)
   private readonly outlet = viewChild.required('outlet', { read: ViewContainerRef })
   private layouts: Rendered[] = []
   private current: Rendered | undefined
@@ -89,7 +91,12 @@ export class InertiaAppComponent implements OnInit, OnDestroy {
       // Renders now: after the swap the router fires `navigate`, runs the visit callbacks and saves scroll positions.
       swapComponent: async ({ component, page, preserveState }) => {
         this.render(component as PageComponent, page, preserveState)
-        this.appRef.tick()
+        // A page whose template throws goes to the ErrorHandler, like any change detection error; the visit completes.
+        try {
+          this.appRef.tick()
+        } catch (error) {
+          this.errorHandler.handleError(error)
+        }
       },
       onFlash: (flash) => this.page.update((page) => ({ ...page, flash })),
     })

@@ -72,7 +72,14 @@ async function send(commits: Commit[]): Promise<void> {
       })),
     }
     const response = await window.fetch(config.updateUri, { method: 'POST', headers, body: JSON.stringify(body) })
+    // The page route's middleware answered with a redirect (a guest page once signed in): go where it points.
+    if (response.redirected) {
+      window.location.href = response.url
+      throw new Error('Live request was redirected.')
+    }
     if (!response.ok) {
+      // Signed out (in another tab, or the session expired): reloading lets the page's auth middleware send the browser to log in.
+      if (response.status === 401) window.location.reload()
       if (response.status === 419 && window.confirm('This page has expired.\nWould you like to refresh the page?')) window.location.reload()
       window.dispatchEvent(new window.CustomEvent('live:request-failed', { detail: { status: response.status } }))
       throw new Error(`Live request failed with status ${response.status}.`)

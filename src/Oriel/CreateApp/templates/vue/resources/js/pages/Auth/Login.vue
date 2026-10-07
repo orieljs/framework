@@ -1,0 +1,72 @@
+<script setup lang="ts">
+import { Head, Link, route, useForm, usePage } from '@orieljs/inertia-vue'
+import InputError from '../../components/InputError.vue'
+import AuthLayout from '../../layouts/AuthLayout.vue'
+
+const page = usePage<'Auth/Login'>()
+
+const form = useForm({
+  email: '',
+  password: '',
+  remember: false,
+})
+
+const submit = () => {
+  form.post(route('login'), {
+    onFinish: () => form.reset('password'),
+  })
+}
+</script>
+
+<template>
+  <AuthLayout title="Log in to your account" description="Enter your email and password below to log in">
+    <Head title="Log in" />
+
+    <p v-if="page.props.status" role="status" class="status">{{ page.props.status }}</p>
+
+    <form class="card grid gap-5" @submit.prevent="submit">
+      <div class="field">
+        <label class="label" for="email">Email address</label>
+        <input
+          id="email"
+          v-model="form.email"
+          class="input"
+          name="email"
+          type="email"
+          autocomplete="email"
+          placeholder="email@example.com"
+          required
+          autofocus
+        />
+        <InputError :message="form.errors.email" />
+      </div>
+
+      <div class="field">
+        <div class="flex items-center">
+          <label class="label" for="password">Password</label>
+          <Link v-if="page.props.canResetPassword" class="link ml-auto" :href="route('password.request')">Forgot password?</Link>
+        </div>
+        <input
+          id="password"
+          v-model="form.password"
+          class="input"
+          name="password"
+          type="password"
+          autocomplete="current-password"
+          placeholder="Password"
+          required
+        />
+        <InputError :message="form.errors.password" />
+      </div>
+
+      <div class="flex items-center gap-3">
+        <input id="remember" v-model="form.remember" name="remember" type="checkbox" class="accent-glow-violet" />
+        <label class="label" for="remember">Remember me</label>
+      </div>
+
+      <button type="submit" class="btn w-full" :disabled="form.processing">Log in</button>
+
+      <p class="text-center text-dim">Don't have an account? <Link class="link" :href="route('register')">Sign up</Link></p>
+    </form>
+  </AuthLayout>
+</template>

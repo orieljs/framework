@@ -1,4 +1,5 @@
-import type { MailRecipient } from '@orieljs/contracts'
+import { ConfigRepository, type MailRecipient } from '@orieljs/contracts'
+import { currentContainer } from '@orieljs/container'
 
 export interface MailMessageAction {
   text: string
@@ -16,7 +17,8 @@ export class MailMessage {
   introLines: string[] = []
   actionData?: MailMessageAction
   outroLines: string[] = []
-  salutationLine = 'Regards,\nApplication'
+  /** Unset: "Regards," and config('app.name'), as Laravel's template. */
+  salutationLine?: string
   toAddresses: MailRecipient[] = []
   ccAddresses: MailRecipient[] = []
   bccAddresses: MailRecipient[] = []
@@ -92,11 +94,19 @@ export class MailMessage {
       html.push(`<p>${escapeHtml(line)}</p>`)
       text.push(line)
     }
-    html.push(`<p>${escapeHtml(this.salutationLine).replace(/\n/g, '<br>')}</p>`)
-    text.push(this.salutationLine)
+    const salutation = this.salutationLine ?? `Regards,\n${appName()}`
+    html.push(`<p>${escapeHtml(salutation).replace(/\n/g, '<br>')}</p>`)
+    text.push(salutation)
 
     return { html: `<!doctype html><html><body>${html.join('\n')}</body></html>`, text: text.join('\n\n') }
   }
+}
+
+/** config('app.name') when there is a container with config, else 'Oriel'. */
+function appName(): string {
+  const container = currentContainer()
+  const name = container?.bound(ConfigRepository) ? container.make(ConfigRepository).get<unknown>('app.name') : undefined
+  return typeof name === 'string' && name !== '' ? name : 'Oriel'
 }
 
 function escapeHtml(value: string): string {

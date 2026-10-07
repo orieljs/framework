@@ -19,6 +19,7 @@ export class ValidationFactoryImpl implements ValidationFactory {
     this.extended[name] = {
       validate: (ctx) => callback(ctx.attribute, ctx.value, ctx.parameters, ctx.data),
       messageKey: () => name,
+      ...(message === undefined ? {} : { message }),
       defaultMessage: message ?? 'The :attribute field is invalid.',
     }
   }

@@ -3,7 +3,9 @@ import type { AddressInfo } from 'node:net'
 import { dirname, join, resolve } from 'node:path'
 import inertia, { type InertiaPluginOptions } from '@inertiajs/vite'
 import { defaultAllowedOrigins, loadEnv, type Plugin, type PluginOption, type ResolvedConfig, type UserConfig } from 'vite'
+import { ANGULAR_TSCONFIG, angularLinker, angularTsconfig } from './angular'
 import { devServerIndex, PLACEHOLDER_ORIGIN, resolveDevServerUrl } from './devServer'
+import { entriesPlugin } from './entries'
 import { frameworkPlugin, type Framework } from './frameworks'
 import { ORIEL_INERTIA_FRAMEWORKS } from './inertiaFrameworks'
 import { REFRESH_PATHS, refreshPlugin } from './refresh'
@@ -61,6 +63,12 @@ function resolveOptions(options: OrielPluginOptions): Resolved {
 
 let exitHandlersBound = false
 
+/**
+ * Warnings every Oriel SSR build would print, about code the app doesn't own: @inertiajs/vite turns on SSR sourcemaps,
+ * then rewrites the entry's `createInertiaApp({ pages })` without a sourcemap.
+ */
+const knownNoise = (log: { code?: string; plugin?: string }): boolean => log.code === 'SOURCEMAP_BROKEN' && log.plugin === '@inertiajs/vite'
+
 /** laravel-vite-plugin for Oriel: backend integration, hot file, asset URLs, build layout. */
 function corePlugin(resolved: Resolved): Plugin {
   let userConfig: UserConfig = {}
@@ -78,6 +86,7 @@ function corePlugin(resolved: Resolved): Plugin {
       appUrl = env.APP_URL
       const assetUrl = (env.ASSET_URL ?? '').replace(/\/+$/, '')
       const input = user.build?.rolldownOptions?.input ?? user.build?.rollupOptions?.input ?? (ssr ? (resolved.ssr === false ? undefined : resolved.ssr) : resolved.input)
+      const userOnLog = user.build?.rolldownOptions?.onLog ?? user.build?.rollupOptions?.onLog
       return {
         base: user.base ?? (command === 'build' ? `${assetUrl}/${resolved.buildDirectory}/` : ''),
         publicDir: user.publicDir ?? false,
@@ -85,7 +94,14 @@ function corePlugin(resolved: Resolved): Plugin {
           manifest: user.build?.manifest ?? (ssr ? false : 'manifest.json'),
           ssrManifest: user.build?.ssrManifest ?? (ssr ? 'ssr-manifest.json' : false),
           outDir: user.build?.outDir ?? (ssr ? resolved.ssrOutputDirectory : join(resolved.publicDirectory, resolved.buildDirectory)),
-          ...(input !== undefined && { rolldownOptions: { input } }),
+          rolldownOptions: {
+            ...(input !== undefined && { input }),
+            onLog(level, log, handler) {
+              if (knownNoise(log)) return
+              if (userOnLog) userOnLog(level, log, handler)
+              else handler(level, log)
+            },
+          },
           assetsInlineLimit: user.build?.assetsInlineLimit ?? 0,
         },
         server: {
@@ -152,7 +168,13 @@ function corePlugin(resolved: Resolved): Plugin {
 export function oriel(options: OrielPluginOptions): PluginOption[] {
   const resolved = resolveOptions(options)
   const plugins: PluginOption[] = [corePlugin(resolved)]
-  if (options.framework !== undefined) plugins.push(frameworkPlugin(options.framework, options.frameworkOptions))
+  if (options.framework === 'angular') {
+    // Analog's tsconfig is the app's Angular one (resources/js), and its production builds link the adapter's code.
+    const frameworkOptions = { tsconfig: ANGULAR_TSCONFIG, ...options.frameworkOptions }
+    plugins.push(frameworkPlugin('angular', frameworkOptions), angularTsconfig(frameworkOptions.tsconfig), angularLinker())
+  } else if (options.framework !== undefined) {
+    plugins.push(frameworkPlugin(options.framework, options.frameworkOptions))
+  }
   if (options.framework !== undefined && options.inertia !== false) {
     plugins.push(
       inertia({
@@ -162,6 +184,7 @@ export function oriel(options: OrielPluginOptions): PluginOption[] {
         ssr: resolved.ssr === undefined ? undefined : resolved.ssr,
       }),
     )
+    plugins.push(entriesPlugin({ input: resolved.input, ssr: resolved.ssr }))
   }
   const refresh = options.refresh ?? true
   if (refresh !== false) plugins.push(refreshPlugin(refresh === true ? REFRESH_PATHS : [refresh].flat()))

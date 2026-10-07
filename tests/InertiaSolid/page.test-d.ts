@@ -1,6 +1,6 @@
 import type { PrefetchOptions, VisitOptions } from '@inertiajs/core'
-import type { AdapterForm, LinkProps as ClientLinkProps, UsePage } from '@orieljs/inertia-client'
-import { usePage, type LinkProps, type PageProps, type SolidForm, type TypedPage } from '@orieljs/inertia-solid'
+import type { AdapterForm, FormKey, LinkProps as ClientLinkProps, UsePage } from '@orieljs/inertia-client'
+import { useForm, usePage, type LinkProps, type PageProps, type SolidForm, type TypedPage } from '@orieljs/inertia-solid'
 import { expectTypeOf, test } from 'vitest'
 
 // What `oriel inertia:types` generates for an app (resources/js/oriel/pages.d.ts).
@@ -49,4 +49,45 @@ test("Link's visit callbacks and options are core's", () => {
 test('useForm returns the shared form API, typed by its data', () => {
   expectTypeOf<SolidForm<{ title: string }>>().toExtend<AdapterForm<{ title: string }>>()
   expectTypeOf<SolidForm<{ title: string }>['data']['title']>().toEqualTypeOf<string>()
+})
+
+/** A form shape declared as an interface (no index signature). */
+interface ProfileForm {
+  name: string
+  address: { city: string; zip: string | null }
+  tags: string[]
+}
+
+test('useForm takes an interface, and dotted keys are typed', () => {
+  expectTypeOf(useForm<ProfileForm>).returns.toEqualTypeOf<SolidForm<ProfileForm>>()
+  const form = {} as SolidForm<ProfileForm>
+  form.setData('address.city', 'Paris')
+  form.setData('tags.0', 'a')
+  form.reset('address.zip', 'name')
+  form.clearErrors('address.city')
+  form.setError('address.city', 'Required')
+  // @ts-expect-error: a dotted key takes that field's type
+  form.setData('address.city', 1)
+  // @ts-expect-error: not a field of the form
+  form.setData('address.country', 'FR')
+  // @ts-expect-error: not a field of the form
+  form.reset('email')
+})
+
+test('loosely typed forms keep their dotted keys open', () => {
+  const loose = {} as SolidForm<Record<string, unknown>>
+  loose.setData('address.city', 'Paris')
+  loose.setDefaults('a.b', 1)
+  const nested = {} as SolidForm<{ meta: Record<string, unknown> }>
+  nested.setData('meta.a.b', 'x')
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  expectTypeOf<FormKey<any>>().toEqualTypeOf<string>()
+  expectTypeOf<FormKey<{ [key: string]: number }>>().toEqualTypeOf<string>()
+})
+
+test('a nullable nested object reached through an optional field types its keys', () => {
+  const form = {} as SolidForm<{ address?: { city: string } | null }>
+  form.setData('address.city', 'Paris')
+  // @ts-expect-error: the field is a string
+  form.setData('address.city', 1)
 })

@@ -18,6 +18,12 @@ interface Manifest {
 /** @orieljs/framework is published as one self-contained bundle (like laravel/framework): it inlines the other components. */
 const BUNDLER = 'Framework'
 
+/**
+ * create-oriel-app is a command-line tool, not a component: it bundles @clack/prompts (a devDependency, inlined by
+ * tsup) and imports nothing else but node:*. Its templates/ folder is application code, never scanned here.
+ */
+const TOOLING = 'CreateApp'
+
 /** The untouched scaffold written by scripts/new-component.mjs: nothing has been implemented yet. */
 const SCAFFOLD_INDEX = 'export {}\n'
 
@@ -30,7 +36,7 @@ const packageOf = (specifier: string) => specifier.split('/').slice(0, specifier
  */
 function sourceFiles(folder: string, base = root): string[] {
   return readdirSync(join(base, folder), { recursive: true, encoding: 'utf8' })
-    .filter((file) => /\.tsx?$/.test(file) && !/(^|\/)(dist|node_modules)\//.test(file))
+    .filter((file) => /\.tsx?$/.test(file) && !/(^|\/)(dist|node_modules|templates)\//.test(file))
     .filter((file) => !/\.test(-d)?\.tsx?$/.test(file) && file !== 'tsup.config.ts')
     .map((file) => join(base, folder, file))
 }
@@ -98,7 +104,13 @@ describe('src/Oriel/Framework (bundle)', () => {
   })
 })
 
-describe.each(folders.filter((folder) => folder !== BUNDLER))('src/Oriel/%s', (folder) => {
+test('create-oriel-app imports only node:* and @clack/prompts (bundled), and has no runtime dependencies', () => {
+  expect([...importedPackages(TOOLING)].filter((name) => name !== '@clack/prompts')).toEqual([])
+  expect(manifest(TOOLING).dependencies ?? {}).toEqual({})
+  expect(manifest(TOOLING).devDependencies?.['@clack/prompts']).toBeDefined()
+})
+
+describe.each(folders.filter((folder) => folder !== BUNDLER && folder !== TOOLING))('src/Oriel/%s', (folder) => {
   const pkg = manifest(folder)
   const declared = new Set([...Object.keys(pkg.dependencies ?? {}), ...Object.keys(pkg.peerDependencies ?? {})])
   const imported = importedPackages(folder)

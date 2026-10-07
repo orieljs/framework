@@ -1,6 +1,7 @@
 import type { ValidationRule } from '@orieljs/contracts'
 import { applyReplacements, DEFAULT_MESSAGES, defaultAttributeName } from './messages'
 import { guessColumn, matchingRecordExists } from './rules/database'
+import { PasswordRule } from './rules/password'
 
 /**
  * Base for the fluent builders. Each one reports under a built-in rule name (`in`, `unique`, `exists`), so when it
@@ -104,4 +105,6 @@ export const Rule = {
   in: (values: readonly unknown[]): InRule => new InRule(values),
   unique: (table: string, column?: string): UniqueRule => new UniqueRule(table, column),
   exists: (table: string, column?: string): ExistsRule => new ExistsRule(table, column),
+  /** Laravel's Password::defaults(): the application's password rule (at least 8 characters unless PasswordRule.defaults() changed it). */
+  password: (): PasswordRule => PasswordRule.defaults(),
 }

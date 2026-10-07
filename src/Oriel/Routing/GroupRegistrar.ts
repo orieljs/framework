@@ -57,7 +57,7 @@ export class GroupRegistrar implements RouteRegistrar {
     return this
   }
 
-  middleware(...middleware: MiddlewareReference[]): this {
+  middleware(...middleware: Array<MiddlewareReference | readonly MiddlewareReference[]>): this {
     this.#attributes.middleware = [...(this.#attributes.middleware ?? []), ...middleware.flat()]
     return this
   }

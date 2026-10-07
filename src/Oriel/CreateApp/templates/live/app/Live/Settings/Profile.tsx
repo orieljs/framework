@@ -1,0 +1,103 @@
+import { Component, Live, request, route, Rule } from '@orieljs/framework'
+import type { User } from '../../Models/User'
+import Field from '../../../resources/views/components/field'
+import SettingsLayout from '../../../resources/views/components/settings/layout'
+import Status from '../../../resources/views/components/status'
+import DeleteUserForm from './DeleteUserForm'
+
+export default class Profile extends Component {
+  static override title = 'Profile settings'
+
+  name = ''
+  email = ''
+  /** "Saved" after a save, until the next request (not state: a private field). */
+  #saved = false
+
+  /** Mount the component. */
+  mount(): void {
+    const user = request().user<User>()!
+
+    this.name = user.name
+    this.email = user.email
+  }
+
+  /** Update the profile information for the currently authenticated user. */
+  async updateProfileInformation(): Promise<void> {
+    const user = request().user<User>()!
+
+    const validated = await this.validate<{ name: string; email: string }>({
+      name: ['required', 'string', 'max:255'],
+
+      email: ['required', 'string', 'lowercase', 'email', 'max:255', Rule.unique('users').ignore(user.id)],
+    })
+
+    user.fill(validated)
+
+    if (user.isDirty('email')) {
+      user.email_verified_at = null
+    }
+
+    await user.save()
+
+    this.#saved = true
+    this.dispatch('profile-updated', { name: user.name })
+  }
+
+  /** Send an email verification notification to the current user. */
+  async resendVerificationNotification(): Promise<void> {
+    const user = request().user<User>()!
+
+    if (user.hasVerifiedEmail()) {
+      this.redirect(request().session().pull('url.intended', route('dashboard', undefined, false)), { navigate: true })
+
+      return
+    }
+
+    await user.sendEmailVerificationNotification()
+
+    request().session().flash('status', 'verification-link-sent')
+  }
+
+  render() {
+    const user = request().user<User>()!
+
+    return (
+      <SettingsLayout current="profile.edit">
+        <section class="card grid gap-5">
+          <div class="grid gap-2">
+            <h2 class="text-subheading font-semibold">Profile information</h2>
+            <p class="text-dim">Update your name and email address</p>
+          </div>
+
+          <form class="grid gap-5" o:submit="updateProfileInformation">
+            <Field id="name" label="Name" type="text" autocomplete="name" placeholder="Full name" required error={this.errors.first('name')} />
+
+            <Field id="email" label="Email address" type="email" autocomplete="username" placeholder="Email address" required error={this.errors.first('email')} />
+
+            {user.hasVerifiedEmail() ? null : (
+              <>
+                <p class="text-ash">
+                  Your email address is unverified.{' '}
+                  <button type="button" class="link" o:click-prevent="resendVerificationNotification">
+                    Click here to re-send the verification email.
+                  </button>
+                </p>
+
+                {request().session().get('status') === 'verification-link-sent' ? <Status message="A new verification link has been sent to your email address." /> : null}
+              </>
+            )}
+
+            <div class="flex items-center gap-5">
+              <button type="submit" class="btn">
+                Save
+              </button>
+              {this.#saved ? <Status message="Saved" /> : null}
+            </div>
+          </form>
+        </section>
+
+        <Live component={DeleteUserForm} />
+      </SettingsLayout>
+    )
+  }
+}

@@ -1,0 +1,60 @@
+import type { CacheRepository, RateLimiter } from '@orieljs/contracts'
+
+const now = (): number => Math.floor(Date.now() / 1000)
+
+/**
+ * Laravel's Illuminate\Cache\RateLimiter over a cache store: `<key>` holds the hit count and `<key>:timer` the unix
+ * time the window ends, both expiring with the window. The store is resolved on every call, so a store swapped in
+ * a test (or config changed at run time) is the one used.
+ */
+export class CacheRateLimiter implements RateLimiter {
+  constructor(private readonly store: () => CacheRepository) {}
+
+  async tooManyAttempts(key: string, maxAttempts: number): Promise<boolean> {
+    const clean = this.cleanKey(key)
+    if ((await this.#attempts(clean)) >= maxAttempts) {
+      if (await this.store().has(`${clean}:timer`)) return true
+      await this.store().forget(clean)
+    }
+    return false
+  }
+
+  async hit(key: string, decaySeconds = 60): Promise<number> {
+    const clean = this.cleanKey(key)
+    const cache = this.store()
+    await cache.add(`${clean}:timer`, now() + decaySeconds, decaySeconds)
+    const added = await cache.add(clean, 0, decaySeconds)
+    const hits = await cache.increment(clean)
+    // The count expired between add() and increment(), which then stored it forever: give it the window again.
+    if (!added && hits === 1) await cache.put(clean, 1, decaySeconds)
+    return hits
+  }
+
+  attempts(key: string): Promise<number> {
+    return this.#attempts(this.cleanKey(key))
+  }
+
+  async remaining(key: string, maxAttempts: number): Promise<number> {
+    return Math.max(0, maxAttempts - (await this.#attempts(this.cleanKey(key))))
+  }
+
+  async availableIn(key: string): Promise<number> {
+    const timer = await this.store().get<number>(`${this.cleanKey(key)}:timer`)
+    return timer === undefined ? 0 : Math.max(0, Number(timer) - now())
+  }
+
+  async clear(key: string): Promise<void> {
+    const clean = this.cleanKey(key)
+    await this.store().forget(clean)
+    await this.store().forget(`${clean}:timer`)
+  }
+
+  /** Laravel's cleanRateLimiterKey(): accented letters become their plain letter ('zoë' and 'zoe' share a key). */
+  protected cleanKey(key: string): string {
+    return key.normalize('NFKD').replace(/[̀-ͯ]/g, '')
+  }
+
+  async #attempts(clean: string): Promise<number> {
+    return Number((await this.store().get<number>(clean)) ?? 0)
+  }
+}

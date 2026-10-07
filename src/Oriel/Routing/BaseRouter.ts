@@ -167,7 +167,7 @@ export class BaseRouter implements Router {
     return new GroupRegistrar(this).name(prefix)
   }
 
-  middleware(...middleware: MiddlewareReference[]): GroupRegistrar {
+  middleware(...middleware: Array<MiddlewareReference | readonly MiddlewareReference[]>): GroupRegistrar {
     return new GroupRegistrar(this).middleware(...middleware)
   }
 

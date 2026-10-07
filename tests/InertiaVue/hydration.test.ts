@@ -1,6 +1,6 @@
 // First: the browser globals must exist before @inertiajs/core loads.
 import { browserWindow, document } from '../InertiaClient/conformance/browser'
-import type { Page } from '@inertiajs/core'
+import type { Page as CorePage, SharedPageProps } from '@inertiajs/core'
 import { createInertiaApp } from '@orieljs/inertia-vue'
 import type { HTMLElement } from 'happy-dom'
 import { renderToString } from 'vue/server-renderer'
@@ -10,9 +10,12 @@ import { mountApp, unmountApp } from './mount'
 import Show from './pages/ssr/Show.vue'
 
 const pages = { 'Posts/Show': Show }
+/** A page as the server sends it: page.test-d.ts generates this program's shared props (auth), which the official types now carry. */
+type Page = CorePage<SharedPageProps>
+
 const page: Page = {
   component: 'Posts/Show',
-  props: { post: { title: 'Hello' }, errors: {} },
+  props: { post: { title: 'Hello' }, auth: { user: null }, errors: {} },
   url: '/posts/1',
   version: 'v1',
   rescuedProps: [],

@@ -1,0 +1,16 @@
+{
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build && vite build --ssr",
+    "typecheck": "node oriel route:types && node oriel inertia:types && tsc --noEmit && vue-tsc --noEmit -p resources/js"
+  },
+  "dependencies": {
+    "@orieljs/inertia-client": "^{{version}}",
+    "@orieljs/inertia-vue": "^{{version}}",
+    "vue": "catalog:"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-vue": "catalog:",
+    "vue-tsc": "catalog:"
+  }
+}

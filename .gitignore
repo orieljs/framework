@@ -10,3 +10,7 @@ tests/**/.tmp-app-*
 src/Oriel/*/LICENSE
 src/Oriel/*/NOTICE
 /.tmp-types-*
+.e2e-work/
+.oriel-packs/
+e2e/test-results/
+e2e/playwright-report/

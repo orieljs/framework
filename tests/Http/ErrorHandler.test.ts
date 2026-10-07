@@ -205,7 +205,7 @@ describe('authentication errors', () => {
     first.router.get('/b', () => { throw guest() })
     expect((await first.get('/a')).headers.get('location')).toBe('http://app.test/custom')
     expect((await first.get('/b')).headers.get('location')).toBe('http://app.test/login')
-    expect(first.sessions.at(-1)!.data['url.intended']).toBe('http://app.test/b')
+    expect(first.sessions.at(-1)!.data['url.intended']).toBe('/b')
 
     first.router.get('/sign-in', () => 'form').name('login')
     expect((await first.get('/b')).headers.get('location')).toBe('http://app.test/sign-in')

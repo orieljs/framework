@@ -8,7 +8,8 @@
   "ignore": [],
   "fixed": [
     [
-      "@orieljs/*"
+      "@orieljs/*",
+      "create-oriel-app"
     ]
   ],
   "linked": [],

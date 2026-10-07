@@ -17,7 +17,11 @@ describe('LiveServiceProvider', () => {
   })
 
   test('merges the live config defaults', () => {
-    expect(t.app.make(ConfigRepository).get('live')).toEqual({ class_path: t.app.appPath('Live'), layout: 'components.layouts.app' })
+    expect(t.app.make(ConfigRepository).get('live')).toEqual({
+      class_path: t.app.appPath('Live'),
+      layout: 'components.layouts.app',
+      persistent_middleware: ['auth', 'verified', 'guest'],
+    })
   })
 
   test('registers POST /oriel/live/update as live.update in the web group', () => {

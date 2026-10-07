@@ -15,6 +15,7 @@ const programs = [
   ['vue-tsc', ['-p', 'tests/InertiaVue/tsconfig.json']],
   ['svelte-check', ['--tsconfig', './tsconfig.json', '--threshold', 'error'], 'tests/InertiaSvelte'],
   ['ngc', ['-p', 'tests/InertiaAngular/tsconfig.json', '--noEmit']],
+  ['tsc', ['-p', 'e2e/tsconfig.json']],
 ]
 
 for (const [command, args, cwd = '.'] of programs) {

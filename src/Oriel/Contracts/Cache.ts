@@ -40,3 +40,16 @@ export interface CacheManager extends CacheRepository {
   extend(driver: string, factory: (config: Record<string, unknown>) => CacheRepository): void
 }
 export const CacheManager = token<CacheManager>('Cache.Manager')
+
+/** Laravel's RateLimiter: hits per key, kept in the default cache store. */
+export interface RateLimiter {
+  tooManyAttempts(key: string, maxAttempts: number): Promise<boolean>
+  /** Adds a hit; the window starts at the first hit and lasts `decaySeconds` (default 60). Returns the hit count. */
+  hit(key: string, decaySeconds?: number): Promise<number>
+  attempts(key: string): Promise<number>
+  remaining(key: string, maxAttempts: number): Promise<number>
+  /** Seconds until the key's window resets. */
+  availableIn(key: string): Promise<number>
+  clear(key: string): Promise<void>
+}
+export const RateLimiter = token<RateLimiter>('Cache.RateLimiter')

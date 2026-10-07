@@ -152,6 +152,14 @@ export const formatRules: Record<string, BuiltinRule> = {
     validate: (ctx) => typeof ctx.value === 'string' && ALPHA_DASH_RE.test(ctx.value),
     messageKey: () => 'alpha_dash',
   },
+  lowercase: {
+    validate: (ctx) => (typeof ctx.value === 'string' || typeof ctx.value === 'number') && String(ctx.value).toLowerCase() === String(ctx.value),
+    messageKey: () => 'lowercase',
+  },
+  uppercase: {
+    validate: (ctx) => (typeof ctx.value === 'string' || typeof ctx.value === 'number') && String(ctx.value).toUpperCase() === String(ctx.value),
+    messageKey: () => 'uppercase',
+  },
   regex: {
     validate: (ctx) => typeof ctx.value === 'string' && compileRegex(ctx.parameters[0] ?? '').test(ctx.value),
     messageKey: () => 'regex',

@@ -36,6 +36,24 @@ describe('config', () => {
     expect(config.build).toMatchObject({ manifest: 'manifest.json', ssrManifest: false, outDir: 'public/build', assetsInlineLimit: 0, rolldownOptions: { input: 'resources/js/app.js' } })
   })
 
+  test("build: @inertiajs/vite's SOURCEMAP_BROKEN warning is dropped; every other log reaches Vite, or the app's onLog", () => {
+    type OnLog = (level: string, log: { code?: string; plugin?: string; message: string }, handler: (level: string, log: { code?: string }) => void) => void
+    const seen: string[] = []
+    const handler = (level: string, log: { code?: string }) => void seen.push(`${level} ${log.code}`)
+    const onLog = configFor('build').build!.rolldownOptions!.onLog as unknown as OnLog
+    onLog('warn', { code: 'SOURCEMAP_BROKEN', plugin: '@inertiajs/vite', message: 'Sourcemap is likely to be incorrect' }, handler)
+    onLog('warn', { code: 'SOURCEMAP_BROKEN', plugin: 'my-plugin', message: 'Sourcemap is likely to be incorrect' }, handler)
+    onLog('warn', { code: 'CIRCULAR_DEPENDENCY', message: 'a -> b -> a' }, handler)
+    expect(seen).toEqual(['warn SOURCEMAP_BROKEN', 'warn CIRCULAR_DEPENDENCY'])
+
+    const own: string[] = []
+    const app = (level: string, log: { code?: string }) => void own.push(`${level} ${log.code}`)
+    const withApp = configFor('build', { build: { rolldownOptions: { onLog: app as never } } }).build!.rolldownOptions!.onLog as unknown as OnLog
+    withApp('warn', { code: 'SOURCEMAP_BROKEN', plugin: '@inertiajs/vite', message: '' }, handler)
+    withApp('info', { code: 'PLUGIN_TIMINGS', message: '' }, handler)
+    expect(own).toEqual(['info PLUGIN_TIMINGS'])
+  })
+
   test('serve: an empty base and the placeholder origin, with CORS for the app', () => {
     writeFileSync(join(root, '.env'), 'APP_URL=http://blog.test')
     const config = configFor('serve')
@@ -158,8 +176,9 @@ describe('framework plugins', () => {
   test('oriel() adds the framework and @inertiajs/vite plugins only for an Inertia app', () => {
     expect(oriel({ input: 'a.js', types: false, refresh: false })).toHaveLength(1)
     const withFramework = oriel({ input: 'a.js', framework: 'vue', types: false, refresh: false })
-    expect(withFramework).toHaveLength(3)
+    expect(withFramework).toHaveLength(4)
     expect((withFramework[2] as Plugin).name).toBe('@inertiajs/vite')
+    expect((withFramework[3] as Plugin).name).toBe('oriel:entries')
   })
 })
 
@@ -183,18 +202,37 @@ describe('Oriel Inertia adapters', () => {
     const code = inertiaTransform()(entry(pkg), '/app/resources/js/ssr.ts', true)!
     expect(code).toContain(`import createServer from '${pkg}/server'`)
     expect(code).toContain(renderer)
-    expect(code).toContain('const renderPage = (page) => render(page, renderToString)')
+    expect(code).toContain('const renderPage = (page) => rendering.run(page.url, () => render(page, renderToString))')
     expect(code).toContain('createServer(renderPage')
     expect(code).toContain('export default renderPage')
   })
 
-  test('the Solid SSR entry exports the adapter render function itself', () => {
+  test('the Solid SSR entry calls the adapter render function itself (no renderer)', () => {
     const code = inertiaTransform()(entry('@orieljs/inertia-solid'), '/app/resources/js/ssr.tsx', true)!
     expect(code).toContain("import createServer from '@orieljs/inertia-solid/server'")
-    expect(code).toContain('createServer(render')
-    expect(code).toContain('export default render')
+    expect(code).toContain('const renderPage = (page) => rendering.run(page.url, () => render(page))')
+    expect(code).toContain('createServer(renderPage')
+    expect(code).toContain('export default renderPage')
     expect(code).not.toContain('renderToString')
   })
+
+  test.each(['@orieljs/inertia-react', '@orieljs/inertia-vue', '@orieljs/inertia-svelte', '@orieljs/inertia-solid'])(
+    '%s: each render publishes its page URL for currentRoute()',
+    (pkg) => {
+      const code = inertiaTransform()(entry(pkg), '/app/resources/js/ssr.ts', true)!
+      expect(code).toContain("import { AsyncLocalStorage } from 'node:async_hooks'")
+      expect(code).toContain("globalThis[Symbol.for('oriel:inertia.rendering-url')] = () => rendering.getStore()")
+      expect(code).toContain('rendering.run(page.url, ')
+    },
+  )
+
+  test.each(['@orieljs/inertia-react', '@orieljs/inertia-vue', '@orieljs/inertia-svelte', '@orieljs/inertia-solid'])(
+    '%s: the SSR server listens on INERTIA_SSR_PORT, 13714 by default',
+    (pkg) => {
+      const code = inertiaTransform()(entry(pkg), '/app/resources/js/ssr.ts', true)!
+      expect(code).toMatch(/createServer\((renderPage|render), \{ port: Number\(process\.env\.INERTIA_SSR_PORT \|\| 13714\) \}\)/)
+    },
+  )
 
   test('Angular has no SSR bootstrap', () => {
     const code = inertiaTransform()(entry('@orieljs/inertia-angular'), '/app/resources/js/app.ts', true)!
@@ -261,4 +299,22 @@ describe('refresh and types', () => {
       process.env.VITEST = vitest
     }
   }, 60_000)
+
+  test('an SSR build writes no types: the client build before it has', async () => {
+    const vitest = process.env.VITEST
+    delete process.env.VITEST
+    try {
+      const commands: string[][] = []
+      const plugin = typesPlugin({}, async (command) => {
+        commands.push(command)
+        return 0
+      })
+      ;(plugin.configResolved as (config: { root: string; command: string; build: { ssr: string } }) => void)({ root, command: 'build', build: { ssr: 'resources/js/ssr.js' } })
+      await (plugin.buildStart as (this: { warn(message: string): void }) => Promise<void>).call({ warn: () => undefined })
+      expect(existsSync(join(root, 'resources', 'js', 'oriel', 'pages.d.ts'))).toBe(false)
+      expect(commands).toEqual([])
+    } finally {
+      process.env.VITEST = vitest
+    }
+  })
 })

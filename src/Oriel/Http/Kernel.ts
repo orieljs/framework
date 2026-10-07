@@ -71,7 +71,11 @@ export class Kernel implements HttpKernel {
     let request: IncomingRequest | undefined
     let response: Response
     try {
-      request = new IncomingRequest(raw, { trustedProxies: this.#trustedProxies(), maxBodySize: this.#maxBodySize() })
+      request = new IncomingRequest(raw, {
+        trustedProxies: this.#trustedProxies(),
+        maxBodySize: this.#maxBodySize(),
+        maxJsonDepth: this.#maxJsonDepth(),
+      })
       scope.instance(HttpRequest, request)
       const state: RequestState = { scope, request, middleware: [] }
       this.#requests.set(raw, state)
@@ -196,6 +200,17 @@ export class Kernel implements HttpKernel {
     if (typeof value === 'number' && Number.isFinite(value) && value >= 0) return value
     throw new HttpServerError(
       `Invalid http.max_body_size ${JSON.stringify(value) ?? String(value)}: use a number of bytes (0 or more), or null for no limit.`,
+    )
+  }
+
+  /** config('http.max_json_depth'): how deep a JSON body may nest, or null for no limit. */
+  #maxJsonDepth(): number | null {
+    if (!this.app.bound(ConfigRepository)) return 512
+    const value = this.app.make(ConfigRepository).get<unknown>('http.max_json_depth', 512)
+    if (value === null) return null
+    if (typeof value === 'number' && Number.isInteger(value) && value >= 1) return value
+    throw new HttpServerError(
+      `Invalid http.max_json_depth ${JSON.stringify(value) ?? String(value)}: use a whole number (1 or more), or null for no limit.`,
     )
   }
 

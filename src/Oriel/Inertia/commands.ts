@@ -23,6 +23,9 @@ export class {{ class }} extends InertiaMiddleware {
 }
 `
 
+/** Route names left out of the browser's route table unless config/inertia sets types.except_routes. */
+export const DEFAULT_EXCEPT_ROUTES = ['live.*']
+
 /** The page-type generator lives in @orieljs/vite (it needs the TypeScript compiler, a dev dependency). */
 export interface PageTypesModule {
   generatePageTypes(options: { root: string; output: string; tsconfig?: string }): Promise<{ output: string; pages: number; warnings: string[] }>
@@ -60,7 +63,7 @@ export function registerInertiaCommands(kernel: ConsoleKernel, app: Application,
         }
         const output = absolute(optionText(this.option('output')) ?? config('inertia.types.routes', 'resources/js/oriel/routes.ts'))
         const server = absolute(optionText(this.option('server')) ?? config('inertia.types.server_routes', 'types/routes.d.ts'))
-        const table = routeTable(app.make(Router).getRoutes(), config<string[]>('inertia.types.except_routes', []))
+        const table = routeTable(app.make(Router).getRoutes(), config<string[]>('inertia.types.except_routes', DEFAULT_EXCEPT_ROUTES))
         await mkdir(dirname(output), { recursive: true })
         await writeFile(output, renderRoutesModule(table))
         await mkdir(dirname(server), { recursive: true })
@@ -116,8 +119,14 @@ export function registerInertiaCommands(kernel: ConsoleKernel, app: Application,
         this.error('Inertia SSR bundle not found. Build it with `vite build --ssr`, or set `inertia.ssr.bundle`.')
         return 1
       }
+      const port = urlPort(gateway.productionUrl())
+      if (port === undefined) {
+        this.error(`inertia.ssr.url [${gateway.productionUrl()}] is not a URL.`)
+        return 1
+      }
       const runtime = optionText(this.option('runtime')) ?? config('inertia.ssr.runtime', 'node')
-      const child = (options.spawn ?? spawn)(runtime, [bundle], { stdio: 'inherit' })
+      // The bundle's server listens on INERTIA_SSR_PORT (the SSR entry @orieljs/vite generates reads it).
+      const child = (options.spawn ?? spawn)(runtime, [bundle], { stdio: 'inherit', env: { ...process.env, INERTIA_SSR_PORT: port } })
       return await new Promise<number>((resolve) => {
         child.on('exit', (code) => resolve(code ?? 0))
         child.on('error', (error) => {
@@ -150,6 +159,17 @@ export function registerInertiaCommands(kernel: ConsoleKernel, app: Application,
       return 1
     })
     .purpose('Check the Inertia SSR server health status')
+}
+
+/** The port a URL points at (its scheme's default when it has none), or undefined when it isn't an http(s) URL. */
+function urlPort(url: string): string | undefined {
+  try {
+    const parsed = new URL(url)
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return undefined
+    return parsed.port !== '' ? parsed.port : parsed.protocol === 'https:' ? '443' : '80'
+  } catch {
+    return undefined
+  }
 }
 
 /** An option value as text, or undefined when absent/empty/false. */

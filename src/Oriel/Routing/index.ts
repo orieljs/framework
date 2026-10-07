@@ -3,11 +3,13 @@ export { BaseUrlGenerator, buildQuery } from './BaseUrlGenerator'
 export { orderForBindings, substituteBindings } from './bindings'
 export { ControllerMethodNotFoundError, dispatchRoute } from './dispatch'
 export {
+  InvalidUrlSignatureError,
   MethodNotAllowedHttpError,
   NotFoundHttpError,
   RouteModelNotFoundError,
   RouteNotDefinedError,
   RoutingError,
+  ThrottleRequestsError,
   UrlGenerationError,
 } from './errors'
 export { GroupRegistrar, mergeGroup, type GroupAttributes, type GroupHost } from './GroupRegistrar'
@@ -34,3 +36,5 @@ export { toResponse } from './toResponse'
 export { Route } from './facade'
 export { healthResponse, loadRoutesFrom, type RouteFileCallback } from './routeFiles'
 export { RoutingServiceProvider } from './RoutingServiceProvider'
+export { ThrottleRequests } from './ThrottleRequests'
+export { ValidateSignature } from './ValidateSignature'

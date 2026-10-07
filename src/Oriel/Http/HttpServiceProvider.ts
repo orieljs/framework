@@ -22,6 +22,7 @@ export class HttpServiceProvider extends ServiceProvider {
       {
         trusted_proxies: [],
         max_body_size: 8 * 1024 * 1024,
+        max_json_depth: 512,
         csrf_except: [],
         redirect_guests_to: undefined,
         redirect_users_to: undefined,

@@ -4,11 +4,13 @@ import { BaseRouter } from './BaseRouter'
 import { BaseUrlGenerator } from './BaseUrlGenerator'
 import { RoutingError } from './errors'
 import { healthResponse, loadRoutesFrom } from './routeFiles'
+import { ThrottleRequests } from './ThrottleRequests'
+import { ValidateSignature } from './ValidateSignature'
 
 /**
- * Binds the Router and the UrlGenerator, and once the app has booted loads the files given to withRouting(): the health URI,
- * then routes/web.ts in the `web` middleware group, then routes/api.ts under the api prefix in the `api` group
- * (Laravel's ApplicationBuilder::withRouting).
+ * Binds the Router and the UrlGenerator, registers the `signed` and `throttle` middleware, and once the app has booted
+ * loads the files given to withRouting(): the health URI, then the web files in the `web` middleware group, then the
+ * api files under the api prefix in the `api` group (Laravel's ApplicationBuilder::withRouting).
  */
 export class RoutingServiceProvider extends ServiceProvider {
   override register(): void {
@@ -28,13 +30,19 @@ export class RoutingServiceProvider extends ServiceProvider {
    * when the route files run.
    */
   override boot(): void {
+    this.app.make(Router).aliasMiddleware('signed', ValidateSignature).aliasMiddleware('throttle', ThrottleRequests)
     this.app.booted(async () => {
       if (!this.app.bound(RoutingPaths)) return
       const { web, api, health, apiPrefix } = this.app.make(RoutingPaths)
       const router = this.app.make(Router)
       if (health !== undefined) router.get(health, () => healthResponse())
-      if (web !== undefined) await router.middleware('web').group(() => loadRoutesFrom(this.app, router, web))
-      if (api !== undefined) await router.prefix(apiPrefix).middleware('api').group(() => loadRoutesFrom(this.app, router, api))
+      if (web !== undefined) await router.middleware('web').group(() => this.#load(router, web))
+      if (api !== undefined) await router.prefix(apiPrefix).middleware('api').group(() => this.#load(router, api))
     })
+  }
+
+  /** One file or several, in order: each is imported afresh for this application (a nested import is not). */
+  async #load(router: Router, files: string | string[]): Promise<void> {
+    for (const file of [files].flat()) await loadRoutesFrom(this.app, router, file)
   }
 }

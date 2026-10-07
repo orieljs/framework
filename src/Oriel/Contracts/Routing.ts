@@ -24,7 +24,7 @@ export interface Route {
   readonly uri: string
   getName(): string | undefined
   name(name: string): this
-  middleware(...middleware: MiddlewareReference[]): this
+  middleware(...middleware: Array<MiddlewareReference | readonly MiddlewareReference[]>): this
   withoutMiddleware(...middleware: MiddlewareReference[]): this
   where(parameter: string, pattern: string): this
   where(patterns: Record<string, string>): this
@@ -33,7 +33,7 @@ export interface Route {
 export interface RouteRegistrar {
   prefix(prefix: string): RouteRegistrar
   name(prefix: string): RouteRegistrar
-  middleware(...middleware: MiddlewareReference[]): RouteRegistrar
+  middleware(...middleware: Array<MiddlewareReference | readonly MiddlewareReference[]>): RouteRegistrar
   controller(controller: Class<unknown>): RouteRegistrar
   group(routes: () => void | Promise<void>): Promise<void>
 }
@@ -63,7 +63,7 @@ export interface Router {
   fallback(action: RouteAction): Route
   prefix(prefix: string): RouteRegistrar
   name(prefix: string): RouteRegistrar
-  middleware(...middleware: MiddlewareReference[]): RouteRegistrar
+  middleware(...middleware: Array<MiddlewareReference | readonly MiddlewareReference[]>): RouteRegistrar
   controller(controller: Class<unknown>): RouteRegistrar
   /** Explicit model binding: Route.model('author', User). */
   model(parameter: string, model: Class<unknown>): void
@@ -123,6 +123,12 @@ export interface UrlGenerator {
   current(): string
   previous(fallback?: string): string
   hasRoute(name: string): boolean
+  /** A URL to a named route with a `signature` query (HMAC-SHA256 keyed by APP_KEY); `expiration` adds `expires`. */
+  signedRoute(name: string, parameters?: unknown, expiration?: Date | number, absolute?: boolean): string
+  /** signedRoute() that expires: a Date, or seconds from now. */
+  temporarySignedRoute(name: string, expiration: Date | number, parameters?: unknown, absolute?: boolean): string
+  /** Whether the request URL carries a valid, unexpired signature (`absolute: false` signs the path only). */
+  hasValidSignature(request: HttpRequest, absolute?: boolean): boolean
 }
 export const UrlGenerator = token<UrlGenerator>('Routing.UrlGenerator')
 

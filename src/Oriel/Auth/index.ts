@@ -1,6 +1,9 @@
 export { AuthenticationError, AuthorizationError } from './errors'
-export { Attempting, Failed, Login, Logout, PasswordReset, Validated } from './events'
+export { Attempting, Failed, Lockout, Login, Logout, PasswordReset, Registered, Validated, Verified } from './events'
 export { ResetPassword, type CanResetPassword, type ResetPasswordMail } from './notifications/ResetPassword'
+export { VerifyEmail, type VerifiableUser, type VerifyEmailMail } from './notifications/VerifyEmail'
+export { SendEmailVerificationNotification } from './listeners/SendEmailVerificationNotification'
+export { EmailVerificationRequest } from './EmailVerificationRequest'
 export {
   AuthenticatableModel,
   sendEmailVerificationUsing,

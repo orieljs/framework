@@ -43,6 +43,7 @@
     "@orieljs/contracts": "workspace:*",
     "@orieljs/container": "workspace:*",
     "@orieljs/support": "workspace:*",
-    "@orieljs/foundation": "workspace:*"
+    "@orieljs/foundation": "workspace:*",
+    "@orieljs/http": "workspace:*"
   }
 }

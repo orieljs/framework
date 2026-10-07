@@ -1,0 +1,129 @@
+@import 'tailwindcss' source(none);
+
+/* Where class names are found: server views, browser code and server-side components (Live). Explicit, so the
+ * build is the same whether or not the app sits inside another repository's ignored folder. */
+@source '../views';
+@source '../js';
+@source '../../app';
+
+/*
+ * The Oriel theme (dark only, one violet accent, system fonts, flat). Oriel's colors are added to Tailwind's default
+ * palette; fonts, weights, the type scale and the radii replace Tailwind's defaults, and the shadow scales are
+ * removed: bg-midnight-canvas, text-glow-violet, text-heading, rounded-pill, max-w-page, ...
+ */
+@theme {
+  --color-void: #05050b;
+  --color-midnight-canvas: #1a1a1a;
+  --color-carbon: #111111;
+  --color-graphite: #212121;
+  --color-pure-white: #ffffff;
+  --color-ash: #c3c3c3;
+  --color-smoke: #b3b3b3;
+  --color-dim: #a3a3a3;
+  --color-fog: #999999;
+  --color-pewter: #666666;
+  --color-silver: #cccccc;
+  --color-signal-violet: #7047ba;
+  --color-glow-violet: #ba94ff;
+  --color-pulse-violet: #9466e7;
+  --color-deep-violet: #4c278e;
+  --color-twilight-violet: #301e4f;
+  --color-lilac-mist: #deccff;
+  --color-periwinkle: #cdd4f8;
+  --color-neon-green: #74ec5a;
+  --color-alarm-red: #ff3543;
+
+  --font-*: initial;
+  --font-sans: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  --font-weight-*: initial;
+  --font-weight-light: 300;
+  --font-weight-normal: 400;
+  --font-weight-medium: 500;
+  --font-weight-semibold: 600;
+
+  --text-*: initial;
+  --text-body: 16px;
+  --text-body--line-height: 1.7;
+  --text-body-lg: 18px;
+  --text-body-lg--line-height: 1.6;
+  --text-intro: 20px;
+  --text-intro--line-height: 1.5;
+  --text-subheading: 21px;
+  --text-subheading--line-height: 1.4;
+  --text-heading-sm: 24px;
+  --text-heading-sm--line-height: 1.3;
+  --text-heading: 28px;
+  --text-heading--line-height: 1.2;
+  --text-heading-lg: 32px;
+  --text-heading-lg--line-height: 1.2;
+  --text-display: 36px;
+  --text-display--line-height: 1.1;
+
+  --radius-*: initial;
+  --radius-list: 18px;
+  --radius-pill: 40px;
+
+  --shadow-*: initial;
+  --inset-shadow-*: initial;
+  --drop-shadow-*: initial;
+  --text-shadow-*: initial;
+
+  --container-page: 900px;
+  --container-intro: 700px;
+}
+
+@layer base {
+  html {
+    color-scheme: dark;
+    background-color: var(--color-midnight-canvas);
+  }
+  body {
+    font-family: var(--font-sans);
+    font-size: var(--text-body);
+    line-height: var(--text-body--line-height);
+    color: var(--color-pure-white);
+  }
+  code,
+  pre {
+    font-family: var(--font-mono);
+  }
+}
+
+/* The shared controls every browser kit uses (utilities still override them). */
+@layer components {
+  .btn {
+    @apply inline-flex cursor-pointer items-center justify-center gap-2 rounded-pill bg-twilight-violet px-[30px] py-[10px] font-medium text-glow-violet hover:text-pure-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-glow-violet disabled:cursor-default disabled:opacity-60;
+  }
+  .btn-secondary {
+    @apply bg-transparent text-fog;
+  }
+  .btn-danger {
+    @apply border border-alarm-red bg-transparent text-alarm-red hover:text-pure-white;
+  }
+  .card {
+    @apply rounded-list bg-graphite p-5;
+  }
+  .field {
+    @apply grid gap-2;
+  }
+  .label {
+    @apply font-medium text-ash;
+  }
+  .input {
+    @apply w-full rounded-pill border border-pewter bg-carbon px-5 py-[10px] text-pure-white placeholder:text-pewter focus:border-glow-violet focus:outline-none;
+  }
+  .error {
+    @apply text-alarm-red;
+  }
+  .status {
+    @apply text-neon-green;
+  }
+  .link {
+    @apply cursor-pointer text-glow-violet no-underline hover:text-lilac-mist active:text-deep-violet;
+  }
+  .nav-link {
+    @apply cursor-pointer text-fog no-underline hover:text-pure-white aria-[current=page]:text-glow-violet;
+  }
+}

@@ -2,7 +2,7 @@ import { DestroyRef, inject, signal } from '@angular/core'
 import { createForm, type FormHelper } from '@orieljs/inertia-client'
 
 /** useForm()'s result: the FormHelper API, minus subscribe (Angular tracks it through signals instead). */
-export type InertiaForm<T extends Record<string, unknown>> = Omit<FormHelper<T>, 'subscribe'>
+export type InertiaForm<T extends object> = Omit<FormHelper<T>, 'subscribe'>
 
 const STATE = ['data', 'defaults', 'errors', 'hasErrors', 'isDirty', 'processing', 'progress', 'wasSuccessful', 'recentlySuccessful'] as const
 const METHODS = ['setData', 'setDefaults', 'reset', 'clearErrors', 'resetAndClearErrors', 'setError', 'transform', 'submit', 'get', 'post', 'put', 'patch', 'delete', 'cancel'] as const
@@ -14,7 +14,7 @@ const METHODS = ['setData', 'setDefaults', 'reset', 'clearErrors', 'resetAndClea
  * (a field initializer or constructor); it stops listening when its component is destroyed. An in-flight submit is
  * not cancelled then: it may be the visit that replaced the page.
  */
-export function useForm<T extends Record<string, unknown>>(data: T | (() => T)): InertiaForm<T> {
+export function useForm<T extends object>(data: T | (() => T)): InertiaForm<T> {
   const helper = createForm(data)
   const version = signal(0)
   const unsubscribe = helper.subscribe(() => version.update((value) => value + 1))

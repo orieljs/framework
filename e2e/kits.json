@@ -1,0 +1,9 @@
+{
+  "react": { "flag": "--inertia=react", "port": 8601, "ssrPort": 13801, "spec": "auth" },
+  "vue": { "flag": "--inertia=vue", "port": 8602, "ssrPort": 13802, "spec": "auth" },
+  "svelte": { "flag": "--inertia=svelte", "port": 8603, "ssrPort": 13803, "spec": "auth" },
+  "solid": { "flag": "--inertia=solid", "port": 8604, "ssrPort": 13804, "spec": "auth" },
+  "angular": { "flag": "--inertia=angular", "port": 8605, "spec": "auth" },
+  "live": { "flag": "--live", "port": 8606, "spec": "auth" },
+  "api": { "flag": "--api", "port": 8607, "spec": "api" }
+}

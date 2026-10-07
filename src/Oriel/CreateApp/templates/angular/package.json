@@ -1,0 +1,22 @@
+{
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "typecheck": "node oriel route:types && node oriel inertia:types && tsc --noEmit && tsc --noEmit -p resources/js && ngc -p resources/js/tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@angular/common": "catalog:",
+    "@angular/compiler": "catalog:",
+    "@angular/core": "catalog:",
+    "@angular/platform-browser": "catalog:",
+    "@orieljs/inertia-angular": "^{{version}}",
+    "@orieljs/inertia-client": "^{{version}}",
+    "rxjs": "catalog:",
+    "tslib": "catalog:"
+  },
+  "devDependencies": {
+    "@analogjs/vite-plugin-angular": "catalog:",
+    "@angular/build": "catalog:",
+    "@angular/compiler-cli": "catalog:"
+  }
+}

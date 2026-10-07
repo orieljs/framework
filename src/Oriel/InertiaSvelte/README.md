@@ -24,12 +24,11 @@ createInertiaApp({ pages: './pages' })
 <p>{page.props.posts.length} posts</p>
 ```
 
-It adds a typed `usePage<N>()` and `page` (props, shared props and errors come from the generated page types), `route()`, `hasRoute()`, `currentRoute()` and `isCurrentRoute()`, and a `./server` export for server-side rendering.
+It adds a typed `usePage<N>()` and `page` (props, shared props and errors come from the generated page types), `route()`, `hasRoute()`, `currentRoute()` and `isCurrentRoute()`, and a `./server` export for server-side rendering. During server-side rendering `currentRoute()` and `isCurrentRoute()` read the URL of the page being rendered, so active links hydrate unchanged.
 
 Known limitations:
 
 - Precognition (`useForm().validate()`, `withPrecognition`) is exported by the official adapter, but Oriel has no Precognition middleware yet.
-- `currentRoute()` and `isCurrentRoute()` return nothing during server-side rendering (there is no `location`), so do not use them for markup that must hydrate identically.
 - There is no `Head` component; use `<svelte:head>`.
 
 Status: early alpha. APIs will change.

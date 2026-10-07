@@ -1,6 +1,8 @@
+import type { SharedPageProps } from '@inertiajs/core'
 import type { InertiaLinkProps } from '@inertiajs/vue3'
+import type { ComponentCustomProperties } from 'vue'
 import type * as client from '@orieljs/inertia-client'
-import type { Errors, ErrorBags, UsePage } from '@orieljs/inertia-client'
+import type { Errors, ErrorBags, SharedProps, UsePage } from '@orieljs/inertia-client'
 import type * as adapter from '@orieljs/inertia-vue'
 import { Link, useForm, usePage, type LinkProps, type PageName, type PageProps, type TypedPage } from '@orieljs/inertia-vue'
 import { describe, expectTypeOf, test } from 'vitest'
@@ -78,5 +80,15 @@ describe('the Oriel client types', () => {
     expectTypeOf<adapter.RouteName>().toEqualTypeOf<client.RouteName>()
     expectTypeOf<adapter.SharedProps>().toEqualTypeOf<client.SharedProps>()
     expectTypeOf<adapter.TypedPage<'Posts/Index'>>().toEqualTypeOf<client.TypedPage<'Posts/Index'>>()
+  })
+})
+
+describe('the official types', () => {
+  test('$page in templates carries the generated shared props', () => {
+    expectTypeOf<ComponentCustomProperties['$page']['props']['auth']>().toEqualTypeOf<{ user: { name: string } | null }>()
+  })
+
+  test("@inertiajs/core's SharedPageProps is the generated SharedProps", () => {
+    expectTypeOf<SharedPageProps>().toEqualTypeOf<SharedProps>()
   })
 })

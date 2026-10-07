@@ -1,0 +1,33 @@
+{
+  "name": "create-oriel-app",
+  "version": "0.1.0-alpha.3",
+  "description": "Create a new Oriel application from one of the starter kits.",
+  "type": "module",
+  "license": "Apache-2.0",
+  "homepage": "https://orieljs.vercel.app",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/orieljs/framework.git",
+    "directory": "src/Oriel/CreateApp"
+  },
+  "bin": {
+    "create-oriel-app": "./dist/index.js"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "files": [
+    "dist",
+    "LICENSE",
+    "NOTICE"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "tsup && node build-kits.mjs && node ../../../scripts/copy-license.mjs"
+  },
+  "devDependencies": {
+    "@clack/prompts": "1.8.1"
+  }
+}

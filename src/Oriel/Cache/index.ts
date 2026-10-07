@@ -18,6 +18,7 @@ export { makeRedisClient, RedisStore, RedisTaggedStore } from './stores/RedisSto
 export { RedisLock } from './locks/RedisLock'
 export { RedisRepository } from './stores/RedisRepository'
 export { CacheManager, resolveRedisConfig } from './CacheManager'
-export { Cache, cache } from './facade'
+export { CacheRateLimiter } from './RateLimiter'
+export { Cache, cache, RateLimiter } from './facade'
 export { CacheServiceProvider } from './CacheServiceProvider'
 

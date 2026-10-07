@@ -1,0 +1,26 @@
+import { existsSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { expect, test } from 'vitest'
+import { kitAllowBuilds } from '../../src/Oriel/CreateApp/compose'
+import { KITS } from '../../src/Oriel/CreateApp/kits'
+
+const templates = join(import.meta.dirname, '../../src/Oriel/CreateApp/templates')
+const base = (path: string) => join(templates, 'base', path)
+
+test("every kit allows esbuild's install script and not better-sqlite3's (its prebuilt binaries work)", () => {
+  for (const layers of Object.values(KITS)) expect(kitAllowBuilds(templates, layers)).toMatchObject({ esbuild: true, 'better-sqlite3': false })
+})
+
+test("generated apps carry no Oriel license: the app's code is the user's (the skeleton mirror adds it)", () => {
+  expect(existsSync(base('LICENSE'))).toBe(false)
+  expect(existsSync(base('NOTICE'))).toBe(false)
+  expect(JSON.parse(readFileSync(base('package.json'), 'utf8')).license).toBeUndefined()
+})
+
+test('the welcome page links Log in and Register (or Dashboard) only when the app has a login route', () => {
+  const view = readFileSync(base('resources/views/welcome.tsx'), 'utf8')
+  expect(view).toContain("if (!Route.has('login')) return null")
+  expect(view).toContain('>Log in</a>')
+  expect(view).toContain('>Register</a>')
+  expect(view).toContain('>Dashboard</a>')
+})

@@ -1,0 +1,12 @@
+#!/usr/bin/env node
+// The Oriel command line: `node oriel <command>` (or `bun oriel <command>`).
+if (!process.versions.bun) {
+  const { fileURLToPath } = await import('node:url')
+  const { register } = await import('tsx/esm/api')
+  register({ tsconfig: fileURLToPath(new URL('./tsconfig.json', import.meta.url)) })
+}
+
+const { createApplication } = await import('./bootstrap/app.ts')
+const { runConsoleAndExit } = await import('@orieljs/framework')
+
+await runConsoleAndExit(await createApplication())

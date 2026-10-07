@@ -1,0 +1,16 @@
+{
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build && vite build --ssr",
+    "typecheck": "node oriel route:types && node oriel inertia:types && tsc --noEmit && svelte-check --tsconfig resources/js/tsconfig.json"
+  },
+  "dependencies": {
+    "@orieljs/inertia-client": "^{{version}}",
+    "@orieljs/inertia-svelte": "^{{version}}",
+    "svelte": "catalog:"
+  },
+  "devDependencies": {
+    "@sveltejs/vite-plugin-svelte": "catalog:",
+    "svelte-check": "catalog:"
+  }
+}

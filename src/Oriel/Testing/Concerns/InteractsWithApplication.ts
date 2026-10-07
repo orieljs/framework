@@ -5,7 +5,7 @@ import {
   type ServiceProviderClass,
 } from '@orieljs/contracts'
 import { Container } from '@orieljs/container'
-import { Application as FoundationApplication } from '@orieljs/foundation'
+import { Application as FoundationApplication, Vite, ViteHtml } from '@orieljs/foundation'
 import { applyEnvironment, TESTING_ENVIRONMENT } from '../environment'
 
 /** The test runner's per-test hooks. Pass Vitest's: `{ beforeEach, afterEach }`. */
@@ -126,9 +126,50 @@ export abstract class InteractsWithApplication {
     }
   }
 
+  /**
+   * Laravel's withoutVite(): in this test's requests vite([...]) and viteReactRefresh() render nothing, so feature
+   * tests of pages pass before `vite build` has written public/build/manifest.json.
+   */
+  withoutVite(): this {
+    const app = this.app
+    app.scoped(Vite, () => new WithoutVite(app))
+    return this
+  }
+
   /** Runs in tearDown(), before the application is thrown away (in registration order). */
   beforeApplicationDestroyed(callback: Callback): void {
     this.destroying.push(callback)
+  }
+}
+
+/** The Vite that withoutVite() swaps in: no tags, no assets, no manifest needed. */
+class WithoutVite extends Vite {
+  override tags(): ViteHtml {
+    return new ViteHtml('')
+  }
+
+  override reactRefresh(): ViteHtml | undefined {
+    return undefined
+  }
+
+  override asset(): string {
+    return ''
+  }
+
+  override content(): string {
+    return ''
+  }
+
+  override manifestHash(): string | undefined {
+    return undefined
+  }
+
+  override preloadedAssets(): Record<string, string[]> {
+    return {}
+  }
+
+  override toHtml(): string {
+    return ''
   }
 }
 

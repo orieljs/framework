@@ -1,0 +1,60 @@
+# Oriel with Live
+
+A new [Oriel](https://orieljs.vercel.app) application from the Live starter kit: registration, login, email
+verification, password reset and profile settings. The pages are Live components (Oriel's Livewire): TSX classes
+rendered on the server, kept interactive in the browser by
+[`@orieljs/live-client`](https://www.npmjs.com/package/@orieljs/live-client), and styled with Tailwind CSS and the
+Oriel theme.
+
+## Getting started
+
+Requires Node.js 22+ (or Bun 1.2+). `create-oriel-app` installs, sets the key, migrates and builds for you; from a
+clone, run:
+
+    pnpm install
+    cp .env.example .env
+    node oriel key:generate
+    node oriel migrate
+    pnpm build
+    node oriel serve
+
+Then open http://localhost:8000. With Bun, use `bun oriel` instead of `node oriel`.
+
+While you work on the pages, run Vite's dev server next to `node oriel serve` instead of `pnpm build`:
+
+    pnpm dev
+
+## Mail in development
+
+`MAIL_MAILER=log` (the default in `.env`) writes every mail to the log instead of sending it:
+`storage/logs/oriel.log`, or `storage/logs/mail.log` with `MAIL_LOG_CHANNEL=mail`. The email verification link and
+the password reset link are in there. Set the `MAIL_*` variables in `.env` to send real mail.
+
+## Where things are
+
+| Path | What |
+|---|---|
+| `app/Live/Auth/` | the guest pages: `Login`, `Register`, `ForgotPassword`, `ResetPassword`, and `VerifyEmail` |
+| `app/Live/Settings/` | `Profile` (with `DeleteUserForm` embedded) and `Password` |
+| `app/Live/Actions/Logout.tsx` | the nav's Log out button, and the logout the other pages share |
+| `resources/views/dashboard.tsx` | the dashboard, a plain view |
+| `resources/views/components/layouts/` | `app` (the signed-in nav) and `auth` (the guest pages), the documents pages render into |
+| `resources/views/components/` | `auth-page`, `settings/layout`, `field`, `status`, `nav-link`, `text-link` |
+| `resources/js/app.ts` | starts the Live runtime in the browser |
+| `resources/css/app.css` | Tailwind and the Oriel theme |
+| `routes/web.ts`, `routes/auth.ts`, `routes/settings.ts` | the routes: each page route names its component |
+
+A component's public fields are its state and its public methods are the actions the browser can call
+(`o:submit="login"`); `o:model` binds an input to a field. Helpers that the browser must not call are `#private`.
+Every update runs behind the page route's `auth`, `verified` or `guest` middleware again, so a signed-out tab can't
+run an action. TypeScript `private` and `protected` don't hide a method from the browser (only `#private` does), a
+field the browser must not set goes in `static locked` (as `ResetPassword`'s `token`), and `can:` middleware isn't
+checked again on updates, so authorize inside the action.
+
+## Tests
+
+    node oriel test
+    pnpm test:bun    # the same suite on Bun
+
+The component tests drive the components as the browser does, with `Live.test(Login)`, `set()`, `call()` and
+`t.actingAs(user)`.

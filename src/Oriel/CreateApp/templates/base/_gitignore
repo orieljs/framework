@@ -1,0 +1,16 @@
+node_modules/
+.env
+.env.backup
+storage/logs/*.log
+.DS_Store
+/storage/*.key
+/storage/framework/**/*
+!/storage/framework/**/
+!/storage/framework/**/.gitignore
+/database/*.sqlite*
+/public/storage
+/public/build
+/public/hot
+/bootstrap/ssr
+/resources/js/oriel/
+/types/routes.d.ts

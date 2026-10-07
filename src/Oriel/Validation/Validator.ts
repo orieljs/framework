@@ -157,9 +157,9 @@ export class ValidatorImpl implements Validator {
           // Laravel's isNotNullIfMarkedAsNullable: nullable + null only runs implicit rules.
           if (!implicit && nullable && isNull) continue
 
-          const message = await this.runRule(rule, field, pattern, value, names)
-          if (message !== undefined) {
-            this.bag.add(field, message)
+          const messages = await this.runRule(rule, field, pattern, value, names)
+          if (messages.length > 0) {
+            for (const message of messages) this.bag.add(field, message)
             // Laravel's shouldStopValidating: bail stops at the first failure; a failed implicit rule always stops.
             if (bail || implicit) break
           }
@@ -177,25 +177,26 @@ export class ValidatorImpl implements Validator {
     pattern: string,
     value: unknown,
     ruleNames: string[],
-  ): Promise<string | undefined> {
+  ): Promise<string[]> {
     const expanded = pattern.includes('*')
     if (rule.kind === 'object') {
       if (rule.rule instanceof BuiltinRuleObject) {
-        if (await rule.rule.passes(field, value, this.data, expanded)) return undefined
+        if (await rule.rule.passes(field, value, this.data, expanded)) return []
         const ctx = { attribute: field, expandedFromWildcard: expanded, value, parameters: [], data: this.data, ruleNames }
-        return this.failureMessage(rule.rule.ruleName, this.registry[rule.rule.ruleName], ctx, pattern)
+        return [this.failureMessage(rule.rule.ruleName, this.registry[rule.rule.ruleName], ctx, pattern)]
       }
-      let failure: string | undefined
-      await rule.rule.validate(field, value, (message) => { failure = message }, this.data)
-      return failure
+      // Every fail() call is a message, as with Laravel's invokable rules (Rule.password() reports each failed check).
+      const failures: string[] = []
+      await rule.rule.validate(field, value, (message) => void failures.push(message), this.data)
+      return failures
     }
 
     const builtin = this.registry[rule.name]
     if (!builtin) throw new UnknownValidationRuleError(rule.name)
 
     const ctx = { attribute: field, expandedFromWildcard: expanded, value, parameters: rule.parameters, data: this.data, ruleNames }
-    if (await builtin.validate(ctx)) return undefined
-    return this.failureMessage(rule.name, builtin, ctx, pattern)
+    if (await builtin.validate(ctx)) return []
+    return [this.failureMessage(rule.name, builtin, ctx, pattern)]
   }
 
   /** Custom message (concrete field, then wildcard pattern, then rule name) or the default, with :attribute filled. */
@@ -205,6 +206,7 @@ export class ValidatorImpl implements Validator {
       this.customMessages[`${field}.${name}`] ??
       this.customMessages[`${pattern}.${name}`] ??
       this.customMessages[name] ??
+      builtin?.message ??
       DEFAULT_MESSAGES[builtin?.messageKey(ctx) ?? name] ??
       builtin?.defaultMessage ??
       'The :attribute field is invalid.'

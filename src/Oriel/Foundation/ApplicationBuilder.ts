@@ -14,8 +14,9 @@ import { loadConfiguration, loadEnvironment, Repository } from '@orieljs/config'
 import type { Application } from './Application'
 
 export interface RoutingOptions {
-  web?: string
-  api?: string
+  /** One route file or several, loaded in order: web: ['routes/web.ts', 'routes/settings.ts', 'routes/auth.ts']. */
+  web?: string | string[]
+  api?: string | string[]
   console?: string
   /** A URI such as '/up', not a file. */
   health?: string
@@ -38,10 +39,11 @@ export class ApplicationBuilder {
   }
 
   withRouting(options: RoutingOptions): this {
-    const abs = (p?: string) => (p === undefined ? undefined : isAbsolute(p) ? p : join(this.app.basePath(), p))
+    const abs = (p: string) => (isAbsolute(p) ? p : join(this.app.basePath(), p))
+    const each = (p: string | string[]) => (Array.isArray(p) ? p.map(abs) : abs(p))
     const paths: RoutingPaths = { apiPrefix: options.apiPrefix ?? 'api' }
-    if (options.web !== undefined) paths.web = abs(options.web)
-    if (options.api !== undefined) paths.api = abs(options.api)
+    if (options.web !== undefined) paths.web = each(options.web)
+    if (options.api !== undefined) paths.api = each(options.api)
     if (options.console !== undefined) paths.console = abs(options.console)
     if (options.health !== undefined) paths.health = options.health
     this.routing = paths

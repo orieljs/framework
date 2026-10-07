@@ -1,0 +1,18 @@
+{
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build && vite build --ssr",
+    "typecheck": "node oriel route:types && node oriel inertia:types && tsc --noEmit && tsc -p resources/js"
+  },
+  "dependencies": {
+    "@orieljs/inertia-client": "^{{version}}",
+    "@orieljs/inertia-react": "^{{version}}",
+    "react": "catalog:",
+    "react-dom": "catalog:"
+  },
+  "devDependencies": {
+    "@types/react": "catalog:",
+    "@types/react-dom": "catalog:",
+    "@vitejs/plugin-react": "catalog:"
+  }
+}

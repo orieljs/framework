@@ -1,0 +1,104 @@
+import { Component, inject } from '@angular/core'
+import { Title } from '@angular/platform-browser'
+import { Link, route, useForm } from '@orieljs/inertia-angular'
+import { InputError } from '@/components/InputError.component'
+import { AuthLayout } from '@/layouts/AuthLayout.component'
+
+interface RegisterForm {
+  name: string
+  email: string
+  password: string
+  password_confirmation: string
+}
+
+@Component({
+  selector: 'register-page',
+  imports: [AuthLayout, InputError, Link],
+  host: { class: 'contents' },
+  template: `
+    <auth-layout [title]="'Create an account'" [description]="'Enter your details below to create your account'">
+      <form class="card grid gap-5" (submit)="submit($event)">
+        <div class="field">
+          <label class="label" for="name">Name</label>
+          <input
+            #nameInput
+            class="input"
+            id="name"
+            name="name"
+            type="text"
+            autocomplete="name"
+            placeholder="Full name"
+            required
+            autofocus
+            [value]="form.data.name"
+            (input)="form.setData('name', nameInput.value)"
+          />
+          <input-error [message]="form.errors.name" />
+        </div>
+        <div class="field">
+          <label class="label" for="email">Email address</label>
+          <input
+            #emailInput
+            class="input"
+            id="email"
+            name="email"
+            type="email"
+            autocomplete="email"
+            placeholder="email@example.com"
+            required
+            [value]="form.data.email"
+            (input)="form.setData('email', emailInput.value)"
+          />
+          <input-error [message]="form.errors.email" />
+        </div>
+        <div class="field">
+          <label class="label" for="password">Password</label>
+          <input
+            #passwordInput
+            class="input"
+            id="password"
+            name="password"
+            type="password"
+            autocomplete="new-password"
+            placeholder="Password"
+            required
+            [value]="form.data.password"
+            (input)="form.setData('password', passwordInput.value)"
+          />
+          <input-error [message]="form.errors.password" />
+        </div>
+        <div class="field">
+          <label class="label" for="password_confirmation">Confirm password</label>
+          <input
+            #confirmationInput
+            class="input"
+            id="password_confirmation"
+            name="password_confirmation"
+            type="password"
+            autocomplete="new-password"
+            placeholder="Confirm password"
+            required
+            [value]="form.data.password_confirmation"
+            (input)="form.setData('password_confirmation', confirmationInput.value)"
+          />
+          <input-error [message]="form.errors.password_confirmation" />
+        </div>
+        <button type="submit" class="btn w-full" [disabled]="form.processing">Create account</button>
+        <p class="text-center text-dim">Already have an account? <a oLink class="link" [href]="route('login')">Log in</a></p>
+      </form>
+    </auth-layout>
+  `,
+})
+export default class Register {
+  protected readonly form = useForm<RegisterForm>({ name: '', email: '', password: '', password_confirmation: '' })
+  protected readonly route = route
+
+  constructor() {
+    inject(Title).setTitle('Register')
+  }
+
+  protected submit(event: SubmitEvent): void {
+    event.preventDefault()
+    this.form.post(route('register'), { onFinish: () => this.form.reset('password', 'password_confirmation') })
+  }
+}

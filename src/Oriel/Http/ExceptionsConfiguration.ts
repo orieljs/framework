@@ -1,4 +1,4 @@
-import { ExceptionCallbacks, type Application, type ExceptionsConfigurator } from '@orieljs/contracts'
+import { ExceptionCallbacks, type Application, type ExceptionsConfigurator, type HttpRequest } from '@orieljs/contracts'
 import type { ErrorClass, ErrorHandler, RenderCallback, ReportCallback } from './ErrorHandler'
 
 /** The `e` in withExceptions((e) => …). */
@@ -17,6 +17,12 @@ export class ExceptionsConfiguration implements ExceptionsConfigurator {
 
   dontReport(...classes: ErrorClass[]): this {
     this.handler.ignore(...classes)
+    return this
+  }
+
+  /** shouldRenderJsonWhen((request) => request.is('api/*')): JSON errors for those requests, whatever they accept. */
+  shouldRenderJsonWhen(callback: (request: HttpRequest, error: unknown) => boolean): this {
+    this.handler.shouldRenderJsonWhen(callback)
     return this
   }
 }

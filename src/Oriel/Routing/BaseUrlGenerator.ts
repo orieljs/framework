@@ -1,7 +1,8 @@
-import { ConfigRepository, HttpRequest, Session, type Container, type UrlGenerator } from '@orieljs/contracts'
+import { createHmac, timingSafeEqual } from 'node:crypto'
+import { ConfigRepository, Encrypter, HttpRequest, Session, type Container, type UrlGenerator } from '@orieljs/contracts'
 import { currentContainer } from '@orieljs/container'
 import type { BaseRouter } from './BaseRouter'
-import { RouteNotDefinedError, UrlGenerationError } from './errors'
+import { RouteNotDefinedError, RoutingError, UrlGenerationError } from './errors'
 import { PARAMETER, WHOLE_OPTIONAL } from './RouteDefinition'
 
 const VALID_URL = /^(#|\/\/|https?:\/\/|(mailto|tel|sms):)/i
@@ -35,6 +36,23 @@ function routeKey(value: unknown, field: string | undefined): unknown {
   const model = value as { getRouteKey?: () => unknown; getAttribute?: (key: string) => unknown } & Record<string, unknown>
   if (field !== undefined) return typeof model.getAttribute === 'function' ? model.getAttribute(field) : model[field]
   return typeof model.getRouteKey === 'function' ? model.getRouteKey() : value
+}
+
+/** HMAC-SHA256 of a URL, hex (Laravel's hash_hmac('sha256', $url, $key)). */
+function sign(url: string, key: Uint8Array): string {
+  return createHmac('sha256', key).update(url).digest('hex')
+}
+
+/** Constant-time string comparison. */
+function safeEquals(expected: string, given: string): boolean {
+  const a = Buffer.from(expected)
+  const b = Buffer.from(given)
+  return a.length === b.length && timingSafeEqual(a, b)
+}
+
+/** Unix seconds: a Date, or a number of seconds from now (Laravel's availableAt()). */
+function availableAt(expiration: Date | number): number {
+  return expiration instanceof Date ? Math.floor(expiration.getTime() / 1000) : Math.floor(Date.now() / 1000) + expiration
 }
 
 /** Laravel's UrlGenerator. The root is the current request's origin, else config('app.url'). */
@@ -143,6 +161,80 @@ export class BaseUrlGenerator implements UrlGenerator {
 
   hasRoute(name: string): boolean {
     return this.router.getByName(name) !== undefined
+  }
+
+  /**
+   * Laravel's URL::signedRoute(): the route URL with its parameters sorted by name, then a `signature` query (the
+   * HMAC-SHA256 of that URL, keyed by APP_KEY). `expiration` (a Date, or seconds from now) adds `expires`.
+   * `absolute: false` signs the path only (checked by `signed:relative`).
+   */
+  signedRoute(name: string, parameters?: unknown, expiration?: Date | number, absolute = true): string {
+    const named = this.#namedParameters(name, parameters)
+    for (const reserved of ['signature', 'expires']) {
+      if (Object.hasOwn(named, reserved)) {
+        throw new RoutingError(`"${reserved}" is a reserved parameter when generating signed routes. Please rename your route parameter.`)
+      }
+    }
+    if (expiration !== undefined) named.expires = availableAt(expiration)
+    const sorted = Object.fromEntries(Object.keys(named).sort().map((key) => [key, named[key]]))
+    const signature = sign(this.route(name, sorted, absolute), this.#signingKeys()[0]!)
+    return this.route(name, { ...sorted, signature }, absolute)
+  }
+
+  /** Laravel's URL::temporarySignedRoute(): a signed URL that expires at `expiration` (a Date, or seconds from now). */
+  temporarySignedRoute(name: string, expiration: Date | number, parameters?: unknown, absolute = true): string {
+    return this.signedRoute(name, parameters, expiration, absolute)
+  }
+
+  /** The request URL carries a correct signature (current or previous APP_KEY) that hasn't expired. */
+  hasValidSignature(request: HttpRequest, absolute = true): boolean {
+    return this.hasCorrectSignature(request, absolute) && this.signatureHasNotExpired(request)
+  }
+
+  /** The signature matches the URL without its `signature` query, in a constant-time comparison. */
+  hasCorrectSignature(request: HttpRequest, absolute = true): boolean {
+    const full = new URL(request.fullUrl())
+    const path = request.path()
+    const url = absolute ? request.url() : path === '/' ? '/' : `/${path}`
+    const query = full.search
+      .slice(1)
+      .split('&')
+      .filter((pair) => pair !== '' && pair.split('=')[0] !== 'signature')
+      .join('&')
+    const original = query === '' ? url : `${url}?${query}`
+    const given = full.searchParams.get('signature') ?? ''
+    return this.#signingKeys().some((key) => safeEquals(sign(original, key), given))
+  }
+
+  /** No `expires` query, or one that is still in the future. */
+  signatureHasNotExpired(request: HttpRequest): boolean {
+    const expires = new URL(request.fullUrl()).searchParams.get('expires')
+    if (expires === null || expires === '') return true
+    const at = Number(expires)
+    return Number.isFinite(at) && Math.floor(Date.now() / 1000) <= at
+  }
+
+  /** Named parameters: an object as is, positional values (a list or one value) by the route's parameter names. */
+  #namedParameters(name: string, parameters: unknown): Record<string, unknown> {
+    if (isPlainObject(parameters)) return { ...parameters }
+    const route = this.router.getByName(name)
+    if (route === undefined) throw new RouteNotDefinedError(name)
+    const values = parameters === undefined || parameters === null ? [] : Array.isArray(parameters) ? parameters : [parameters]
+    const named: Record<string, unknown> = {}
+    route.parameters.forEach((parameter, index) => {
+      if (index < values.length) named[parameter.name] = values[index]
+    })
+    return named
+  }
+
+  /** The Encrypter's key, then its previous keys (config app.previous_keys), so rotated keys still verify. */
+  #signingKeys(): Uint8Array[] {
+    const scope = this.#scope()
+    if (scope === undefined || !scope.bound(Encrypter)) {
+      throw new RoutingError('Signed URLs need the Encrypter: set APP_KEY (oriel key:generate).')
+    }
+    const encrypter = scope.make(Encrypter) as Encrypter & { getAllKeys?(): Uint8Array[] }
+    return typeof encrypter.getAllKeys === 'function' ? encrypter.getAllKeys() : [encrypter.getKey()]
   }
 
   #join(path: string, absolute: boolean): string {

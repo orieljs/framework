@@ -1,7 +1,7 @@
 import { AssertionError } from 'node:assert'
 import { isDeepStrictEqual } from 'node:util'
-import { LiveManager, type Class, type LiveEffects } from '@orieljs/contracts'
-import { inject } from '@orieljs/container'
+import { LiveManager, token, type Class, type LiveEffects } from '@orieljs/contracts'
+import { Container, currentContainer, inject } from '@orieljs/container'
 import { stateOf, type Component } from './Component'
 import { escapeAttribute } from './html'
 import type { ComponentResult, LiveComponentManager } from './LiveComponentManager'
@@ -14,8 +14,22 @@ const getPath = (target: unknown, path: string): unknown =>
   path.split('.').reduce<unknown>((node, segment) => (typeof node === 'object' && node !== null ? (node as Record<string, unknown>)[segment] : undefined), target)
 
 /**
+ * Runs Live.test()'s mount and each update. The testing package binds one for every test, so they run in a request
+ * scope like the test's HTTP requests (a request, the carried session, actingAs users) and what they change carries
+ * on to the next request. Without one they run in the current scope.
+ */
+export type TestRequestScope = <T>(run: () => Promise<T>) => Promise<T>
+export const TestRequestScope = token<TestRequestScope>('Testing.RequestScope')
+
+function requestScope(): TestRequestScope {
+  const container = currentContainer() ?? Container.getInstance()
+  return container?.bound(TestRequestScope) === true ? container.make(TestRequestScope) : (run) => run()
+}
+
+/**
  * Livewire's Livewire::test(): drives one component through the real mount → snapshot → checksum → update pipeline
- * (no HTTP). Actions are async (`await counter.call('increment')`); assertions are sync and return `this`.
+ * (no HTTP), inside the test's request scope. Actions are async (`await counter.call('increment')`); assertions are
+ * sync and return `this`.
  */
 export class Testable<C extends Component = Component> {
   #snapshot: string
@@ -25,6 +39,7 @@ export class Testable<C extends Component = Component> {
 
   private constructor(
     private readonly manager: LiveComponentManager,
+    private readonly scope: TestRequestScope,
     result: ComponentResult,
   ) {
     this.#snapshot = JSON.stringify(result.snapshot)
@@ -35,8 +50,9 @@ export class Testable<C extends Component = Component> {
 
   /** Mounts `component` with `params`, as `<Live component={…} {...params} />` would. */
   static async create<C extends Component>(component: Class<C> | string, params: Record<string, unknown> = {}): Promise<Testable<C>> {
+    const scope = requestScope()
     const manager = inject(LiveManager) as unknown as LiveComponentManager
-    return new Testable<C>(manager, await manager.mountComponent(component, params))
+    return new Testable<C>(manager, scope, await scope(() => manager.mountComponent(component, params)))
   }
 
   /** The component instance after the last request. */
@@ -81,7 +97,7 @@ export class Testable<C extends Component = Component> {
   }
 
   async #update(updates: Record<string, unknown>, calls: Array<{ method: string; params: unknown[] }>): Promise<this> {
-    const result = await this.manager.updateComponent(this.#snapshot, updates, calls)
+    const result = await this.scope(() => this.manager.updateComponent(this.#snapshot, updates, calls))
     this.#snapshot = JSON.stringify(result.snapshot)
     if (result.html !== undefined) this.#html = result.html
     this.#effects = result.effects

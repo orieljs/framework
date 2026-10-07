@@ -131,7 +131,8 @@ export class RouteDefinition implements Route {
     return this
   }
 
-  middleware(...middleware: MiddlewareReference[]): this {
+  /** middleware('auth', 'verified') or middleware(['auth', 'verified']). */
+  middleware(...middleware: Array<MiddlewareReference | readonly MiddlewareReference[]>): this {
     this.#middleware.push(...middleware.flat())
     return this
   }

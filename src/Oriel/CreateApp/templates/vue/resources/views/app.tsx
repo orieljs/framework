@@ -1,0 +1,19 @@
+import { config, inertiaBody, inertiaHead, vite } from '@orieljs/framework'
+import type { InertiaPage } from '@orieljs/framework/contracts'
+
+/** The root view: the document of the first visit. Later visits swap the page in the browser. */
+export default function App({ page }: { page: InertiaPage }) {
+  return (
+    <html lang="en">
+      <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        {inertiaHead(page)}
+        <title inertia>{String(config('app.name', 'Oriel'))}</title>
+        <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+        {vite(['resources/css/app.css', 'resources/js/app.ts'])}
+      </head>
+      <body class="min-h-screen antialiased">{inertiaBody(page)}</body>
+    </html>
+  )
+}

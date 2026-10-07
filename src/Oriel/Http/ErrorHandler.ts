@@ -21,6 +21,7 @@ import { IncomingRequest } from './IncomingRequest'
 export type ReportCallback = (error: unknown) => void | boolean | Promise<void | boolean>
 export type RenderCallback = (error: unknown, request: unknown) => Response | undefined | Promise<Response | undefined>
 export type ErrorClass = abstract new (...args: never[]) => Error
+export type JsonWhenCallback = (request: HttpRequest, error: unknown) => boolean
 
 /** Laravel's $internalDontReport: expected errors that are rendered, never logged ('Server' is not here). */
 const NOT_REPORTED = new Set<ErrorKind>(['Http', 'ModelNotFound', 'Validation', 'Authentication', 'Authorization', 'TokenMismatch'])
@@ -75,6 +76,7 @@ export class ErrorHandler implements ExceptionHandler {
   readonly #renderCallbacks: RenderCallback[] = []
   readonly #dontReport: ErrorClass[] = []
   readonly #reported = new WeakSet<object>()
+  #jsonWhen: JsonWhenCallback | undefined
 
   constructor(protected readonly app: Application) {}
 
@@ -88,6 +90,16 @@ export class ErrorHandler implements ExceptionHandler {
 
   ignore(...classes: ErrorClass[]): void {
     this.#dontReport.push(...classes)
+  }
+
+  /** Laravel's shouldRenderJsonWhen(): the callback decides JSON or HTML instead of the Accept header. */
+  shouldRenderJsonWhen(callback: JsonWhenCallback): void {
+    this.#jsonWhen = callback
+  }
+
+  /** Laravel's shouldReturnJson(): the shouldRenderJsonWhen() callback when set, else request.expectsJson(). */
+  protected shouldReturnJson(request: HttpRequest, error: unknown): boolean {
+    return this.#jsonWhen !== undefined ? this.#jsonWhen(request, error) : request.expectsJson()
   }
 
   shouldReport(error: unknown): boolean {
@@ -131,7 +143,7 @@ export class ErrorHandler implements ExceptionHandler {
     let response: Response
     if (kind === 'Validation') response = await this.#renderValidation(http, error as ValidationError)
     else if (kind === 'Authentication') response = await this.#renderAuthentication(http, error as AuthenticationError)
-    else if (http.expectsJson()) response = this.#renderJson(error)
+    else if (this.shouldReturnJson(http, error)) response = this.#renderJson(error)
     else response = await this.#renderHtml(http, error)
 
     const headers = (error as Partial<OrielError> | null)?.headers
@@ -152,7 +164,7 @@ export class ErrorHandler implements ExceptionHandler {
   }
 
   async #renderValidation(request: HttpRequest, error: ValidationError): Promise<Response> {
-    if (request.expectsJson()) {
+    if (this.shouldReturnJson(request, error)) {
       return this.#json({ message: summarizeValidation(error.errors), errors: error.errors }, statusFor(error))
     }
     const input = { ...request.input<Record<string, unknown>>() }
@@ -169,7 +181,7 @@ export class ErrorHandler implements ExceptionHandler {
   }
 
   async #renderAuthentication(request: HttpRequest, error: AuthenticationError): Promise<Response> {
-    if (request.expectsJson()) return this.#json({ message: error.message || 'Unauthenticated.' }, 401)
+    if (this.shouldReturnJson(request, error)) return this.#json({ message: error.message || 'Unauthenticated.' }, 401)
     const target = error.redirectTo ?? this.#guestRedirect(request)
     const container = this.#container()
     if (!container.bound(Redirector)) return this.#redirect(target)

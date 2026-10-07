@@ -1,0 +1,54 @@
+import { Component, type ElementRef, viewChild } from '@angular/core'
+import { route, useForm } from '@orieljs/inertia-angular'
+import { InputError } from '@/components/InputError.component'
+
+interface DeleteUserForm {
+  password: string
+}
+
+/** The profile page's last section: deleting the account, confirmed with the password. */
+@Component({
+  selector: 'delete-user',
+  imports: [InputError],
+  host: { class: 'contents' },
+  template: `
+    <section class="card grid gap-5">
+      <div class="grid gap-2">
+        <h2 class="text-subheading font-semibold">Delete account</h2>
+        <p class="text-dim">Delete your account and all of its resources</p>
+      </div>
+      <form class="grid gap-5" (submit)="submit($event)">
+        <p class="text-ash">Please proceed with caution, this cannot be undone.</p>
+        <div class="field">
+          <label class="label" for="password">Password</label>
+          <input
+            #passwordInput
+            class="input"
+            id="password"
+            name="password"
+            type="password"
+            autocomplete="current-password"
+            placeholder="Password"
+            [value]="form.data.password"
+            (input)="form.setData('password', passwordInput.value)"
+          />
+          <input-error [message]="form.errors.password" />
+        </div>
+        <button type="submit" class="btn btn-danger" [disabled]="form.processing">Delete account</button>
+      </form>
+    </section>
+  `,
+})
+export class DeleteUser {
+  protected readonly form = useForm<DeleteUserForm>({ password: '' })
+  private readonly passwordInput = viewChild.required<ElementRef<HTMLInputElement>>('passwordInput')
+
+  protected submit(event: SubmitEvent): void {
+    event.preventDefault()
+    this.form.delete(route('profile.destroy'), {
+      preserveScroll: true,
+      onError: () => this.passwordInput().nativeElement.focus(),
+      onFinish: () => this.form.reset(),
+    })
+  }
+}

@@ -3,7 +3,8 @@ import tseslint from 'typescript-eslint'
 const allowed = ['!@orieljs/contracts', '!@orieljs/container', '!@orieljs/support', '!@orieljs/collections']
 
 export default tseslint.config(
-  { ignores: ['**/dist/**', '**/node_modules/**', '**/.turbo/**'] },
+  // Kit templates are application code with their own style; .e2e-work holds the apps the matrix generates.
+  { ignores: ['**/dist/**', '**/node_modules/**', '**/.turbo/**', 'src/Oriel/CreateApp/templates/**', '.e2e-work/**', '.oriel-packs/**', 'e2e/test-results/**', 'e2e/playwright-report/**'] },
   ...tseslint.configs.recommended,
   {
     rules: {
@@ -46,7 +47,7 @@ export default tseslint.config(
     files: ['src/Oriel/Testing/**/*.{ts,tsx}'],
     rules: {
       'no-restricted-imports': ['error', {
-        patterns: [{ group: ['@orieljs/*', ...allowed, '!@orieljs/foundation', '!@orieljs/config'], message: 'Testing may additionally import only @orieljs/foundation and @orieljs/config.' }],
+        patterns: [{ group: ['@orieljs/*', ...allowed, '!@orieljs/foundation', '!@orieljs/config', '!@orieljs/http'], message: 'Testing may additionally import only @orieljs/foundation, @orieljs/config and @orieljs/http.' }],
       }],
     },
   },

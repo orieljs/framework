@@ -48,7 +48,7 @@ export {
 } from './Console/commands'
 export { ModelRegistry, type RegisteredModel } from './ModelRegistry'
 export { TypeGenerator, type TypeGeneratorOptions } from './Types/TypeGenerator'
-export { discoverFactories, Factory, type FactoryResult, type Many, type RawResult, type State, type StateContext } from './Eloquent/Factories/Factory'
+export { discoverFactories, Factory, type FactoryResult, type HasFactory, type Many, type RawResult, type State, type StateContext } from './Eloquent/Factories/Factory'
 export { fake, Faker, FakerOverflowError } from './Eloquent/Factories/fake'
 export { RouteModelResolverImpl } from './RouteModelResolver'
 export { databaseConfigDefaults, DatabaseServiceProvider, usePaginationResolvers } from './DatabaseServiceProvider'

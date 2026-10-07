@@ -7,6 +7,7 @@ import {
   Encrypter,
   HttpRequest,
   Redirector,
+  Router,
   ViewFactory,
   type Application,
   type Class,
@@ -26,6 +27,7 @@ import { LiveComponentNotFoundError, CorruptComponentPayloadError, InvalidLiveRe
 import { escapeAttribute, insertAttributesIntoRoot, rootTag } from './html'
 import { cachedGetter, computedOf, listenersOf } from './metadata'
 import { defaultName } from './naming'
+import { PERSISTENT_MIDDLEWARE, persistentMiddleware, throughMiddleware } from './persistent'
 import { isArraySlot, isCallable, isUpdatable } from './security'
 import { dehydrate, hydrate } from './synthesizers'
 
@@ -51,6 +53,9 @@ export interface ComponentResult {
 }
 
 const renderContext = new AsyncLocalStorage<RenderContext>()
+
+/** The page an update belongs to (its memo path and method): components mounted during the update keep it. */
+const pageRequest = new AsyncLocalStorage<{ path: string; method: string }>()
 
 /** A binding of the current container, or undefined (scoped bindings throw on the application outside a request). */
 function optional<T>(container: Container, token: Token<T>): T | undefined {
@@ -148,7 +153,8 @@ export class LiveComponentManager implements LiveManager {
     this.prepareComputed(instance)
     await hook(instance, 'mount', params)
     const request = optional(this.container(), HttpRequest)
-    const memo: Memo = { id: state.id, name, path: request?.path() ?? '', method: request?.method() ?? 'GET', children: {}, errors: {} }
+    const page = pageRequest.getStore() ?? { path: request?.path() ?? '', method: request?.method() ?? 'GET' }
+    const memo: Memo = { id: state.id, name, path: page.path, method: page.method, children: {}, errors: {} }
     const { html, tag } = await this.render(instance, memo, {})
     const effects = this.effects(instance)
     const listeners = Object.keys(listenersOf(cls))
@@ -162,7 +168,8 @@ export class LiveComponentManager implements LiveManager {
   async update(request: LiveUpdateRequest): Promise<LiveUpdateResponse> {
     const components: LiveUpdateResponse['components'] = []
     for (const component of request.components) {
-      const result = await this.updateComponent(component.snapshot, component.updates, component.calls)
+      const { memo } = this.verify(component.snapshot)
+      const result = await pageRequest.run({ path: memo.path, method: memo.method }, () => this.updateComponent(component.snapshot, component.updates, component.calls))
       components.push({ snapshot: JSON.stringify(result.snapshot), effects: result.effects })
     }
     return { components }
@@ -208,10 +215,27 @@ export class LiveComponentManager implements LiveManager {
     return { instance, snapshot: await this.snapshot(instance, memo), effects, html, tag }
   }
 
-  /** The route action of POST /oriel/live/update. */
-  async handle(request: HttpRequest): Promise<LiveUpdateResponse> {
+  /**
+   * The route action of POST /oriel/live/update. Each component's update runs behind the auth middleware of the route
+   * that rendered its page (Livewire's persistent middleware): a signed-out tab gets a 401, never the action. When a
+   * middleware answers instead (a redirect), that is the response.
+   */
+  async handle(request: HttpRequest): Promise<LiveUpdateResponse | Response> {
     if (!this.isLiveRequest(request)) throw new InvalidLiveRequestError('Live update requests need the X-Oriel-Live header.')
-    return this.update(this.payload(request))
+    const container = this.container()
+    const persistent = optional(container, ConfigRepository)?.get<string[]>('live.persistent_middleware', PERSISTENT_MIDDLEWARE) ?? PERSISTENT_MIDDLEWARE
+    const components: LiveUpdateResponse['components'] = []
+    for (const component of this.payload(request).components) {
+      // The memo is trusted only after its checksum holds.
+      const { memo } = this.verify(component.snapshot)
+      const middleware = persistentMiddleware(container.make(Router), persistent, memo.method, memo.path)
+      const result = await pageRequest.run({ path: memo.path, method: memo.method }, () =>
+        throughMiddleware(container, request, middleware, () => this.updateComponent(component.snapshot, component.updates, component.calls)),
+      )
+      if (result instanceof Response) return result
+      components.push({ snapshot: JSON.stringify(result.snapshot), effects: result.effects })
+    }
+    return { components }
   }
 
   /** A full-page component (Route.get('/counter', Counter)): mounted with the route parameters, inside the layout. */

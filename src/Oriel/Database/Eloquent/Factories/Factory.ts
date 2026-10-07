@@ -32,6 +32,16 @@ export type State = Row | ((attributes: Row, context: StateContext) => Row)
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type AnyFactory = Factory<any>
 
+/**
+ * A model's factory() typed as its own factory class (Laravel's `@use HasFactory<UserFactory>`): declare it in the
+ * model, `declare static factory: HasFactory<UserFactory>` (with `import type`), and User.factory().unverified()
+ * type-checks. The factory is still found at run time by name (database/factories/UserFactory.ts).
+ */
+export type HasFactory<F> = {
+  (): F
+  (count: number, state?: State): F & Many
+} & (typeof Model)['factory']
+
 interface HasRelationship {
   factory: AnyFactory
   relationship: string

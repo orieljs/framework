@@ -71,8 +71,10 @@ function suite(t: IntegrationTest): void {
   })
 
   test('an expired lock can be taken over', async () => {
-    expect(await Cache.lock('short', 1).get()).toBe(true)
-    expect(await Cache.lock('short', 1).get()).toBe(false)
+    // Expirations are whole seconds (as in Laravel), so a 1-second lock can expire at the next second boundary, a
+    // moment after it was taken. Two seconds leave at least one before the second attempt.
+    expect(await Cache.lock('short', 2).get()).toBe(true)
+    expect(await Cache.lock('short', 2).get()).toBe(false)
     await new Promise((r) => setTimeout(r, 2100))
     expect(await Cache.lock('short', 10).get()).toBe(true)
   })

@@ -140,6 +140,30 @@ describe('failures', () => {
     window.removeEventListener('live:request-failed', failed)
   })
 
+  test('a 401 (signed out in another tab) reloads the page, so its auth middleware sends the browser to log in', async () => {
+    await open('/counter')
+    const reload = vi.spyOn(window.location, 'reload').mockImplementation(() => undefined)
+    vi.spyOn(window, 'fetch').mockResolvedValueOnce(new Response('{"message":"Unauthenticated."}', { status: 401 }) as never)
+    const failed = vi.fn()
+    window.addEventListener('live:request-failed', failed)
+    await click('#inc')
+    expect(reload).toHaveBeenCalledOnce()
+    expect((failed.mock.calls[0]![0] as CustomEvent).detail).toEqual({ status: 401 })
+    expect(text('#count')).toBe('0')
+    window.removeEventListener('live:request-failed', failed)
+    vi.restoreAllMocks()
+  })
+
+  test("a redirect from the page route's middleware is followed", async () => {
+    await open('/counter')
+    const href = vi.spyOn(window.location, 'href', 'set').mockImplementation(() => undefined)
+    vi.spyOn(window, 'fetch').mockResolvedValueOnce({ ok: true, status: 200, redirected: true, url: `${server.url}/dashboard` } as never)
+    await click('#inc')
+    expect(href).toHaveBeenCalledWith(`${server.url}/dashboard`)
+    expect(text('#count')).toBe('0')
+    vi.restoreAllMocks()
+  })
+
   test('updates carried by a failed request go out again with the next one; values set since then win', async () => {
     await open('/form')
     const form = Live.first()!

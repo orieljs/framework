@@ -113,11 +113,11 @@ describe('HttpRedirector', () => {
     expect(request().run(() => redirector.back('/fallback').targetUrl)).toBe('http://app.test/fallback')
   })
 
-  test('guest() remembers the intended GET URL and intended() pulls it once', () => {
+  test('guest() remembers the intended GET URL (its path) and intended() pulls it once', () => {
     const { redirector, request, session } = setup()
     const guest = request('GET', 'http://app.test/dashboard?tab=1').run(() => redirector.guest('/login'))
     expect(guest.targetUrl).toBe('http://app.test/login')
-    expect(session.data['url.intended']).toBe('http://app.test/dashboard?tab=1')
+    expect(session.data['url.intended']).toBe('/dashboard?tab=1')
     expect(request().run(() => redirector.intended('/home').targetUrl)).toBe('http://app.test/dashboard?tab=1')
     expect(request().run(() => redirector.intended('/home').targetUrl)).toBe('http://app.test/home')
   })
@@ -125,10 +125,38 @@ describe('HttpRedirector', () => {
   test('guest() on a JSON or non-GET request remembers the previous URL instead', () => {
     const { redirector, request, session } = setup()
     request('POST', 'http://app.test/posts', { referer: 'http://app.test/posts/create' }).run(() => redirector.guest('/login'))
-    expect(session.data['url.intended']).toBe('http://app.test/posts/create')
+    expect(session.data['url.intended']).toBe('/posts/create')
     redirector.setIntendedUrl('/ignored-outside-a-request')
-    expect(session.data['url.intended']).toBe('http://app.test/posts/create')
+    expect(session.data['url.intended']).toBe('/posts/create')
     request().run(() => redirector.setIntendedUrl('/set'))
     expect(session.data['url.intended']).toBe('/set')
+  })
+
+  test('the intended URL is stored as a path, so intended() stays on the host serving the app', () => {
+    const { redirector, request, session } = setup()
+    request('GET', 'http://127.0.0.1:8606/settings/profile?tab=2').run(() => redirector.guest('/login'))
+    expect(session.data['url.intended']).toBe('/settings/profile?tab=2')
+    expect(request('POST', 'http://127.0.0.1:8606/login').run(() => redirector.intended('/dashboard').targetUrl)).toBe(
+      'http://127.0.0.1:8606/settings/profile?tab=2',
+    )
+    // A Referer from another site keeps only its path: intended() never leaves the app.
+    request('POST', 'http://app.test/posts', { referer: 'https://elsewhere.test/phish?x=1' }).run(() => redirector.guest('/login'))
+    expect(session.data['url.intended']).toBe('/phish?x=1')
+  })
+
+  test('a double-slash path is collapsed, so intended() never leaves the app', () => {
+    const { redirector, request, session } = setup()
+    request('POST', 'http://app.test/posts', { referer: 'https://elsewhere.test//evil.com/x' }).run(() => redirector.guest('/login'))
+    expect(session.data['url.intended']).toBe('/evil.com/x')
+    expect(request('POST', 'http://app.test/login').run(() => redirector.intended('/dashboard').targetUrl)).toBe('http://app.test/evil.com/x')
+  })
+
+  test('a malformed Referer falls back to the root instead of failing', () => {
+    const { redirector, request, session } = setup()
+    for (const referer of ['http://[', 'http://exa mple.com']) {
+      const response = request('POST', 'http://app.test/posts', { referer }).run(() => redirector.guest('/login'))
+      expect(response.targetUrl).toBe('http://app.test/login')
+      expect(session.data['url.intended']).toBe('/')
+    }
   })
 })

@@ -71,8 +71,10 @@ describe('DEFAULT_MESSAGES (Laravel English validation.php)', () => {
     }
   })
 
-  test('every message contains :attribute', () => {
+  test('every message contains :attribute (except current_password, as in Laravel)', () => {
+    expect(DEFAULT_MESSAGES.current_password).toBe('The password is incorrect.')
     for (const [key, message] of Object.entries(DEFAULT_MESSAGES)) {
+      if (key === 'current_password') continue
       expect(message, `"${key}" should mention :attribute`).toMatch(/:attribute/)
     }
   })

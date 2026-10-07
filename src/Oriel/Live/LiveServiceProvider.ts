@@ -5,6 +5,7 @@ import { registerLiveCommands } from './commands'
 import { isComponentClass } from './Component'
 import { LiveComponentManager } from './LiveComponentManager'
 import { discover } from './naming'
+import { PERSISTENT_MIDDLEWARE } from './persistent'
 
 /** The URI the client runtime posts updates to. */
 export const UPDATE_URI = '/oriel/live/update'
@@ -15,7 +16,8 @@ export const UPDATE_URI = '/oriel/live/update'
  */
 export class LiveServiceProvider extends ServiceProvider {
   override register(): void {
-    this.mergeConfigFrom({ class_path: this.app.appPath('Live'), layout: 'components.layouts.app' }, 'live')
+    // persistent_middleware: the page route's middleware (aliases) every update re-applies, Livewire's persistent middleware.
+    this.mergeConfigFrom({ class_path: this.app.appPath('Live'), layout: 'components.layouts.app', persistent_middleware: [...PERSISTENT_MIDDLEWARE] }, 'live')
     this.app.singleton(LiveComponentManager, () => new LiveComponentManager(this.app))
     this.app.singleton(LiveManager, (container) => container.make(LiveComponentManager))
   }

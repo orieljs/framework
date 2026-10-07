@@ -1,13 +1,43 @@
-import { config, router, type Errors, type Method, type Page, type Progress, type RequestPayload, type VisitOptions } from '@inertiajs/core'
+import { config, router, type Errors, type Method, type Progress, type RequestPayload, type VisitOptions } from '@inertiajs/core'
 
 type Data = Record<string, unknown>
 type Listener = () => void
+
+/** A field value the form keeps whole: dotted keys don't reach into it. */
+type FormLeaf = string | number | boolean | bigint | symbol | null | undefined | Date | Blob | ((...args: never[]) => unknown)
+
+/**
+ * A form's field names, dotted for nested fields ('title', 'address.city', 'tags.0'), as Inertia's useForm names them.
+ * (@inertiajs/core's FormDataKeys needs the DOM types; this one also works in a program without them.)
+ */
+export type FormKey<T> = 0 extends 1 & T
+  ? string
+  : T extends FormLeaf
+    ? never
+    : T extends readonly unknown[]
+      ? `${number}` | DottedKey<`${number}`, T[number]>
+      : string extends keyof T
+        ? string
+        : { [K in keyof T & string]: K | DottedKey<K, T[K]> }[keyof T & string]
+
+type DottedKey<K extends string, V> = 0 extends 1 & V ? `${K}.${string}` : NonNullable<V> extends FormLeaf ? never : `${K}.${FormKey<NonNullable<V>>}`
+
+/** The type of the field a FormKey names (unknown for a key cast to `never`, the workaround before keys were typed). */
+export type FormValue<T, K extends string> = [K] extends [never] ? unknown : FieldValue<T, K>
+
+type FieldValue<T, K extends string> = K extends `${infer Head}.${infer Rest}`
+  ? unknown extends FieldOf<T, Head>
+    ? unknown
+    : FieldValue<NonNullable<FieldOf<T, Head>>, Rest>
+  : FieldOf<T, K>
+
+type FieldOf<T, K extends string> = T extends readonly (infer E)[] ? (K extends `${number}` ? E : never) : K extends keyof T ? T[K] : never
 
 /** Form options passed through to the visit; the helper wraps the callbacks. */
 export type FormSubmitOptions = Omit<VisitOptions, 'data'>
 
 /** The state a form helper exposes (what React's useForm returns, minus the framework plumbing). */
-export interface FormState<T extends Data> {
+export interface FormState<T extends object> {
   readonly data: T
   readonly defaults: T
   readonly errors: Partial<Record<keyof T | string, string>>
@@ -21,19 +51,20 @@ export interface FormState<T extends Data> {
 
 /**
  * A framework-agnostic form helper on the real Inertia router: the core that Solid and Angular adapters wrap in
- * signals (React, Vue and Svelte use the official useForm). Every change notifies subscribers.
+ * signals (React, Vue and Svelte use the official useForm). Every change notifies subscribers. The data may be
+ * declared as an interface; fields are named like the official useForm's, dotted for nested ones ('address.city').
  */
-export interface FormHelper<T extends Data> extends FormState<T> {
+export interface FormHelper<T extends object> extends FormState<T> {
   subscribe(listener: Listener): () => void
-  setData(key: keyof T & string, value: unknown): void
+  setData<K extends FormKey<T>>(key: K, value: FormValue<T, K>): void
   setData(data: Partial<T> | ((data: T) => T)): void
   setDefaults(): void
-  setDefaults(key: keyof T & string, value: unknown): void
+  setDefaults<K extends FormKey<T>>(key: K, value: FormValue<T, K>): void
   setDefaults(fields: Partial<T>): void
-  reset(...fields: Array<keyof T & string>): void
-  clearErrors(...fields: Array<keyof T & string>): void
-  resetAndClearErrors(...fields: Array<keyof T & string>): void
-  setError(field: keyof T & string, message: string): void
+  reset(...fields: Array<FormKey<T>>): void
+  clearErrors(...fields: Array<FormKey<T>>): void
+  resetAndClearErrors(...fields: Array<FormKey<T>>): void
+  setError(field: FormKey<T>, message: string): void
   setError(errors: Record<string, string>): void
   transform(callback: (data: T) => Data): void
   submit(method: Method, url: string, options?: FormSubmitOptions): void
@@ -109,7 +140,12 @@ function setPath<V extends Data>(target: V, path: string, value: unknown): V {
 }
 
 /** createForm({ title: '' }): a headless form helper (Inertia's useForm without remember or Precognition). */
-export function createForm<T extends Data>(initial: T | (() => T)): FormHelper<T> {
+export function createForm<T extends object>(initial: T | (() => T)): FormHelper<T> {
+  return createDataForm(initial as unknown as Data | (() => Data)) as unknown as FormHelper<T>
+}
+
+/** The helper itself, over plain records (the public type takes interfaces too). */
+function createDataForm<T extends Data>(initial: T | (() => T)): FormHelper<T> {
   const resolve = (): T => clone(typeof initial === 'function' ? (initial as () => T)() : initial)
   const listeners = new Set<Listener>()
   let data = resolve()
@@ -177,7 +213,7 @@ export function createForm<T extends Data>(initial: T | (() => T)): FormHelper<T
         notify()
         return options.onProgress?.(event)
       },
-      onSuccess: async (page: Page) => {
+      onSuccess: async (page) => {
         errors = {}
         wasSuccessful = true
         recentlySuccessful = true

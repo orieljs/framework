@@ -23,14 +23,13 @@ export default function Index() {
 }
 ```
 
-It provides `createInertiaApp`, `Link`, `Head`, `useForm`, `Deferred`, `WhenVisible`, `router` and a typed `usePage<N>()`, plus `route()`, `hasRoute()`, `currentRoute()` and `isCurrentRoute()`. A `./server` export renders pages on the server.
+It provides `createInertiaApp`, `Link`, `Head`, `useForm`, `Deferred`, `WhenVisible`, `router` and a typed `usePage<N>()`, plus `route()`, `hasRoute()`, `currentRoute()` and `isCurrentRoute()`. A `./server` export renders pages on the server. During server-side rendering `currentRoute()` and `isCurrentRoute()` read the URL of the page being rendered, so active links hydrate unchanged.
 
 Known limitations:
 
 - No `useRemember`, `usePoll`, `usePrefetch`, `useHttp`, `InfiniteScroll` or `<Form>` yet.
 - Persistent layouts are set with `Page.layout = Layout`.
 - `Deferred` and `WhenVisible` take top-level prop keys.
-- `currentRoute()` and `isCurrentRoute()` return nothing during server-side rendering (there is no `location`), so do not use them for markup that must hydrate identically.
 - `useForm` copies the objects along a dotted path on each write (`setData('items.1.name', value)`), so render form arrays with `<Index>`, not `<For>`: `<For>` keys rows by object and would recreate the row, losing input focus.
 
 Status: early alpha. APIs will change.

@@ -2,7 +2,7 @@
 import '../InertiaClient/conformance/browser'
 // Angular's own packages ship partial declarations: @angular/compiler links them at runtime under Vitest.
 import '@angular/compiler'
-import { ChangeDetectionStrategy, Component, input, provideZonelessChangeDetection, runInInjectionContext, type ApplicationRef, type OnDestroy } from '@angular/core'
+import { ChangeDetectionStrategy, Component, ErrorHandler, input, provideZonelessChangeDetection, runInInjectionContext, type ApplicationRef, type OnDestroy } from '@angular/core'
 import { createApplication } from '@angular/platform-browser'
 import { router } from '@inertiajs/core'
 import { createInertiaApp, INERTIA_PAGE, usePage } from '@orieljs/inertia-angular'
@@ -38,7 +38,18 @@ class OtherPage {
   readonly page = usePage()
 }
 
-const pages = { Home: HomePage, Other: OtherPage }
+@Component({
+  selector: 'test-broken',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  template: `<p data-page="Broken">{{ explode() }}</p>`,
+})
+class BrokenPage {
+  explode(): string {
+    throw new Error('The template broke')
+  }
+}
+
+const pages = { Home: HomePage, Other: OtherPage, Broken: BrokenPage }
 const resolve = (name: string) => pages[name as keyof typeof pages]
 
 let app: ApplicationRef | undefined
@@ -155,5 +166,21 @@ describe('usePage', () => {
     const plain = await createApplication({ providers: [provideZonelessChangeDetection()] })
     app = plain
     expect(() => runInInjectionContext(plain.injector, () => usePage())).toThrow('usePage() needs an Inertia app')
+  })
+})
+
+describe('errors', () => {
+  test("a page whose template throws during a visit goes to Angular's ErrorHandler, and the visit completes", async () => {
+    const reported: unknown[] = []
+    writePageScript(makePage('Home', { greeting: 'Hello' }))
+    const first = nextNavigate()
+    app = await createInertiaApp({ resolve, progress: false, providers: [{ provide: ErrorHandler, useValue: { handleError: (error: unknown) => reported.push(error) } }] })
+    await first
+    const success = vi.fn()
+    const navigated = nextNavigate()
+    router.push({ component: 'Broken', url: '/broken', props: {}, onSuccess: success })
+    await navigated
+    await waitFor(() => expect(success).toHaveBeenCalled())
+    expect(reported.map((error) => (error as Error).message)).toContain('The template broke')
   })
 })

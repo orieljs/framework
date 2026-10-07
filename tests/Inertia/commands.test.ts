@@ -20,13 +20,31 @@ afterEach(() => rmSync(output, { recursive: true, force: true }))
 describe('route:types', () => {
   test('writes the named routes and their parameter types', async () => {
     const file = join(output, 'routes.ts')
-    await t.artisan('route:types', { '--output': file, '--server': join(output, 'server.d.ts') }).expectsOutputToContain('Route types for 2 named routes').assertExitCode(0)
+    await t.artisan('route:types', { '--output': file, '--server': join(output, 'server.d.ts') }).expectsOutputToContain('Route types for 1 named routes').assertExitCode(0)
     const source = readFileSync(file, 'utf8')
     expect(source).toContain("'posts.index': { uri: 'posts', methods: ['GET', 'HEAD'] },")
     expect(source).toContain("    'posts.index': Record<never, never>")
-    // Live's update endpoint: LiveServiceProvider is a default provider, so every app has the route.
-    expect(source).toContain("'live.update': { uri: 'oriel/live/update', methods: ['POST'] },")
-    expect(readFileSync(join(output, 'server.d.ts'), 'utf8')).toContain("declare module '@orieljs/framework' {")
+    const server = readFileSync(join(output, 'server.d.ts'), 'utf8')
+    expect(server).toContain("declare module '@orieljs/framework' {")
+    // Live's update endpoint (every app has it: Live is a default provider) stays out of the browser's table only.
+    expect(source).not.toContain('live.update')
+    expect(server).toContain("    'live.update': Record<never, never>")
+  })
+
+  test('inertia.types.except_routes defaults to live.*, also when the app sets other types options', async () => {
+    const file = join(output, 'routes.ts')
+    const server = join(output, 'server.d.ts')
+    expect(t.app.make(ConfigRepository).get('inertia.types.except_routes')).toEqual(['live.*'])
+    t.app.make(ConfigRepository).set('inertia.types', { routes: file })
+    await t.artisan('route:types', { '--server': server }).assertExitCode(0)
+    expect(readFileSync(file, 'utf8')).not.toContain('live.update')
+  })
+
+  test('except_routes: [] puts the Live endpoint back in the browser table', async () => {
+    const file = join(output, 'routes.ts')
+    t.app.make(ConfigRepository).set('inertia.types.except_routes', [])
+    await t.artisan('route:types', { '--output': file, '--server': join(output, 'server.d.ts') }).expectsOutputToContain('Route types for 2 named routes').assertExitCode(0)
+    expect(readFileSync(file, 'utf8')).toContain("'live.update': { uri: 'oriel/live/update', methods: ['POST'] },")
   })
 
   test('routeTable() skips unnamed routes and the except patterns', () => {
@@ -107,21 +125,54 @@ describe('inertia:middleware names', () => {
   })
 })
 
+/** Replaces child_process.spawn for inertia:start-ssr: records each call and exits 0. */
+function fakeSpawn(): Array<[string, string[], { env: NodeJS.ProcessEnv; stdio: unknown }]> {
+  const spawned: Array<[string, string[], { env: NodeJS.ProcessEnv; stdio: unknown }]> = []
+  const spawn = ((command: string, args: string[], options: { env: NodeJS.ProcessEnv; stdio: unknown }) => {
+    spawned.push([command, args, options])
+    const child = new EventEmitter()
+    setTimeout(() => child.emit('exit', 0), 0)
+    return child
+  }) as never
+  registerInertiaCommands(t.app.make(ConsoleKernel), t.app, t.app.make(HttpGateway), { spawn })
+  return spawned
+}
+
 describe('SSR commands', () => {
   test('inertia:start-ssr runs the bundle with the configured runtime', async () => {
     const bundle = join(output, 'ssr.js')
     t.app.make(ConfigRepository).set('inertia.ssr.bundle', bundle)
     writeFileSync(bundle, '')
-    const spawned: unknown[] = []
-    const spawn = ((command: string, args: string[]) => {
-      spawned.push([command, args])
-      const child = new EventEmitter()
-      setTimeout(() => child.emit('exit', 0), 0)
-      return child
-    }) as never
-    registerInertiaCommands(t.app.make(ConsoleKernel), t.app, t.app.make(HttpGateway), { spawn })
+    const spawned = fakeSpawn()
     await t.artisan('inertia:start-ssr', { '--runtime': 'bun' }).assertExitCode(0)
-    expect(spawned).toEqual([['bun', [bundle]]])
+    expect(spawned.map(([command, args]) => [command, args])).toEqual([['bun', [bundle]]])
+  })
+
+  test('inertia:start-ssr gives the bundle the port of inertia.ssr.url as INERTIA_SSR_PORT', async () => {
+    const config = t.app.make(ConfigRepository)
+    config.set('inertia.ssr.bundle', join(output, 'ssr.js'))
+    writeFileSync(join(output, 'ssr.js'), '')
+    const spawned = fakeSpawn()
+    await t.artisan('inertia:start-ssr').assertExitCode(0)
+    config.set('inertia.ssr.url', 'http://127.0.0.1:13822')
+    await t.artisan('inertia:start-ssr').assertExitCode(0)
+    config.set('inertia.ssr.url', 'http://ssr.internal')
+    await t.artisan('inertia:start-ssr').assertExitCode(0)
+    expect(spawned.map(([, , options]) => options.env.INERTIA_SSR_PORT)).toEqual(['13714', '13822', '80'])
+    expect(spawned[0]![2].env.PATH).toBe(process.env.PATH)
+    expect(spawned[0]![2].stdio).toBe('inherit')
+  })
+
+  test('inertia:start-ssr rejects an inertia.ssr.url that is not an http(s) URL and spawns nothing', async () => {
+    const config = t.app.make(ConfigRepository)
+    config.set('inertia.ssr.bundle', join(output, 'ssr.js'))
+    writeFileSync(join(output, 'ssr.js'), '')
+    const spawned = fakeSpawn()
+    for (const url of ['localhost:13714', 'not a url']) {
+      config.set('inertia.ssr.url', url)
+      await t.artisan('inertia:start-ssr').expectsOutputToContain(`inertia.ssr.url [${url}] is not a URL.`).assertExitCode(1)
+    }
+    expect(spawned).toEqual([])
   })
 
   test('inertia:start-ssr fails without a bundle', async () => {

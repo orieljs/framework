@@ -1,4 +1,4 @@
-import { browserLocation } from './browser'
+import { browserLocation, currentPath } from './browser'
 
 /** Route name → its parameters. Augmented by the generated routes module (oriel route:types). */
 // eslint-disable-next-line @typescript-eslint/no-empty-object-type
@@ -153,12 +153,15 @@ function uriPattern(uri: string): RegExp {
   return new RegExp(`^${body === '' ? '/' : body}/?$`)
 }
 
-/** The name of the GET route matching the browser's current path, or undefined (also during SSR). */
+/**
+ * The name of the GET route matching the current path (the browser's, or during SSR the page being rendered), or
+ * undefined. The server and the browser agree on it, so markup that uses it hydrates unchanged.
+ */
 export function currentRoute(): string | undefined {
-  const location = browserLocation()
-  if (location === undefined) return undefined
+  const path = currentPath()
+  if (path === undefined) return undefined
   for (const [name, definition] of Object.entries(registry().table)) {
-    if (definition.methods.includes('GET') && uriPattern(definition.uri).test(location.pathname)) return name
+    if (definition.methods.includes('GET') && uriPattern(definition.uri).test(path)) return name
   }
   return undefined
 }

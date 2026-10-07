@@ -35,6 +35,8 @@ export interface HttpRequest {
   header(name: string, defaultValue: string): string
   bearerToken(): string | undefined
   ip(): string | undefined
+  /** The raw body as text (Laravel's getContent()); '' when there is none. */
+  content(): string
   expectsJson(): boolean
   ajax(): boolean
   query<T = unknown>(key?: string, defaultValue?: T): T

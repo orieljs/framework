@@ -1,6 +1,7 @@
 import { NotificationDispatcher, type Authenticatable, type MustVerifyEmail, type Notifiable, type Notification } from '@orieljs/contracts'
 import { currentContainer } from '@orieljs/container'
 import { ResetPassword } from './notifications/ResetPassword'
+import { VerifyEmail } from './notifications/VerifyEmail'
 
 /** The part of a model (Contracts/Database ModelInstance) the mixin needs. */
 export interface AuthModelBase {
@@ -16,7 +17,7 @@ export type AuthModelConstructor = new (...args: any[]) => AuthModelBase
 
 let verificationSender: ((user: MustVerifyEmail) => Promise<void>) | undefined
 
-/** Configure how the email verification notification is sent (signed URLs are not in v1's UrlGenerator). */
+/** Send the email verification yourself instead of the VerifyEmail notification (undefined restores the default). */
 export function sendEmailVerificationUsing(callback: ((user: MustVerifyEmail) => Promise<void>) | undefined): void {
   verificationSender = callback
 }
@@ -91,11 +92,10 @@ export function AuthenticatableModel<TBase extends AuthModelConstructor>(Base: T
       return String(this.getAttribute<unknown>('email') ?? '')
     }
 
+    /** Sends the VerifyEmail notification (a signed link), or what sendEmailVerificationUsing() configured. */
     async sendEmailVerificationNotification(): Promise<void> {
-      if (verificationSender === undefined) {
-        throw new Error('No email verification sender is configured. Call sendEmailVerificationUsing() in a service provider.')
-      }
-      await verificationSender(this)
+      if (verificationSender !== undefined) return verificationSender(this)
+      return sendNotification(this, new VerifyEmail())
     }
   }
 }

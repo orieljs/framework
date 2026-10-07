@@ -1,4 +1,4 @@
-import type { Page } from '@inertiajs/core'
+import type { Page as CorePage, SharedPageProps } from '@inertiajs/core'
 import coreCreateServer from '@inertiajs/core/server'
 import { createInertiaApp } from '@orieljs/inertia-vue'
 import createServer from '@orieljs/inertia-vue/server'
@@ -7,9 +7,12 @@ import { describe, expect, test } from 'vitest'
 import Show from './pages/ssr/Show.vue'
 
 // No browser globals in this file: createInertiaApp sees `typeof window === 'undefined'`, as in the SSR bundle.
+/** A page as the server sends it: page.test-d.ts generates this program's shared props (auth), which the official types now carry. */
+type Page = CorePage<SharedPageProps>
+
 const page: Page = {
   component: 'Posts/Show',
-  props: { post: { title: 'Hello </script><b>' }, errors: {} },
+  props: { post: { title: 'Hello </script><b>' }, auth: { user: null }, errors: {} },
   url: '/posts/1',
   version: 'v1',
   rescuedProps: [],

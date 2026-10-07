@@ -40,7 +40,7 @@ export interface OrielClientApi {
 }
 
 /** What an adapter's useForm returns (the official useForm types satisfy it for the fields used here). */
-export type AdapterForm<T extends Record<string, unknown>> = Pick<
+export type AdapterForm<T extends object> = Pick<
   FormHelper<T>,
   'data' | 'errors' | 'hasErrors' | 'processing' | 'isDirty' | 'wasSuccessful' | 'recentlySuccessful' | 'setData' | 'reset' | 'clearErrors' | 'setError' | 'submit' | 'get' | 'post' | 'put' | 'patch' | 'delete' | 'cancel' | 'transform'
 >
