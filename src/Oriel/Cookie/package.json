@@ -1,6 +1,6 @@
 {
   "name": "@orieljs/cookie",
-  "version": "0.1.0-alpha.3",
+  "version": "0.1.0-alpha.4",
   "description": "The Oriel Cookie component.",
   "type": "module",
   "license": "Apache-2.0",

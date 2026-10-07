@@ -17,7 +17,7 @@ import { Vite } from './Vite'
 type LifecycleCallback = (app: ApplicationContract) => void | Promise<void>
 
 export class Application extends Container implements ApplicationContract {
-  readonly version = '0.1.0-alpha.3'
+  readonly version = '0.1.0-alpha.4'
 
   private readonly providers: ServiceProvider[] = []
   private readonly bootingCallbacks: LifecycleCallback[] = []
