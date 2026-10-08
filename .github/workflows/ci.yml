@@ -1,5 +1,8 @@
 name: CI
 on: [push, pull_request]
+env:
+  # The framework bundle's type build needs more heap than Node gives by default on a 7 GB runner.
+  NODE_OPTIONS: --max-old-space-size=6144
 jobs:
   test:
     runs-on: ubuntu-latest
