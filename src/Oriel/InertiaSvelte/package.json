@@ -1,6 +1,6 @@
 {
   "name": "@orieljs/inertia-svelte",
-  "version": "0.1.0-alpha.4",
+  "version": "0.1.0-alpha.5",
   "description": "The Svelte 5 adapter for Oriel's Inertia pages: the official @inertiajs/svelte with typed pages and routes.",
   "type": "module",
   "license": "Apache-2.0",

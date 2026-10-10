@@ -1,5 +1,13 @@
 # @orieljs/cache
 
+## 0.1.0-alpha.5
+
+### Patch Changes
+
+- @orieljs/container@0.1.0-alpha.5
+  - @orieljs/contracts@0.1.0-alpha.5
+  - @orieljs/support@0.1.0-alpha.5
+
 ## 0.1.0-alpha.4
 
 ### Patch Changes
