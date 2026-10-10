@@ -1,7 +1,8 @@
 <script lang="ts">
-  let { message }: { message?: string } = $props()
+  // The id is what the input's aria-describedby names while the message shows.
+  let { id, message }: { id?: string; message?: string } = $props()
 </script>
 
 {#if message}
-  <p class="error">{message}</p>
+  <p class="error" {id}>{message}</p>
 {/if}

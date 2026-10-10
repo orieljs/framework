@@ -34,7 +34,7 @@ It provides `createInertiaApp`, the `oLink`, `oDeferred` and `oWhenVisible` dire
 Known limitations:
 
 - No server-side rendering.
-- No `Head`; use Angular's `Title` and `Meta`.
+- No `Head`; use Angular's `Title` and `Meta`. `createInertiaApp({ title })` formats every title set through `Title`, as Inertia's title callback does; an app's own `Title` provider turns it off.
 - Angular code needs its own tsconfig (for example `resources/js/tsconfig.json`, with the DOM lib) that sets `experimentalDecorators` and `useDefineForClassFields: false`; the app's main tsconfig keeps standard decorators, which Live uses.
 - Vitest page tests must `import '@angular/compiler'` before anything else, and can provide `INERTIA_PAGE` with a signal.
 - `useForm` copies the objects along a dotted path on each write (`setData('items.1.name', value)`), so track form array rows by `$index` or a stable id, not by the item: `track item` would recreate the row, losing input focus.

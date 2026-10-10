@@ -66,6 +66,9 @@ export class FakeModel implements ModelInstance {
   getTable(): string {
     return `${this.constructor.name.toLowerCase()}s`
   }
+  getMorphClass(): string {
+    return this.constructor.name
+  }
   getRouteKey(): unknown {
     return this.getKey()
   }

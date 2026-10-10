@@ -1,4 +1,5 @@
 import { randomBytes } from 'node:crypto'
+import { posix } from 'node:path'
 import { ConfigRepository, FilesystemManager, type ErrorKind, type Filesystem, type OrielError, type PutOptions, type UploadedFile } from '@orieljs/contracts'
 import { assert, fail } from '../assert'
 import { bound, install } from './support'
@@ -29,9 +30,82 @@ const MIME: Record<string, string> = {
   webp: 'image/webp', svg: 'image/svg+xml', mp3: 'audio/mpeg', mp4: 'video/mp4',
 }
 
+/** By the extension as PHP's pathinfo() reads it: after the last dot of the base name ('.pdf' is a PDF, 'pdf' isn't). */
 export function guessMimeType(path: string): string | undefined {
-  const extension = path.split('.').pop()?.toLowerCase() ?? ''
-  return MIME[extension]
+  const base = path.slice(path.lastIndexOf('/') + 1)
+  const dot = base.lastIndexOf('.')
+  const extension = dot === -1 ? '' : base.slice(dot + 1).toLowerCase()
+  return Object.hasOwn(MIME, extension) ? MIME[extension] : undefined
+}
+
+/**
+ * The type a real disk gives an extension: a copy of Filesystem's table (its mimeFromExtension(); a test keeps the two
+ * equal), so the fake disk's mimeType() answers as theirs do. guessMimeType() above stays FakeFile's smaller table.
+ */
+const DISK_TYPES: Record<string, string> = {
+  txt: 'text/plain',
+  html: 'text/html',
+  htm: 'text/html',
+  css: 'text/css',
+  csv: 'text/csv',
+  md: 'text/markdown',
+  js: 'text/javascript',
+  mjs: 'text/javascript',
+  json: 'application/json',
+  xml: 'application/xml',
+  pdf: 'application/pdf',
+  zip: 'application/zip',
+  gz: 'application/gzip',
+  tar: 'application/x-tar',
+  '7z': 'application/x-7z-compressed',
+  rar: 'application/vnd.rar',
+  epub: 'application/epub+zip',
+  rtf: 'application/rtf',
+  doc: 'application/msword',
+  docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  xls: 'application/vnd.ms-excel',
+  xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  ppt: 'application/vnd.ms-powerpoint',
+  pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+  odt: 'application/vnd.oasis.opendocument.text',
+  ods: 'application/vnd.oasis.opendocument.spreadsheet',
+  odp: 'application/vnd.oasis.opendocument.presentation',
+  png: 'image/png',
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  gif: 'image/gif',
+  webp: 'image/webp',
+  avif: 'image/avif',
+  svg: 'image/svg+xml',
+  ico: 'image/x-icon',
+  bmp: 'image/bmp',
+  tif: 'image/tiff',
+  tiff: 'image/tiff',
+  heic: 'image/heic',
+  heif: 'image/heif',
+  mp3: 'audio/mpeg',
+  m4a: 'audio/mp4',
+  wav: 'audio/wav',
+  ogg: 'audio/ogg',
+  oga: 'audio/ogg',
+  opus: 'audio/ogg',
+  flac: 'audio/flac',
+  aac: 'audio/aac',
+  mp4: 'video/mp4',
+  mov: 'video/quicktime',
+  webm: 'video/webm',
+  ogv: 'video/ogg',
+  avi: 'video/x-msvideo',
+  woff: 'font/woff',
+  woff2: 'font/woff2',
+  ttf: 'font/ttf',
+  otf: 'font/otf',
+  wasm: 'application/wasm',
+}
+
+function diskType(extension: string): string | undefined {
+  const key = extension.replace(/^\./, '').toLowerCase()
+  return Object.hasOwn(DISK_TYPES, key) ? DISK_TYPES[key] : undefined
 }
 
 /** Laravel's hashName(): 40 random alphanumerics plus the extension. */
@@ -99,7 +173,7 @@ export class FakeDisk implements Filesystem {
   async put(path: string, contents: string | Uint8Array | ReadableStream<Uint8Array>, options: PutOptions = {}): Promise<boolean> {
     const key = normalize(path)
     const bytes = typeof contents === 'string' ? new TextEncoder().encode(contents) : contents instanceof Uint8Array ? contents.slice() : await collect(contents)
-    this.stored.set(key, { bytes, visibility: options.visibility ?? 'private', mimeType: options.mimeType ?? guessMimeType(key), modified: new Date() })
+    this.write(key, bytes, options.mimeType ?? diskType(posix.extname(key)), options)
     return true
   }
 
@@ -107,10 +181,18 @@ export class FakeDisk implements Filesystem {
     return this.putFileAs(directory, file, hashName(file), options)
   }
 
+  /**
+   * The upload's own type, as the S3 disk sends it: its extension(), never the MIME type the client sent as such nor
+   * the stored name's type.
+   */
   async putFileAs(directory: string, file: UploadedFile, name: string, options: PutOptions = {}): Promise<string> {
     const path = normalize(`${directory}/${name}`)
-    await this.put(path, new Uint8Array(await file.arrayBuffer()), { ...options, mimeType: options.mimeType ?? file.mimeType })
+    this.write(path, new Uint8Array(await file.arrayBuffer()), options.mimeType ?? diskType(file.extension()), options)
     return path
+  }
+
+  private write(key: string, bytes: Uint8Array, mimeType: string | undefined, options: PutOptions): void {
+    this.stored.set(key, { bytes, visibility: options.visibility ?? 'private', mimeType, modified: new Date() })
   }
 
   async delete(paths: string | string[]): Promise<boolean> {

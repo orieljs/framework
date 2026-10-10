@@ -1,2 +1,4 @@
-/** The base controller every generated controller extends. */
-export abstract class Controller {}
+import { Controller as BaseController } from '@orieljs/framework'
+
+/** The base controller every generated controller extends: `await this.authorize('update', post)` comes from it. */
+export abstract class Controller extends BaseController {}

@@ -20,6 +20,11 @@ if (!existsSync(join(dir, '.git'))) {
   console.error(`${dir} is not a git checkout.`)
   process.exit(1)
 }
+// The framework repository is a git checkout too, and every tracked file base doesn't have would be deleted.
+if (existsSync(join(dir, 'src/Oriel'))) {
+  console.error(`${dir} holds src/Oriel: that is the framework repository, not a checkout of orieljs/oriel.`)
+  process.exit(1)
+}
 
 const templates = join(root, 'src/Oriel/CreateApp/templates')
 const catalog = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).devDependencies

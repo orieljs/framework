@@ -74,24 +74,27 @@ export default class Profile extends Component {
 
             <Field id="email" label="Email address" type="email" autocomplete="username" placeholder="Email address" required error={this.errors.first('email')} />
 
-            {user.hasVerifiedEmail() ? null : (
-              <>
-                <p class="text-ash">
-                  Your email address is unverified.{' '}
-                  <button type="button" class="link" o:click-prevent="resendVerificationNotification">
-                    Click here to re-send the verification email.
-                  </button>
-                </p>
+            {/* Always rendered, so the actions row below keeps its node and "Saved" lands in the same element when the email changes. */}
+            <div class="contents">
+              {user.hasVerifiedEmail() ? null : (
+                <>
+                  <p class="text-ash">
+                    Your email address is unverified.{' '}
+                    <button type="button" class="link" o:click-prevent="resendVerificationNotification">
+                      Click here to re-send the verification email.
+                    </button>
+                  </p>
 
-                {request().session().get('status') === 'verification-link-sent' ? <Status message="A new verification link has been sent to your email address." /> : null}
-              </>
-            )}
+                  <Status message={request().session().get('status') === 'verification-link-sent' ? 'A new verification link has been sent to your email address.' : undefined} />
+                </>
+              )}
+            </div>
 
             <div class="flex items-center gap-5">
               <button type="submit" class="btn">
                 Save
               </button>
-              {this.#saved ? <Status message="Saved" /> : null}
+              <Status message={this.#saved ? 'Saved' : undefined} />
             </div>
           </form>
         </section>

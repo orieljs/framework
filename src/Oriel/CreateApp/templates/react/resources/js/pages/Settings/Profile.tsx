@@ -69,7 +69,7 @@ export default function Profile({ mustVerifyEmail, status, auth }: PageProps<'Se
                   </Link>
                 </p>
 
-                {status === 'verification-link-sent' && <Status message="A new verification link has been sent to your email address." />}
+                <Status message={status === 'verification-link-sent' ? 'A new verification link has been sent to your email address.' : undefined} />
               </>
             )}
 
@@ -77,7 +77,7 @@ export default function Profile({ mustVerifyEmail, status, auth }: PageProps<'Se
               <button type="submit" className="btn" disabled={processing}>
                 Save
               </button>
-              {recentlySuccessful && <Status message="Saved" />}
+              <Status message={recentlySuccessful ? 'Saved' : undefined} />
             </div>
           </form>
         </section>

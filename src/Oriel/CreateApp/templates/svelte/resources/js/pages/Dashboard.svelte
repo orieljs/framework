@@ -1,10 +1,9 @@
 <script lang="ts">
-  import AppLayout from '../layouts/AppLayout.svelte'
+  import AppHead from '@/components/AppHead.svelte'
+  import AppLayout from '@/layouts/AppLayout.svelte'
 </script>
 
-<svelte:head>
-  <title>Dashboard</title>
-</svelte:head>
+<AppHead title="Dashboard" />
 
 <AppLayout>
   <div class="grid gap-8">

@@ -1,6 +1,6 @@
 import { route, useForm } from '@orieljs/inertia-solid'
-import HeadingSmall from './HeadingSmall'
-import InputError from './InputError'
+import HeadingSmall from '@/components/HeadingSmall'
+import InputError from '@/components/InputError'
 
 /** The profile page's Delete account section: the user's password, then the account and its session are gone. */
 export default function DeleteUser() {
@@ -39,8 +39,10 @@ export default function DeleteUser() {
             placeholder="Password"
             value={form.data.password}
             onInput={(event) => form.setData('password', event.currentTarget.value)}
+            aria-invalid={form.errors.password ? 'true' : undefined}
+            aria-describedby={form.errors.password ? 'password-error' : undefined}
           />
-          <InputError message={form.errors.password} />
+          <InputError id="password-error" message={form.errors.password} />
         </div>
 
         <button type="submit" class="btn btn-danger" disabled={form.processing}>

@@ -28,7 +28,7 @@ export interface RequestOptions {
   json?: boolean
 }
 
-/** The address Http's request.ip() reads for requests that didn't come through a server (01-http-routing.md). */
+/** The address Http's request.ip() reads for requests that didn't come through a server (the Http/Routing protocol). */
 const CLIENT_ADDRESS = Symbol.for('oriel:http.client-address')
 const MAX_REDIRECTS = 20
 

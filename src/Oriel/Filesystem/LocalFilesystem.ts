@@ -91,7 +91,7 @@ export class LocalFilesystem implements Filesystem {
   async putFileAs(directory: string, file: UploadedFile, name: string, options?: PutOptions): Promise<string> {
     const path = joinDiskPath(directory, name)
     const bytes = new Uint8Array(await file.arrayBuffer())
-    await this.put(path, bytes, { mimeType: file.mimeType, ...options })
+    await this.put(path, bytes, options)
     return path
   }
 

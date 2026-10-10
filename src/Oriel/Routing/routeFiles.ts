@@ -17,10 +17,3 @@ export async function loadRoutesFrom(app: Application, router: Router, file: str
   if (typeof module.default === 'function') await app.run(() => (module.default as RouteFileCallback)(router))
 }
 
-/** The health route's page (Laravel's `/up`): 200 as long as the application boots and handles requests. */
-export function healthResponse(): Response {
-  const html =
-    '<!DOCTYPE html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n<title>Application up</title>\n</head>\n' +
-    '<body><h1>Application up</h1></body>\n</html>'
-  return new Response(html, { status: 200, headers: { 'content-type': 'text/html; charset=utf-8' } })
-}

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { Head, Link, route, useForm, usePage } from '@orieljs/inertia-vue'
-import InputError from '../../components/InputError.vue'
-import AuthLayout from '../../layouts/AuthLayout.vue'
+import InputError from '@/components/InputError.vue'
+import AuthLayout from '@/layouts/AuthLayout.vue'
 
 const page = usePage<'Auth/ForgotPassword'>()
 
@@ -15,10 +15,8 @@ const submit = () => {
 </script>
 
 <template>
-  <AuthLayout title="Forgot password" description="Enter your email to receive a password reset link">
+  <AuthLayout title="Forgot password" description="Enter your email to receive a password reset link" :status="page.props.status">
     <Head title="Forgot password" />
-
-    <p v-if="page.props.status" role="status" class="status">{{ page.props.status }}</p>
 
     <form class="card grid gap-5" @submit.prevent="submit">
       <div class="field">
@@ -32,8 +30,11 @@ const submit = () => {
           autocomplete="email"
           placeholder="email@example.com"
           autofocus
+          v-focus
+          :aria-invalid="form.errors.email ? 'true' : undefined"
+          :aria-describedby="form.errors.email ? 'email-error' : undefined"
         />
-        <InputError :message="form.errors.email" />
+        <InputError id="email-error" :message="form.errors.email" />
       </div>
 
       <button type="submit" class="btn w-full" :disabled="form.processing">Email password reset link</button>

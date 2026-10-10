@@ -13,15 +13,15 @@ import { ScheduleNameRequiredError } from './errors'
 type Filter = () => boolean | Promise<boolean>
 
 /**
- * Bus's queueability rule, copied because Console can't import Bus: the `Queueable`
- * prototype marker, any ShouldQueue option with a value, or uniqueId()/retryUntil().
+ * Bus's queueability rule, copied because Console can't import Bus: ShouldQueue's `shouldQueue: true`, the
+ * SHOULD_QUEUE symbol, any ShouldQueue option with a value, or uniqueId()/retryUntil().
  */
 const SHOULD_QUEUE = Symbol.for('oriel:bus.shouldQueue')
 const QUEUE_OPTIONS = ['connection', 'queue', 'delay', 'tries', 'backoff', 'timeout'] as const
 
 function isQueueable(job: Job): boolean {
   const members = job as unknown as Record<PropertyKey, unknown>
-  if (members[SHOULD_QUEUE] === true) return true
+  if (members.shouldQueue === true || members[SHOULD_QUEUE] === true) return true
   if (QUEUE_OPTIONS.some((option) => members[option] !== undefined)) return true
   return typeof members.uniqueId === 'function' || typeof members.retryUntil === 'function'
 }

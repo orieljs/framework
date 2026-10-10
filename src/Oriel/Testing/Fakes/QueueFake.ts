@@ -3,7 +3,7 @@ import { QueueManager, type Job, type Queue, type QueueJob, type QueuePayload } 
 import { assert, fail } from '../assert'
 import { bound, install, matchesAny, nameOf, sameJob, type CountOrFilter, type Target } from './support'
 
-/** The Queue/Bus protocol key where PendingChain stores the rest of a chain on the first job (06-queue-bus.md). */
+/** The Queue/Bus protocol key where Bus's PendingChain stores the rest of a chain on the first job. */
 const CHAIN = Symbol.for('oriel:queue.chain')
 
 /** One push: the job (or raw payload), where it went, and when. */

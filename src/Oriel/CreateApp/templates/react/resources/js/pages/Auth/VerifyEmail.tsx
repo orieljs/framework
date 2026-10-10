@@ -1,6 +1,5 @@
 import { Head, Link, route, useForm, type PageProps } from '@orieljs/inertia-react'
 import type { FormEvent } from 'react'
-import Status from '@/components/Status'
 import AuthLayout from '@/layouts/AuthLayout'
 
 export default function VerifyEmail({ status }: PageProps<'Auth/VerifyEmail'>) {
@@ -12,12 +11,12 @@ export default function VerifyEmail({ status }: PageProps<'Auth/VerifyEmail'>) {
   }
 
   return (
-    <AuthLayout title="Verify email" description="Please verify your email address by clicking on the link we just emailed to you.">
+    <AuthLayout
+      title="Verify email"
+      description="Please verify your email address by clicking on the link we just emailed to you."
+      status={status === 'verification-link-sent' ? 'A new verification link has been sent to the email address you provided during registration.' : undefined}
+    >
       <Head title="Email verification" />
-
-      {status === 'verification-link-sent' && (
-        <Status message="A new verification link has been sent to the email address you provided during registration." />
-      )}
 
       <form className="card grid gap-5" onSubmit={submit}>
         <button type="submit" className="btn w-full" disabled={processing}>

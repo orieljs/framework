@@ -91,7 +91,7 @@ export default function Password() {
               <button type="submit" className="btn" disabled={processing}>
                 Save password
               </button>
-              {recentlySuccessful && <Status message="Saved" />}
+              <Status message={recentlySuccessful ? 'Saved' : undefined} />
             </div>
           </form>
         </section>

@@ -1,10 +1,10 @@
 import { Head, Link, route, useForm, type PageProps } from '@orieljs/inertia-solid'
 import { Show } from 'solid-js'
-import DeleteUser from '../../components/DeleteUser'
-import HeadingSmall from '../../components/HeadingSmall'
-import InputError from '../../components/InputError'
-import AppLayout from '../../layouts/AppLayout'
-import SettingsLayout from '../../layouts/SettingsLayout'
+import DeleteUser from '@/components/DeleteUser'
+import HeadingSmall from '@/components/HeadingSmall'
+import InputError from '@/components/InputError'
+import AppLayout from '@/layouts/AppLayout'
+import SettingsLayout from '@/layouts/SettingsLayout'
 
 interface ProfileForm {
   name: string
@@ -46,8 +46,10 @@ export default function Profile(props: PageProps<'Settings/Profile'>) {
               required
               value={form.data.name}
               onInput={(event) => form.setData('name', event.currentTarget.value)}
+              aria-invalid={form.errors.name ? 'true' : undefined}
+              aria-describedby={form.errors.name ? 'name-error' : undefined}
             />
-            <InputError message={form.errors.name} />
+            <InputError id="name-error" message={form.errors.name} />
           </div>
 
           <div class="field">
@@ -64,8 +66,10 @@ export default function Profile(props: PageProps<'Settings/Profile'>) {
               required
               value={form.data.email}
               onInput={(event) => form.setData('email', event.currentTarget.value)}
+              aria-invalid={form.errors.email ? 'true' : undefined}
+              aria-describedby={form.errors.email ? 'email-error' : undefined}
             />
-            <InputError message={form.errors.email} />
+            <InputError id="email-error" message={form.errors.email} />
           </div>
 
           <Show when={props.mustVerifyEmail && props.auth.user?.email_verified_at === null}>
@@ -76,11 +80,9 @@ export default function Profile(props: PageProps<'Settings/Profile'>) {
               </Link>
             </p>
 
-            <Show when={props.status === 'verification-link-sent'}>
-              <p role="status" class="status">
-                A new verification link has been sent to your email address.
-              </p>
-            </Show>
+            <p role="status" class="status">
+              {props.status === 'verification-link-sent' ? 'A new verification link has been sent to your email address.' : ''}
+            </p>
           </Show>
 
           <div class="flex items-center gap-5">
@@ -88,11 +90,9 @@ export default function Profile(props: PageProps<'Settings/Profile'>) {
               Save
             </button>
 
-            <Show when={form.recentlySuccessful}>
-              <p role="status" class="status">
-                Saved
-              </p>
-            </Show>
+            <p role="status" class="status">
+              {form.recentlySuccessful ? 'Saved' : ''}
+            </p>
           </div>
         </form>
       </section>

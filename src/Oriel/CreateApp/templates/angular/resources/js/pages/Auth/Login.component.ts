@@ -1,4 +1,4 @@
-import { Component, inject, input } from '@angular/core'
+import { afterNextRender, Component, type ElementRef, inject, input, viewChild } from '@angular/core'
 import { Title } from '@angular/platform-browser'
 import { Link, route, useForm } from '@orieljs/inertia-angular'
 import { InputError } from '@/components/InputError.component'
@@ -15,10 +15,7 @@ interface LoginForm {
   imports: [AuthLayout, InputError, Link],
   host: { class: 'contents' },
   template: `
-    <auth-layout [title]="'Log in to your account'" [description]="'Enter your email and password below to log in'">
-      @if (status()) {
-        <p role="status" class="status">{{ status() }}</p>
-      }
+    <auth-layout [title]="'Log in to your account'" [description]="'Enter your email and password below to log in'" [status]="status()">
       <form class="card grid gap-5" (submit)="submit($event)">
         <div class="field">
           <label class="label" for="email">Email address</label>
@@ -34,8 +31,10 @@ interface LoginForm {
             autofocus
             [value]="form.data.email"
             (input)="form.setData('email', emailInput.value)"
+            [attr.aria-invalid]="form.errors.email ? 'true' : null"
+            [attr.aria-describedby]="form.errors.email ? 'email-error' : null"
           />
-          <input-error [message]="form.errors.email" />
+          <input-error [id]="'email-error'" [message]="form.errors.email" />
         </div>
         <div class="field">
           <div class="flex items-center">
@@ -55,8 +54,10 @@ interface LoginForm {
             required
             [value]="form.data.password"
             (input)="form.setData('password', passwordInput.value)"
+            [attr.aria-invalid]="form.errors.password ? 'true' : null"
+            [attr.aria-describedby]="form.errors.password ? 'password-error' : null"
           />
-          <input-error [message]="form.errors.password" />
+          <input-error [id]="'password-error'" [message]="form.errors.password" />
         </div>
         <div class="flex items-center gap-3">
           <input
@@ -83,8 +84,12 @@ export default class Login {
   protected readonly form = useForm<LoginForm>({ email: '', password: '', remember: false })
   protected readonly route = route
 
+  private readonly emailInput = viewChild.required<ElementRef<HTMLInputElement>>('emailInput')
+
   constructor() {
     inject(Title).setTitle('Log in')
+    // autofocus applies on a document load only: focus the field after a visit from another page too.
+    afterNextRender(() => this.emailInput().nativeElement.focus())
   }
 
   protected submit(event: SubmitEvent): void {

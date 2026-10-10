@@ -27,7 +27,7 @@
   },
   "devDependencies": {
     "@analogjs/vite-plugin-angular": "2.7.5",
-    "@angular/build": "21.2.24",
+    "@angular/build": "21.2.26",
     "@angular/common": "21.2.25",
     "@angular/compiler": "21.2.25",
     "@angular/compiler-cli": "21.2.25",
@@ -94,7 +94,7 @@
     "react": "19.3.0",
     "react-dom": "19.3.0",
     "rxjs": "7.8.2",
-    "solid-js": "1.9.15",
+    "solid-js": "1.9.16",
     "svelte": "5.57.1",
     "svelte-check": "4.7.6",
     "tailwindcss": "4.3.3",

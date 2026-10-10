@@ -1,7 +1,6 @@
 import { Head, route, useForm, type PageProps } from '@orieljs/inertia-react'
 import type { FormEvent } from 'react'
 import Field from '@/components/Field'
-import Status from '@/components/Status'
 import TextLink from '@/components/TextLink'
 import AuthLayout from '@/layouts/AuthLayout'
 
@@ -26,10 +25,8 @@ export default function Login({ status, canResetPassword }: PageProps<'Auth/Logi
   }
 
   return (
-    <AuthLayout title="Log in to your account" description="Enter your email and password below to log in">
+    <AuthLayout title="Log in to your account" description="Enter your email and password below to log in" status={status}>
       <Head title="Log in" />
-
-      <Status message={status} />
 
       <form className="card grid gap-5" onSubmit={submit}>
         <Field

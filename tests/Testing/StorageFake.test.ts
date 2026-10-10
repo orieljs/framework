@@ -1,4 +1,6 @@
 import { ConfigRepository, FilesystemManager, type Application, type Filesystem, type UploadedFile } from '@orieljs/contracts'
+import { mimeFromExtension } from '@orieljs/filesystem'
+import { FormUploadedFile } from '@orieljs/http'
 import { FakeDisk, FakeFile, StorageFake } from '@orieljs/testing'
 import { describe, expect, test } from 'vitest'
 import { KernelTest } from './support/app'
@@ -13,6 +15,14 @@ class StorageTest extends KernelTest {
 }
 
 const t = StorageTest.boot()
+
+/** Every extension Filesystem's table names, plus a few it doesn't. */
+const DISK_EXTENSIONS = [
+  'txt', 'html', 'htm', 'css', 'csv', 'md', 'js', 'mjs', 'json', 'xml', 'pdf', 'zip', 'gz', 'tar', '7z', 'rar', 'epub',
+  'rtf', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'odt', 'ods', 'odp', 'png', 'jpg', 'jpeg', 'gif', 'webp', 'avif',
+  'svg', 'ico', 'bmp', 'tif', 'tiff', 'heic', 'heif', 'mp3', 'm4a', 'wav', 'ogg', 'oga', 'opus', 'flac', 'aac', 'mp4',
+  'mov', 'webm', 'ogv', 'avi', 'woff', 'woff2', 'ttf', 'otf', 'wasm', 'tsv', 'mystery',
+]
 const storage = () => t.app.make(FilesystemManager)
 
 const upload = (name: string, contents: string, mimeType = 'image/png'): UploadedFile => ({
@@ -89,6 +99,32 @@ describe('StorageFake', () => {
     await disk.assertExists(path, 'png-bytes')
     expect(await disk.mimeType(path)).toBe('image/png')
     expect(await disk.putFileAs('users/1', upload('me.png', 'x'), 'avatar.png')).toBe('users/1/avatar.png')
+  })
+
+  test('an upload takes its own type, as the S3 disk sends it, never the client\'s type or the stored name\'s', async () => {
+    const disk = StorageFake.fake('avatars')
+    const polyglot = { ...upload('evil.html', 'png-bytes', 'text/html'), extension: () => 'png' }
+    expect(await disk.mimeType(await disk.putFileAs('users/1', polyglot, 'avatar.html'))).toBe('image/png')
+    // A request's upload, named by its bytes: BMP, a type guessMimeType()'s smaller table doesn't name.
+    expect(await disk.mimeType(await disk.putFile('users/1', await FormUploadedFile.fromFile(FakeFile.create('scan.bmp'))))).toBe('image/bmp')
+    const unknown = { ...polyglot, extension: () => '' }
+    expect(await disk.mimeType(await disk.putFileAs('users/1', unknown, 'page.html'))).toBeUndefined()
+    expect(await disk.mimeType(await disk.putFileAs('users/1', { ...unknown, extension: () => 'constructor' }, 'a.png'))).toBeUndefined()
+    expect(await disk.mimeType(await disk.putFileAs('users/1', polyglot, 'a', { mimeType: 'application/x-custom' }))).toBe('application/x-custom')
+    expect(await disk.mimeType(await disk.putFileAs('users/1', polyglot, 'b', { mimeType: undefined }))).toBe('image/png')
+  })
+
+  test('put() takes its path\'s type, as the real disks give it', async () => {
+    const disk = StorageFake.fake()
+    // The real disks' extension table (Filesystem's mimeFromExtension): the fake keeps its own copy in step.
+    for (const extension of DISK_EXTENSIONS) {
+      await disk.put(`files/a.${extension.toUpperCase()}`, 'x')
+      expect([extension, await disk.mimeType(`files/a.${extension.toUpperCase()}`)]).toEqual([extension, mimeFromExtension(extension)])
+    }
+    await disk.put('html', 'x')
+    await disk.put('a.c/blob', 'x')
+    await disk.put('a.constructor', 'x')
+    expect([await disk.mimeType('html'), await disk.mimeType('a.c/blob'), await disk.mimeType('a.constructor')]).toEqual([undefined, undefined, undefined])
   })
 
   test('the next test has the real manager again', () => {

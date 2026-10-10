@@ -1,8 +1,8 @@
-import type { Container, HttpRequest, Middleware, MiddlewareClass, MiddlewareReference, Next, Route, Router } from '@orieljs/contracts'
+import { CurrentRoute, type Container, type HttpRequest, type Middleware, type MiddlewareClass, type MiddlewareReference, type Next, type Route, type Router } from '@orieljs/contracts'
 import { LiveError } from './errors'
 
 /** The route middleware an update re-applies by default (config live.persistent_middleware), by alias. */
-export const PERSISTENT_MIDDLEWARE = ['auth', 'verified', 'guest']
+export const PERSISTENT_MIDDLEWARE = ['auth', 'verified', 'guest', 'can']
 
 /** A route middleware after alias and group expansion: 'auth:web' → { cls: Authenticate, parameters: ['web'] }. */
 export interface PersistentMiddleware {
@@ -10,13 +10,15 @@ export interface PersistentMiddleware {
   readonly parameters: readonly string[]
 }
 
+type Values = Record<string, string | undefined>
+
 /**
- * What persistent middleware reads from Oriel's router beyond the Router contract: the public matching and middleware
- * methods of @orieljs/routing's BaseRouter and RouteDefinition.
+ * What persistent middleware reads from Oriel's router beyond the Router contract: the public matching, middleware
+ * and binding methods of @orieljs/routing's BaseRouter and RouteDefinition.
  */
 interface MatchingRoute extends Route {
   readonly isFallback?: boolean
-  match(path: string, patterns: Readonly<Record<string, string>>, version: number): Record<string, string | undefined> | undefined
+  match(path: string, patterns: Readonly<Record<string, string>>, version: number): Values | undefined
   gatherMiddleware(): MiddlewareReference[]
   excludedMiddleware(): MiddlewareReference[]
 }
@@ -27,11 +29,14 @@ interface MatchingRouter extends Router {
   getPatternVersion(): number
   getMiddleware(): Readonly<Record<string, MiddlewareClass>>
   getMiddlewareGroups(): Record<string, MiddlewareReference[]>
+  substituteBindings(route: MatchingRoute, values: Readonly<Values>, container: Container): Promise<Record<string, unknown>>
 }
+
+const ROUTER_METHODS = ['getRoutesByMatchOrder', 'getPatterns', 'getPatternVersion', 'getMiddleware', 'getMiddlewareGroups', 'substituteBindings']
 
 function canMatch(router: Router): router is MatchingRouter {
   const methods = router as unknown as Record<string, unknown>
-  return ['getRoutesByMatchOrder', 'getPatterns', 'getPatternVersion', 'getMiddleware', 'getMiddlewareGroups'].every((name) => typeof methods[name] === 'function')
+  return ROUTER_METHODS.every((name) => typeof methods[name] === 'function')
 }
 
 function isMatchingRoute(route: unknown): route is MatchingRoute {
@@ -78,11 +83,23 @@ function expand(
 }
 
 /**
- * Livewire's persistent middleware: the route that rendered the page (the component's memo path and method) is
- * matched again, and the middleware among `persistent` (aliases) that it ran are returned, to run before an update.
- * A path no route matches has none.
+ * The page route of an update, as Live re-checks it: the matched route and its raw parameter values, its persistent
+ * middleware in the order Routing runs them, and `at`, where the route's parameters are bound (after the `auth` and
+ * `guest` middleware and the `web`/`api` group's, before `verified`, `can` and the rest).
  */
-export function persistentMiddleware(router: Router, persistent: readonly string[], method: string, path: string): PersistentMiddleware[] {
+export interface PersistentPass {
+  readonly router: MatchingRouter
+  readonly route: MatchingRoute
+  readonly values: Readonly<Values>
+  readonly middleware: readonly PersistentMiddleware[]
+  readonly at: number
+}
+
+/**
+ * Matches the page route again (the component's memo method and path) and picks the middleware among `persistent`
+ * (aliases) that it ran. Undefined when no route matches: that path runs no persistent middleware (Livewire's rule).
+ */
+export function persistentPass(router: Router, persistent: readonly string[], method: string, path: string): PersistentPass | undefined {
   if (!canMatch(router)) throw new LiveError("Live re-applies the page route's middleware to updates, which needs Oriel's router.")
   const routes = router.getRoutesByMatchOrder()
   if (!Array.isArray(routes) || !routes.every(isMatchingRoute)) throw new LiveError("Live re-applies the page route's middleware to updates, which needs Oriel's routes.")
@@ -90,40 +107,95 @@ export function persistentMiddleware(router: Router, persistent: readonly string
   const target = routePath(path)
   const patterns = router.getPatterns()
   const version = router.getPatternVersion()
-  const route = routes.find((candidate) => candidate.methods.includes(verb) && candidate.match(target, patterns, version) !== undefined)
-  if (route === undefined) return []
+  let matched: { route: MatchingRoute; values: Values } | undefined
+  for (const candidate of routes) {
+    const values = candidate.methods.includes(verb) ? candidate.match(target, patterns, version) : undefined
+    if (values !== undefined) {
+      matched = { route: candidate, values }
+      break
+    }
+  }
+  if (matched === undefined) return undefined
+  const { route, values } = matched
   const aliases = router.getMiddleware()
   const groups = router.getMiddlewareGroups()
   const wanted = new Set(persistent.flatMap((name) => (Object.hasOwn(aliases, name) ? [aliases[name]!] : [])))
   const excluded = new Set(expand(route.excludedMiddleware(), aliases, groups).map((entry) => entry.cls))
   const ids = new Map<MiddlewareClass, number>()
   const seen = new Set<string>()
-  return expand(route.gatherMiddleware(), aliases, groups).filter((entry) => {
+  const middleware = expand(route.gatherMiddleware(), aliases, groups).filter((entry) => {
     if (!ids.has(entry.cls)) ids.set(entry.cls, ids.size)
     const key = `${ids.get(entry.cls)}:${entry.parameters.join(',')}`
     if (!wanted.has(entry.cls) || excluded.has(entry.cls) || seen.has(key)) return false
     seen.add(key)
     return true
   })
+  // Routing's order around binding (orderForBindings): auth, guest and the web/api group's middleware first.
+  const early = new Set<MiddlewareClass>(expand(['web', 'api'], aliases, groups).map((entry) => entry.cls))
+  for (const name of ['auth', 'guest']) if (Object.hasOwn(aliases, name)) early.add(aliases[name]!)
+  const before = middleware.filter((entry) => early.has(entry.cls))
+  const after = middleware.filter((entry) => !early.has(entry.cls))
+  return { router, route, values, middleware: [...before, ...after], at: before.length }
 }
 
 /**
- * Runs `destination` behind the middleware, built from `container` (the request scope). A middleware may answer
- * instead (a redirect) or throw (AuthenticationError): then the update never runs. Like Livewire's pipeline, the
+ * Livewire's persistent middleware: the middleware among `persistent` (aliases) that the page route (the component's
+ * memo path and method) ran, in the order an update runs them. A path no route matches has none.
+ */
+export function persistentMiddleware(router: Router, persistent: readonly string[], method: string, path: string): PersistentMiddleware[] {
+  return [...(persistentPass(router, persistent, method, path)?.middleware ?? [])]
+}
+
+/** The current route of `container`, or undefined. */
+function currentRoute(container: Container): CurrentRoute | undefined {
+  if (!container.bound(CurrentRoute)) return undefined
+  try {
+    return container.make(CurrentRoute)
+  } catch {
+    return undefined
+  }
+}
+
+/**
+ * Runs `destination` behind the pass's middleware, built from `container` (the request scope), with the page route
+ * bound between them as Routing binds it. While they run, the scope's CurrentRoute is the page route with its
+ * parameters (raw, then bound), so `request.route('post')` gives `can:update,post` the model. The update's own
+ * CurrentRoute is back before `destination` runs, and after a middleware throws. A middleware may answer instead (a
+ * redirect) or throw (401, 403, a missing model's 404): then the update never runs. Like Livewire's pipeline, the
  * `next` the middleware sees resolves to an empty Response; the update's own result is kept aside.
  */
-export async function throughMiddleware<T>(container: Container, request: HttpRequest, middleware: readonly PersistentMiddleware[], destination: () => Promise<T>): Promise<T | Response> {
+export async function throughMiddleware<T>(container: Container, request: HttpRequest, pass: PersistentPass, destination: () => Promise<T>): Promise<T | Response> {
+  const original = currentRoute(container)
+  const page: CurrentRoute = { route: pass.route, parameters: { ...pass.values }, middleware: [] }
+  let swapped = false
+  const show = () => {
+    container.instance(CurrentRoute, page)
+    swapped = true
+  }
+  const restore = () => {
+    if (!swapped) return
+    if (original === undefined) container.forgetInstance(CurrentRoute)
+    else container.instance(CurrentRoute, original)
+    swapped = false
+  }
   let ran: { result: T } | undefined
   const run = async (index: number): Promise<Response> => {
-    if (index === middleware.length) {
+    if (index === pass.at) Object.assign(page.parameters, await pass.router.substituteBindings(pass.route, pass.values, container))
+    if (index === pass.middleware.length) {
+      restore()
       ran = { result: await destination() }
       return new Response(null, { status: 204 })
     }
-    const { cls, parameters } = middleware[index]!
+    const { cls, parameters } = pass.middleware[index]!
     const instance: Middleware = container.make(cls)
     const next: Next = () => run(index + 1)
     return instance.handle(request, next, ...parameters)
   }
-  const response = await run(0)
-  return ran ? ran.result : response
+  show()
+  try {
+    const response = await run(0)
+    return ran ? ran.result : response
+  } finally {
+    restore()
+  }
 }

@@ -1,8 +1,9 @@
 import { AssertionError } from 'node:assert'
 import { isDeepStrictEqual } from 'node:util'
-import { LiveManager, token, type Class, type LiveEffects } from '@orieljs/contracts'
+import { LiveManager, Session, token, type Class, type LiveEffects } from '@orieljs/contracts'
 import { Container, currentContainer, inject } from '@orieljs/container'
 import { stateOf, type Component } from './Component'
+import { trackFlash } from './flash'
 import { escapeAttribute } from './html'
 import type { ComponentResult, LiveComponentManager } from './LiveComponentManager'
 
@@ -24,6 +25,17 @@ export const TestRequestScope = token<TestRequestScope>('Testing.RequestScope')
 function requestScope(): TestRequestScope {
   const container = currentContainer() ?? Container.getInstance()
   return container?.bound(TestRequestScope) === true ? container.make(TestRequestScope) : (run) => run()
+}
+
+/** The session of the current scope, when one is bound and resolvable. */
+function currentSession(): Session | undefined {
+  const container = currentContainer()
+  if (container?.bound(Session) !== true) return undefined
+  try {
+    return container.make(Session)
+  } catch {
+    return undefined
+  }
 }
 
 /**
@@ -97,7 +109,14 @@ export class Testable<C extends Component = Component> {
   }
 
   async #update(updates: Record<string, unknown>, calls: Array<{ method: string; params: unknown[] }>): Promise<this> {
-    const result = await this.scope(() => this.manager.updateComponent(this.#snapshot, updates, calls))
+    // As an update request: a status flashed by the action is gone on the next request unless it redirects. The
+    // test's request scope never saves its session, so the flash is forgotten once rendered.
+    const result = await this.scope(async () => {
+      const flashed = trackFlash(currentSession(), { saved: false })
+      const updated = await this.manager.updateComponent(this.#snapshot, updates, calls)
+      flashed(updated.effects.redirect !== undefined)
+      return updated
+    })
     this.#snapshot = JSON.stringify(result.snapshot)
     if (result.html !== undefined) this.#html = result.html
     this.#effects = result.effects

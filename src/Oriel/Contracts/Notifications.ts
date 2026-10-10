@@ -1,4 +1,5 @@
 import { token } from './Container'
+import type { ModelInstance } from './Database'
 
 export interface Notifiable {
   /** e.g. 'mail' → email address, 'database' → the model itself. */
@@ -28,3 +29,26 @@ export interface NotificationDispatcher {
   extend(channel: string, factory: () => NotificationChannel): void
 }
 export const NotificationDispatcher = token<NotificationDispatcher>('Notifications.Dispatcher')
+
+/**
+ * A stored database notification (Laravel's DatabaseNotification model): one row of the `notifications` table, with
+ * its snake_case columns. `user.notifications()`, `unreadNotifications()` and `readNotifications()` query these,
+ * newest first.
+ */
+export interface DatabaseNotification extends ModelInstance {
+  /** A UUID. */
+  readonly id: string
+  /** The notification's class name. */
+  readonly type: string
+  /** What the notification's toDatabase() (or toArray()) returned. */
+  readonly data: Record<string, unknown>
+  read_at: Date | null
+  readonly created_at: Date | null
+  readonly updated_at: Date | null
+  /** Sets read_at to now and saves, unless it is already read. */
+  markAsRead(): Promise<void>
+  /** Clears read_at and saves, unless it is already unread. */
+  markAsUnread(): Promise<void>
+  read(): boolean
+  unread(): boolean
+}

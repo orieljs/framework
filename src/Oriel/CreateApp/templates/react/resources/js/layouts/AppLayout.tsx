@@ -10,10 +10,10 @@ export default function AppLayout({ children }: { children: ReactNode }) {
     <>
       <header>
         <nav aria-label="Main" className="mx-auto flex w-full max-w-page items-center gap-5 px-5 py-5">
-          <NavLink href={route('dashboard')} active={isCurrentRoute('dashboard')}>
+          <NavLink href={route('dashboard')} current={isCurrentRoute('dashboard') && 'page'}>
             Dashboard
           </NavLink>
-          <NavLink href={route('profile.edit')} active={isCurrentRoute('profile.edit', 'password.edit')}>
+          <NavLink href={route('profile.edit')} current={isCurrentRoute('profile.edit', 'password.edit') && 'true'}>
             Settings
           </NavLink>
           <span className="ml-auto text-dim">{auth.user?.name}</span>

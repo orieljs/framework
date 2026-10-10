@@ -1,7 +1,6 @@
 import { Head, route, useForm, type PageProps } from '@orieljs/inertia-react'
 import type { FormEvent } from 'react'
 import Field from '@/components/Field'
-import Status from '@/components/Status'
 import TextLink from '@/components/TextLink'
 import AuthLayout from '@/layouts/AuthLayout'
 
@@ -16,10 +15,8 @@ export default function ForgotPassword({ status }: PageProps<'Auth/ForgotPasswor
   }
 
   return (
-    <AuthLayout title="Forgot password" description="Enter your email to receive a password reset link">
+    <AuthLayout title="Forgot password" description="Enter your email to receive a password reset link" status={status}>
       <Head title="Forgot password" />
-
-      <Status message={status} />
 
       <form className="card grid gap-5" onSubmit={submit}>
         <Field

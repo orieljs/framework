@@ -2,6 +2,11 @@ import { token } from './Container'
 
 /** Options a job class may declare as public fields. Their presence (or implementing ShouldQueue) makes things queueable. */
 export interface ShouldQueue {
+  /**
+   * Marks the class as queued at run time: `implements ShouldQueue` leaves no trace once compiled, so the interface
+   * asks for `readonly shouldQueue = true`. Jobs, listeners, mailables and notifications carrying it are queued.
+   */
+  readonly shouldQueue: true
   connection?: string
   queue?: string
   /** Seconds. */

@@ -1,5 +1,5 @@
-import { type ApplicationRef, type EnvironmentProviders, type Provider, provideZonelessChangeDetection, signal } from '@angular/core'
-import { createApplication } from '@angular/platform-browser'
+import { type ApplicationRef, DOCUMENT, type EnvironmentProviders, inject, type Provider, provideZonelessChangeDetection, signal } from '@angular/core'
+import { createApplication, Title } from '@angular/platform-browser'
 import { config, getInitialPageFromDOM, router, setupProgress, type CreateInertiaAppOptions, type Page, type ProgressOptions } from '@inertiajs/core'
 import { INERTIA_APP, InertiaAppComponent } from './app.component.js'
 import { INERTIA_PAGE } from './page.js'
@@ -22,6 +22,23 @@ export interface InertiaAppOptions {
   progress?: ProgressOptions | false
   /** Inertia defaults (`form.recentlySuccessfulDuration`, `prefetch.cacheFor`, …). */
   defaults?: CoreOptions['defaults']
+  /**
+   * Formats every title the pages set with Angular's `Title.setTitle()`, like Inertia's title callback: for example
+   * `(title) => (title ? title + ' – My App' : 'My App')`. An app's own `Title` provider (in `providers`) replaces
+   * this one and turns the callback off.
+   */
+  title?: (title: string) => string
+}
+
+/** Angular's Title service, with each title passed through createInertiaApp's `title` callback first. */
+class FormattedTitle extends Title {
+  constructor(private readonly format: (title: string) => string) {
+    super(inject(DOCUMENT))
+  }
+
+  override setTitle(title: string): void {
+    super.setTitle(this.format(title))
+  }
 }
 
 const componentOf = (module: PageModule): PageComponent => (typeof module === 'function' ? module : module.default)
@@ -32,7 +49,7 @@ const componentOf = (module: PageModule): PageComponent => (typeof module === 'f
  * Resolves to the Angular application (`app.destroy()` unmounts it).
  */
 export async function createInertiaApp(options: InertiaAppOptions = {}): Promise<ApplicationRef> {
-  const { id = 'app', resolve, providers = [], progress = {}, defaults = {} } = options
+  const { id = 'app', resolve, providers = [], progress = {}, defaults = {}, title } = options
   if (resolve === undefined) throw new Error('createInertiaApp() needs `resolve`, or `pages` with the Oriel Vite plugin.')
   config.replace(defaults)
   const resolveComponent = async (name: string, page?: Page) => componentOf(await resolve(name, page))
@@ -46,6 +63,7 @@ export async function createInertiaApp(options: InertiaAppOptions = {}): Promise
       provideZonelessChangeDetection(),
       { provide: INERTIA_PAGE, useValue: signal<Page>(initialPage) },
       { provide: INERTIA_APP, useValue: { initialComponent, resolveComponent } },
+      ...(title === undefined ? [] : [{ provide: Title, useFactory: () => new FormattedTitle(title) }]),
       ...providers,
     ],
   })

@@ -34,8 +34,10 @@ interface PasswordForm {
             placeholder="Current password"
             [value]="form.data.current_password"
             (input)="form.setData('current_password', currentPasswordInput.value)"
+            [attr.aria-invalid]="form.errors.current_password ? 'true' : null"
+            [attr.aria-describedby]="form.errors.current_password ? 'current_password-error' : null"
           />
-          <input-error [message]="form.errors.current_password" />
+          <input-error [id]="'current_password-error'" [message]="form.errors.current_password" />
         </div>
         <div class="field">
           <label class="label" for="password">New password</label>
@@ -49,8 +51,10 @@ interface PasswordForm {
             placeholder="New password"
             [value]="form.data.password"
             (input)="form.setData('password', passwordInput.value)"
+            [attr.aria-invalid]="form.errors.password ? 'true' : null"
+            [attr.aria-describedby]="form.errors.password ? 'password-error' : null"
           />
-          <input-error [message]="form.errors.password" />
+          <input-error [id]="'password-error'" [message]="form.errors.password" />
         </div>
         <div class="field">
           <label class="label" for="password_confirmation">Confirm password</label>
@@ -64,14 +68,14 @@ interface PasswordForm {
             placeholder="Confirm password"
             [value]="form.data.password_confirmation"
             (input)="form.setData('password_confirmation', confirmationInput.value)"
+            [attr.aria-invalid]="form.errors.password_confirmation ? 'true' : null"
+            [attr.aria-describedby]="form.errors.password_confirmation ? 'password_confirmation-error' : null"
           />
-          <input-error [message]="form.errors.password_confirmation" />
+          <input-error [id]="'password_confirmation-error'" [message]="form.errors.password_confirmation" />
         </div>
         <div class="flex items-center gap-5">
           <button type="submit" class="btn" [disabled]="form.processing">Save password</button>
-          @if (form.recentlySuccessful) {
-            <p role="status" class="status">Saved</p>
-          }
+          <p role="status" class="status">{{ form.recentlySuccessful ? 'Saved' : '' }}</p>
         </div>
       </form>
     </section>

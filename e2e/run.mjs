@@ -3,10 +3,12 @@
 // it, sets the key, migrates and builds), run its typecheck and its own tests, reset the database, serve it (and its
 // SSR server), wait for /up, run the kit's Playwright project, and stop the servers by listening PID.
 //
-//   pnpm e2e [--kit=react,vue] [--runtime=node|bun] [--pm=pnpm|npm|bun] [--jobs=1|2] [--packs=<dir>] [--work=<dir>]
+//   pnpm e2e [--kit=react,vue] [--runtime=node|bun] [--pm=pnpm|npm|bun|yarn] [--jobs=1|2] [--packs=<dir>] [--work=<dir>]
+//            [--installer=create-oriel-app|@orieljs/create]
 //
 // --packs uses tarballs packed earlier (CI); otherwise scripts/pack-local.mjs builds and packs the workspace.
-// --work is where the apps go (default .e2e-work). Ports come from e2e/kits.json.
+// --work is where the apps go (default .e2e-work). Ports come from e2e/kits.json. --installer=@orieljs/create
+// generates the apps through `npm create @orieljs`'s bin, which runs the create-oriel-app installed beside it.
 import { execFileSync, spawn } from 'node:child_process'
 import { existsSync, mkdirSync, openSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { join, resolve } from 'node:path'
@@ -25,6 +27,7 @@ const runtime = options.runtime ?? 'node'
 const pm = options.pm ?? 'pnpm'
 const jobs = Number(options.jobs ?? 1)
 const work = resolve(root, options.work ?? '.e2e-work')
+const installerName = options.installer ?? 'create-oriel-app'
 
 const fail = (message) => {
   console.error(`pnpm e2e: ${message}`)
@@ -34,17 +37,29 @@ for (const name of names) if (!kits[name]) fail(`unknown kit "${name}" (kits: ${
 if (!['node', 'bun'].includes(runtime)) fail('--runtime is node or bun.')
 if (!['pnpm', 'npm', 'bun', 'yarn'].includes(pm)) fail('--pm is pnpm, npm, bun or yarn.')
 if (!(jobs >= 1 && jobs <= 4)) fail('--jobs is 1 to 4.')
+if (!['create-oriel-app', '@orieljs/create'].includes(installerName)) fail('--installer is create-oriel-app or @orieljs/create.')
 
 // 1. The packs: built and packed here, or given (CI downloads them).
 const packs = options.packs ? resolve(root, options.packs) : join(root, '.oriel-packs')
 if (!options.packs) execFileSync('node', [join(root, 'scripts/pack-local.mjs')], { cwd: root, stdio: 'inherit' })
-const installerTarball = existsSync(packs) ? readdirSync(packs).find((file) => /^create-oriel-app-.+\.tgz$/.test(file)) : undefined
-if (!installerTarball) fail(`no create-oriel-app tarball in ${packs}.`)
+/** The tarball `pnpm pack` wrote for a package: create-oriel-app-<version>.tgz, orieljs-create-<version>.tgz. */
+const tarball = (name) => {
+  const pattern = new RegExp(`^${name.replace(/^@/, '').replace('/', '-')}-\\d+\\.\\d+\\.\\d+.*\\.tgz$`)
+  const file = existsSync(packs) ? readdirSync(packs).find((entry) => pattern.test(entry)) : undefined
+  if (!file) fail(`no ${name} tarball in ${packs}.`)
+  return join(packs, file)
+}
 mkdirSync(work, { recursive: true })
 const installerDir = join(work, '.installer')
 rmSync(installerDir, { recursive: true, force: true })
 mkdirSync(installerDir)
-execFileSync('tar', ['-xzf', join(packs, installerTarball), '-C', installerDir])
+execFileSync('tar', ['-xzf', tarball(installerName), '-C', installerDir])
+if (installerName === '@orieljs/create') {
+  // Its one dependency, where a package manager installs it: the package's own node_modules.
+  const dependency = join(installerDir, 'package/node_modules/create-oriel-app')
+  mkdirSync(dependency, { recursive: true })
+  execFileSync('tar', ['-xzf', tarball('create-oriel-app'), '-C', dependency, '--strip-components=1'])
+}
 const installer = join(installerDir, 'package/dist/index.js')
 
 /** `<pm> run <script> <args>`: npm needs `--` before the script's own arguments. */
@@ -62,10 +77,12 @@ function exec(name, dir, [command, args], env = process.env) {
   })
 }
 
-/** Stops whatever listens on these ports (never pkill: other servers on this machine are not ours). */
-function stop(ports) {
+/** Stops whatever listens on these ports (never pkill: other servers on this machine are not ours), then waits up to 10 s for them to close. */
+async function stop(ports) {
   const flags = ports.flatMap((port) => ['-i', `tcp:${port}`])
+  const listening = () => execFileSync('sh', ['-c', `lsof -t -sTCP:LISTEN ${flags.join(' ')}; true`], { encoding: 'utf8' }).trim() !== ''
   execFileSync('sh', ['-c', `lsof -t -sTCP:LISTEN ${flags.join(' ')} | xargs kill 2>/dev/null; true`])
+  for (let i = 0; i < 40 && listening(); i++) await sleep(250)
 }
 
 /**
@@ -89,7 +106,7 @@ async function runKit(name) {
   const servers = []
   let spawnFailure
   try {
-    stop(ports)
+    await stop(ports)
     rmSync(dir, { recursive: true, force: true })
     // 2. Generate, install, key:generate, migrate and build: the installer, run the way users run it.
     await exec(name, work, ['node', [installer, name, kit.flag, `--pm=${pm}`, '--install', '--no-git']], { ...process.env, CI: '1', ORIEL_PACKAGES_DIR: packs })
@@ -129,7 +146,7 @@ async function runKit(name) {
     if (kit.ssrPort) start(oriel('inertia:start-ssr', ...(runtime === 'bun' ? ['--runtime=bun'] : [])), 'ssr.log')
     let up = false
     for (let i = 0; i < 120 && !up && !spawnFailure; i++) {
-      up = (await fetch(`http://127.0.0.1:${kit.port}/up`).catch(() => undefined))?.ok === true
+      up = (await fetch(`http://127.0.0.1:${kit.port}/up`, { signal: AbortSignal.timeout(5000) }).catch(() => undefined))?.ok === true
       if (!up) await sleep(500)
     }
     if (spawnFailure) throw new Error(spawnFailure)
@@ -151,7 +168,7 @@ async function runKit(name) {
   } finally {
     // 8. Stop the servers: the processes started here, then whatever still listens on their ports.
     for (const server of servers) server.kill()
-    stop(ports)
+    await stop(ports)
   }
 }
 
@@ -162,6 +179,6 @@ await Promise.all(
     while (queue.length > 0) results.push(await runKit(queue.shift()))
   }),
 )
-console.log(`\nKits on ${runtime} with ${pm}:`)
+console.log(`\nKits on ${runtime} with ${pm} (${installerName}):`)
 for (const r of results) console.log(`  ${r.ok ? 'pass' : 'FAIL'}  ${r.name.padEnd(8)} ${String(r.seconds).padStart(4)} s${r.ok ? '' : `  (${r.step})`}`)
 process.exit(results.every((r) => r.ok) ? 0 : 1)

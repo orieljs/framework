@@ -88,6 +88,21 @@ export const MESSAGES = {
   wrongPassword: 'The password is incorrect.',
 } as const
 
+/** Each page's own title (its Head, `<svelte:head>`, Angular's Title or Live's `static title`). */
+export const TITLES = {
+  login: 'Log in',
+  register: 'Register',
+  forgotPassword: 'Forgot password',
+  resetPassword: 'Reset password',
+  verifyEmail: 'Email verification',
+  dashboard: 'Dashboard',
+  profile: 'Profile settings',
+  password: 'Password settings',
+} as const
+
+/** The document title: the page's title, an en dash, the app's name (VITE_APP_NAME, or config `app.name` in Live). */
+export const tabTitle = (title: string, appName: string): string => `${title} – ${appName}`
+
 /** The mail subjects the specs open from the mail log. */
 export const MAIL_SUBJECTS = {
   verifyEmail: 'Verify Email Address',

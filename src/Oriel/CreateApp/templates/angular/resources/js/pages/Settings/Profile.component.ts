@@ -35,8 +35,10 @@ interface ProfileForm {
             required
             [value]="form.data.name"
             (input)="form.setData('name', nameInput.value)"
+            [attr.aria-invalid]="form.errors.name ? 'true' : null"
+            [attr.aria-describedby]="form.errors.name ? 'name-error' : null"
           />
-          <input-error [message]="form.errors.name" />
+          <input-error [id]="'name-error'" [message]="form.errors.name" />
         </div>
         <div class="field">
           <label class="label" for="email">Email address</label>
@@ -51,23 +53,21 @@ interface ProfileForm {
             required
             [value]="form.data.email"
             (input)="form.setData('email', emailInput.value)"
+            [attr.aria-invalid]="form.errors.email ? 'true' : null"
+            [attr.aria-describedby]="form.errors.email ? 'email-error' : null"
           />
-          <input-error [message]="form.errors.email" />
+          <input-error [id]="'email-error'" [message]="form.errors.email" />
         </div>
         @if (mustVerifyEmail() && page().props.auth.user?.email_verified_at === null) {
           <p class="text-ash">
             Your email address is unverified.
             <button oLink [href]="route('verification.send')" method="post" class="link">Click here to re-send the verification email.</button>
           </p>
-          @if (status() === 'verification-link-sent') {
-            <p role="status" class="status">A new verification link has been sent to your email address.</p>
-          }
+          <p role="status" class="status">{{ status() === 'verification-link-sent' ? 'A new verification link has been sent to your email address.' : '' }}</p>
         }
         <div class="flex items-center gap-5">
           <button type="submit" class="btn" [disabled]="form.processing">Save</button>
-          @if (form.recentlySuccessful) {
-            <p role="status" class="status">Saved</p>
-          }
+          <p role="status" class="status">{{ form.recentlySuccessful ? 'Saved' : '' }}</p>
         </div>
       </form>
     </section>

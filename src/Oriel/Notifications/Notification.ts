@@ -7,7 +7,7 @@ import {
 } from '@orieljs/contracts'
 import { facade } from '@orieljs/support'
 import { toNotifiableList } from './Dispatcher'
-import { resolveDispatcher } from './Notifiable'
+import { resolveDispatcher } from './RoutesNotifications'
 
 /**
  * Mirrors Laravel's Illuminate\Notifications\Notification: override via(), and whichever toXxx() the channels

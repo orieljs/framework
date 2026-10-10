@@ -29,7 +29,7 @@ const ROUTE_SOURCES = /^(routes\/|app\/Http\/Controllers\/)/
 /**
  * Keeps resources/js/oriel/{pages.d.ts,routes.ts} current: once when Vite starts (serve and build), then on every
  * change to the server code in dev. Skipped under Vitest, and in an SSR build: `vite build && vite build --ssr` has
- * just written them in the client build.
+ * just written them in the client build, and `vite build --app` writes them in its client environment.
  */
 export function typesPlugin(options: TypesOptions, run: CommandRunner = runCommand): Plugin {
   let root = process.cwd()
@@ -54,7 +54,7 @@ export function typesPlugin(options: TypesOptions, run: CommandRunner = runComma
       ssrBuild = config.command === 'build' && Boolean(config.build?.ssr)
     },
     async buildStart() {
-      if (process.env.VITEST !== undefined || ssrBuild) return
+      if (process.env.VITEST !== undefined || ssrBuild || this.environment?.config.consumer === 'server') return
       await Promise.all([pages((message) => this.warn(message)), routes()])
     },
     configureServer(server) {

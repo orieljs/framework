@@ -31,8 +31,10 @@ interface DeleteUserForm {
             placeholder="Password"
             [value]="form.data.password"
             (input)="form.setData('password', passwordInput.value)"
+            [attr.aria-invalid]="form.errors.password ? 'true' : null"
+            [attr.aria-describedby]="form.errors.password ? 'password-error' : null"
           />
-          <input-error [message]="form.errors.password" />
+          <input-error [id]="'password-error'" [message]="form.errors.password" />
         </div>
         <button type="submit" class="btn btn-danger" [disabled]="form.processing">Delete account</button>
       </form>

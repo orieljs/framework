@@ -1,7 +1,9 @@
-import { ConfigRepository, Router } from '@orieljs/framework/contracts'
+import { ConfigRepository, CurrentRoute, Router } from '@orieljs/framework/contracts'
 import type { HttpRequest, Next } from '@orieljs/framework/contracts'
-import { LiveError, persistentMiddleware } from '@orieljs/live'
+import { LiveError, PERSISTENT_MIDDLEWARE, persistentMiddleware, type PersistentMiddleware } from '@orieljs/live'
+import { BaseRouter, orderForBindings, resolveMiddleware } from '@orieljs/routing'
 import { beforeEach, describe, expect, test } from 'vitest'
+import { persistentPass, throughMiddleware } from '../../src/Oriel/Live/persistent'
 import { Account, Reveal, testUser, withoutUserTable } from './support/accounts'
 import { LiveTest, postUpdate, snapshotOf, snapshotsOf } from './support/LiveTest'
 
@@ -104,6 +106,28 @@ describe("an update re-applies its page route's auth middleware", () => {
     expect(Account.calls).toEqual([])
   })
 
+  test("a middleware that throws puts the update's own route back, and the update never runs", async () => {
+    class Deny {
+      async handle(): Promise<Response> {
+        throw new Error('denied')
+      }
+    }
+    const router = t.app.make(Router)
+    router.aliasMiddleware('deny', Deny)
+    router.get('/denied', Account).middleware('deny')
+    const pass = persistentPass(router, ['deny'], 'GET', 'denied')
+    const scope = t.app.createScope()
+    const original: CurrentRoute = { route: router.post('/elsewhere', Account), parameters: {}, middleware: [] }
+    scope.instance(CurrentRoute, original)
+    let ran = false
+    const update = async () => {
+      ran = true
+    }
+    await expect(scope.run(() => throughMiddleware(scope, {} as HttpRequest, pass!, update))).rejects.toThrow('denied')
+    expect(ran).toBe(false)
+    expect(scope.make(CurrentRoute)).toBe(original)
+  })
+
   test('a tampered snapshot is rejected before its page path picks the middleware', async () => {
     t.actingAs(testUser())
     const snapshot = await page('/account')
@@ -137,6 +161,53 @@ describe('persistentMiddleware()', () => {
     expect(persistentMiddleware(router, ['auth'], 'POST', 'admin')).toEqual([])
   })
 
+  test("auth and guest come first, then the rest in route order, as Routing runs them around binding", () => {
+    const router = t.app.make(Router)
+    router.get('/reports/{report}', Account).middleware('can:view,report', 'verified', 'guest:web', 'auth')
+    const names = persistentMiddleware(router, PERSISTENT_MIDDLEWARE, 'GET', 'reports/9').map(({ cls, parameters }) => [cls.name, ...parameters].join(':'))
+    expect(names).toEqual(['RedirectIfAuthenticated:web', 'Authenticate', 'Authorize:view:report', 'EnsureEmailIsVerified'])
+  })
+
+  test("orders and binds like Routing's own dispatch (orderForBindings), route by route", () => {
+    class Mark {
+      async handle(request: HttpRequest, next: Next) {
+        return next(request)
+      }
+    }
+    const router = t.app.make(Router)
+    expect(router).toBeInstanceOf(BaseRouter)
+    const base = router as BaseRouter
+    // A persistent alias whose class is also in the web group: Routing runs it before binding wherever a route lists it.
+    base.aliasMiddleware('mark', Mark).pushMiddlewareToGroup('web', Mark)
+    const persistent = [...PERSISTENT_MIDDLEWARE, 'mark']
+    const routes = {
+      'reports/9': base.get('/reports/{report}', Account).middleware('can:view,report', 'verified', 'guest:web', 'auth'),
+      'marked/9': base.get('/marked/{report}', Account).middleware('web', 'can:view,report', 'mark:late', 'verified'),
+    }
+    const aliases = base.getMiddleware()
+    const kept = new Set(persistent.map((name) => aliases[name]))
+    const live = (entries: readonly PersistentMiddleware[]) => entries.filter((entry) => kept.has(entry.cls)).map(({ cls, parameters }) => [cls.name, ...parameters].join(':'))
+    for (const [path, route] of Object.entries(routes)) {
+      const resolved = resolveMiddleware(route.gatherMiddleware(), route.excludedMiddleware(), aliases, base.getMiddlewareGroups())
+      const routing = orderForBindings(base, resolved)
+      const pass = persistentPass(base, persistent, 'GET', path)
+      expect(pass?.route).toBe(route)
+      // Each route lists a persistent middleware that Routing moves, so its own order would not pass.
+      expect(live(routing.middleware)).not.toEqual(live(resolved))
+      expect(live(pass!.middleware)).toEqual(live(routing.middleware))
+      expect(pass!.at).toBe(live(routing.middleware.slice(0, routing.at)).length)
+    }
+  })
+
+  test('PERSISTENT_MIDDLEWARE re-applies auth, verified, guest and can', () => {
+    expect(PERSISTENT_MIDDLEWARE).toEqual(['auth', 'verified', 'guest', 'can'])
+  })
+
+  test('a router without substituteBindings fails closed', () => {
+    const router = { getRoutesByMatchOrder: () => [], getPatterns: () => ({}), getPatternVersion: () => 0, getMiddleware: () => ({}), getMiddlewareGroups: () => ({}) }
+    expect(() => persistentMiddleware(router as never, ['auth'], 'GET', '/')).toThrow(LiveError)
+  })
+
   test('another router implementation fails closed', () => {
     expect(() => persistentMiddleware({ getMiddlewareGroups: () => ({}) } as never, ['auth'], 'GET', '/')).toThrow(LiveError)
   })
@@ -148,7 +219,7 @@ describe('persistentMiddleware()', () => {
 
   test('a route without gatherMiddleware fails closed', () => {
     const route = { methods: ['GET'], match: () => ({}), excludedMiddleware: () => [] }
-    const router = { getRoutesByMatchOrder: () => [route], getPatterns: () => ({}), getPatternVersion: () => 0, getMiddleware: () => ({}), getMiddlewareGroups: () => ({}) }
+    const router = { getRoutesByMatchOrder: () => [route], getPatterns: () => ({}), getPatternVersion: () => 0, getMiddleware: () => ({}), getMiddlewareGroups: () => ({}), substituteBindings: async () => ({}) }
     expect(() => persistentMiddleware(router as never, ['auth'], 'GET', '/')).toThrow(LiveError)
   })
 })

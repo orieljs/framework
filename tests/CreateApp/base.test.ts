@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, test } from 'vitest'
-import { kitAllowBuilds } from '../../src/Oriel/CreateApp/compose'
+import { kitAcceptPeers, kitAllowBuilds } from '../../src/Oriel/CreateApp/compose'
 import { KITS } from '../../src/Oriel/CreateApp/kits'
 
 const templates = join(import.meta.dirname, '../../src/Oriel/CreateApp/templates')
@@ -9,6 +9,10 @@ const base = (path: string) => join(templates, 'base', path)
 
 test("every kit allows esbuild's install script and not better-sqlite3's (its prebuilt binaries work)", () => {
   for (const layers of Object.values(KITS)) expect(kitAllowBuilds(templates, layers)).toMatchObject({ esbuild: true, 'better-sqlite3': false })
+})
+
+test("the Angular kit's @angular/build takes the app's vitest 5 for its vitest 4 peer; no other kit needs a rule", () => {
+  for (const [kit, layers] of Object.entries(KITS)) expect(kitAcceptPeers(templates, layers), kit).toEqual(kit === 'angular' ? { '@angular/build': ['vitest'] } : {})
 })
 
 test("generated apps carry no Oriel license: the app's code is the user's (the skeleton mirror adds it)", () => {

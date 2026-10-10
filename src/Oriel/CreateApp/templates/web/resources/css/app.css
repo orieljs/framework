@@ -117,13 +117,15 @@
   .error {
     @apply text-alarm-red;
   }
+  /* A status region stays in the page so screen readers announce its text; empty, it takes no room in the layout. */
   .status {
-    @apply text-neon-green;
+    @apply text-neon-green empty:absolute;
   }
   .link {
     @apply cursor-pointer text-glow-violet no-underline hover:text-lilac-mist active:text-deep-violet;
   }
+  /* aria-current="page" marks the link to this page, aria-current="true" the link to its section (Settings). */
   .nav-link {
-    @apply cursor-pointer text-fog no-underline hover:text-pure-white aria-[current=page]:text-glow-violet;
+    @apply cursor-pointer text-fog no-underline hover:text-pure-white aria-[current=page]:text-glow-violet aria-[current=true]:text-glow-violet;
   }
 }

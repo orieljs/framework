@@ -1,7 +1,6 @@
 import { Component, request, route } from '@orieljs/framework'
 import type { User } from '../../Models/User'
 import AuthPage from '../../../resources/views/components/auth-page'
-import Status from '../../../resources/views/components/status'
 import Logout from '../Actions/Logout'
 
 export default class VerifyEmail extends Component {
@@ -39,11 +38,15 @@ export default class VerifyEmail extends Component {
 
   render() {
     return (
-      <AuthPage title="Verify email" description="Please verify your email address by clicking on the link we just emailed to you.">
-        {request().session().get('status') === 'verification-link-sent' ? (
-          <Status message="A new verification link has been sent to the email address you provided during registration." />
-        ) : null}
-
+      <AuthPage
+        title="Verify email"
+        description="Please verify your email address by clicking on the link we just emailed to you."
+        status={
+          request().session().get('status') === 'verification-link-sent'
+            ? 'A new verification link has been sent to the email address you provided during registration.'
+            : undefined
+        }
+      >
         <form class="card grid gap-5" o:submit="sendVerification">
           <button type="submit" class="btn w-full">
             Resend verification email

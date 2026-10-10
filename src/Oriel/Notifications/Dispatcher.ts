@@ -13,14 +13,14 @@ import { SendQueuedNotifications } from './Jobs/SendQueuedNotifications'
 import { SHOULD_QUEUE } from './symbols'
 
 /**
- * Matches the Queue/Bus protocol's `isQueueable()` exactly: true when the notification carries
- * `SHOULD_QUEUE === true`, or has a defined value for any of ShouldQueue's fields, or declares a
- * `uniqueId()`/`retryUntil()` method (same rule as Mail's `isQueueableMailable`). `implements ShouldQueue` itself
- * leaves no runtime trace. Call sendNow() explicitly to bypass this for a notification with none of these.
+ * Matches the Queue/Bus protocol's `isQueueable()` exactly: true when the notification carries ShouldQueue's
+ * `shouldQueue: true` or `SHOULD_QUEUE === true`, or has a defined value for any of ShouldQueue's fields, or
+ * declares a `uniqueId()`/`retryUntil()` method (same rule as Mail's `isQueueableMailable`). Call sendNow() to send
+ * a queueable notification right away.
  */
 function isQueueableNotification(notification: Notification): boolean {
   const record = notification as unknown as Record<PropertyKey, unknown>
-  if (record[SHOULD_QUEUE] === true) return true
+  if (record.shouldQueue === true || record[SHOULD_QUEUE] === true) return true
   return (
     record.connection !== undefined ||
     record.queue !== undefined ||

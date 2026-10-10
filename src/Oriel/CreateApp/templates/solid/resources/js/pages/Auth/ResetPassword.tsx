@@ -1,6 +1,7 @@
 import { Head, route, useForm, type PageProps } from '@orieljs/inertia-solid'
-import InputError from '../../components/InputError'
-import AuthLayout from '../../layouts/AuthLayout'
+import { onMount } from 'solid-js'
+import InputError from '@/components/InputError'
+import AuthLayout from '@/layouts/AuthLayout'
 
 interface ResetPasswordForm {
   token: string
@@ -10,6 +11,10 @@ interface ResetPasswordForm {
 }
 
 export default function ResetPassword(props: PageProps<'Auth/ResetPassword'>) {
+  let passwordInput!: HTMLInputElement
+  // autofocus applies on a document load only: focus the field after a visit from another page too.
+  onMount(() => passwordInput.focus())
+
   const form = useForm<ResetPasswordForm>({
     token: props.token,
     email: props.email,
@@ -42,8 +47,10 @@ export default function ResetPassword(props: PageProps<'Auth/ResetPassword'>) {
             readonly
             value={form.data.email}
             onInput={(event) => form.setData('email', event.currentTarget.value)}
+            aria-invalid={form.errors.email ? 'true' : undefined}
+            aria-describedby={form.errors.email ? 'email-error' : undefined}
           />
-          <InputError message={form.errors.email} />
+          <InputError id="email-error" message={form.errors.email} />
         </div>
 
         <div class="field">
@@ -58,10 +65,13 @@ export default function ResetPassword(props: PageProps<'Auth/ResetPassword'>) {
             autocomplete="new-password"
             placeholder="Password"
             autofocus
+            ref={passwordInput}
             value={form.data.password}
             onInput={(event) => form.setData('password', event.currentTarget.value)}
+            aria-invalid={form.errors.password ? 'true' : undefined}
+            aria-describedby={form.errors.password ? 'password-error' : undefined}
           />
-          <InputError message={form.errors.password} />
+          <InputError id="password-error" message={form.errors.password} />
         </div>
 
         <div class="field">
@@ -77,8 +87,10 @@ export default function ResetPassword(props: PageProps<'Auth/ResetPassword'>) {
             placeholder="Confirm password"
             value={form.data.password_confirmation}
             onInput={(event) => form.setData('password_confirmation', event.currentTarget.value)}
+            aria-invalid={form.errors.password_confirmation ? 'true' : undefined}
+            aria-describedby={form.errors.password_confirmation ? 'password_confirmation-error' : undefined}
           />
-          <InputError message={form.errors.password_confirmation} />
+          <InputError id="password_confirmation-error" message={form.errors.password_confirmation} />
         </div>
 
         <button type="submit" class="btn w-full" disabled={form.processing}>

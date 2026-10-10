@@ -1,7 +1,6 @@
 import { __, Auth, Component, event, Lockout, RateLimiter, request, Route, route, ValidationException } from '@orieljs/framework'
 import AuthPage from '../../../resources/views/components/auth-page'
 import Field from '../../../resources/views/components/field'
-import Status from '../../../resources/views/components/status'
 import TextLink from '../../../resources/views/components/text-link'
 
 export default class Login extends Component {
@@ -61,9 +60,7 @@ export default class Login extends Component {
 
   render() {
     return (
-      <AuthPage title="Log in to your account" description="Enter your email and password below to log in">
-        <Status message={request().session().get<string | undefined>('status')} />
-
+      <AuthPage title="Log in to your account" description="Enter your email and password below to log in" status={request().session().get<string | undefined>('status')}>
         <form class="card grid gap-5" o:submit="login">
           <Field id="email" label="Email address" type="email" autocomplete="email" placeholder="email@example.com" required autofocus error={this.errors.first('email')} />
 

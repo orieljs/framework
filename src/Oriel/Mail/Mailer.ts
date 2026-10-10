@@ -31,14 +31,14 @@ export type QueuedMailableFactory = (
 ) => Job
 
 /**
- * Matches the Queue/Bus protocol's `isQueueable()` exactly: true when the mailable carries
- * `SHOULD_QUEUE === true`, or has a defined value for any of ShouldQueue's fields, or declares a
- * `uniqueId()`/`retryUntil()` method. `implements ShouldQueue` itself leaves no trace at runtime. Call
- * queue()/later() explicitly to queue a mailable that declares none of these.
+ * Matches the Queue/Bus protocol's `isQueueable()` exactly: true when the mailable carries ShouldQueue's
+ * `shouldQueue: true` or `SHOULD_QUEUE === true`, or has a defined value for any of ShouldQueue's fields, or
+ * declares a `uniqueId()`/`retryUntil()` method. Call queue()/later() explicitly to queue a mailable that declares
+ * none of these.
  */
 function isQueueableMailable(mailable: Mailable): boolean {
   const record = mailable as unknown as Record<PropertyKey, unknown>
-  if (record[SHOULD_QUEUE] === true) return true
+  if (record.shouldQueue === true || record[SHOULD_QUEUE] === true) return true
   return (
     record.connection !== undefined ||
     record.queue !== undefined ||

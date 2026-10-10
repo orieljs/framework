@@ -1,13 +1,8 @@
-import {
-  DatabaseManager as DatabaseManagerToken,
-  NotificationDispatcher as NotificationDispatcherToken,
-  type Notification,
-  type NotificationDispatcher,
-} from '@orieljs/contracts'
+import { NotificationDispatcher as NotificationDispatcherToken, type Notification, type NotificationDispatcher } from '@orieljs/contracts'
 import { Container } from '@orieljs/container'
-import { Notifiable, NotificationDispatcherUnavailableError } from '@orieljs/notifications'
+import * as notifications from '@orieljs/notifications'
+import { NotificationDispatcherUnavailableError, RoutesNotifications } from '@orieljs/notifications'
 import { afterEach, expect, test, vi } from 'vitest'
-import { FakeDatabaseManager } from './support/FakeDatabase'
 
 class BaseUser {
   constructor(
@@ -18,7 +13,7 @@ class BaseUser {
     return this.key
   }
 }
-class User extends Notifiable(BaseUser) {}
+class User extends RoutesNotifications(BaseUser) {}
 
 afterEach(() => Container.setInstance(undefined))
 
@@ -62,7 +57,7 @@ test('routeNotificationFor("database") returns the instance itself', () => {
 })
 
 test('a custom routeNotificationForSlack() method wins over the default resolution', () => {
-  class SlackUser extends Notifiable(BaseUser) {
+  class SlackUser extends RoutesNotifications(BaseUser) {
     routeNotificationForSlack() {
       return '#general'
     }
@@ -76,35 +71,8 @@ test('an unknown channel with no default resolution returns undefined', () => {
   expect(user.routeNotificationFor('sms', { via: () => ['sms'] })).toBeUndefined()
 })
 
-test('notifications()/unreadNotifications()/readNotifications() query by class name + getKey()', async () => {
-  const db = new FakeDatabaseManager()
-  const container = new Container()
-  container.instance(DatabaseManagerToken, db)
-  Container.setInstance(container)
-
-  await db.connection().table('notifications').insert({
-    id: 'a',
-    type: 'N',
-    notifiable_type: 'User',
-    notifiable_id: 5,
-    data: '{}',
-    read_at: null,
-    created_at: new Date('2026-01-01'),
-    updated_at: new Date('2026-01-01'),
-  })
-  await db.connection().table('notifications').insert({
-    id: 'b',
-    type: 'N',
-    notifiable_type: 'User',
-    notifiable_id: 5,
-    data: '{}',
-    read_at: new Date('2026-01-02'),
-    created_at: new Date('2026-01-02'),
-    updated_at: new Date('2026-01-02'),
-  })
-
-  const user = new User(5)
-  expect((await user.notifications()).map((n) => n.id)).toEqual(['b', 'a'])
-  expect((await user.unreadNotifications()).map((n) => n.id)).toEqual(['a'])
-  expect((await user.readNotifications()).map((n) => n.id)).toEqual(['b'])
+test('RoutesNotifications only routes and sends: the stored notifications are the database relations', () => {
+  const user = new User(1) as unknown as Record<string, unknown>
+  for (const method of ['notifications', 'unreadNotifications', 'readNotifications']) expect(user[method]).toBeUndefined()
+  for (const name of ['Notifiable', 'fetchNotifications', 'parseStoredDate']) expect(notifications).not.toHaveProperty(name)
 })

@@ -103,6 +103,52 @@ describe('prepareManifest', () => {
     expect(prepareManifest(template, { name: 'blog', pm: { name: 'yarn', version: '4.9.2' }, allowBuilds }).files).toEqual({ '.yarnrc.yml': 'nodeLinker: node-modules\n' })
   })
 
+  test('yarn of an unknown version gets the linker too: Yarn 2+ needs it, and classic Yarn never reads .yarnrc.yml', () => {
+    expect(prepareManifest(template, { name: 'blog', pm: { name: 'yarn' }, allowBuilds }).files).toEqual({ '.yarnrc.yml': 'nodeLinker: node-modules\n' })
+  })
+
+  test('pnpm-workspace.yaml quotes keys that YAML would read as another type', () => {
+    const { files } = prepareManifest(template, { name: 'blog', pm: { name: 'pnpm' }, allowBuilds: { true: true, null: false, yes: true, esbuild: true } })
+    expect(files['pnpm-workspace.yaml']).toBe('allowBuilds:\n  "true": true\n  "null": false\n  "yes": true\n  esbuild: true\n')
+  })
+
+  describe('acceptPeers: a peer dependency takes the app\'s own version (@angular/build 21 asks for vitest 4)', () => {
+    const angular = { ...template, devDependencies: { ...template.devDependencies, '@angular/build': '21.2.26', vitest: '5.0.1' } }
+    const acceptPeers = { '@angular/build': ['vitest'], 'some-plugin': ['not-a-dependency'] }
+
+    test("pnpm: peerDependencyRules.allowedVersions with the app's version, in pnpm-workspace.yaml or the pnpm field", () => {
+      expect(prepareManifest(angular, { name: 'blog', pm: { name: 'pnpm', version: '10.34.5' }, allowBuilds: {}, acceptPeers }).files).toEqual({
+        'pnpm-workspace.yaml': 'peerDependencyRules:\n  allowedVersions:\n    "@angular/build>vitest": "5.0.1"\n',
+      })
+      expect(prepareManifest(angular, { name: 'blog', pm: { name: 'pnpm', version: '9.15.9' }, allowBuilds: {}, acceptPeers }).manifest.pnpm).toEqual({
+        peerDependencyRules: { allowedVersions: { '@angular/build>vitest': '5.0.1' } },
+      })
+    })
+
+    test("npm: an override that points the peer at the app's own dependency, next to the tarballs", () => {
+      expect(prepareManifest(angular, { name: 'blog', pm: { name: 'npm' }, allowBuilds: {}, acceptPeers }).manifest.overrides).toEqual({
+        '@angular/build': { vitest: '$vitest' },
+      })
+      const dir = packs()
+      const { manifest } = prepareManifest(angular, { name: 'blog', pm: { name: 'npm' }, allowBuilds: {}, acceptPeers, packagesDir: dir })
+      expect(manifest.overrides).toMatchObject({ '@angular/build': { vitest: '$vitest' }, '@orieljs/framework': `file:${join(dir, 'orieljs-framework-0.1.0-alpha.4.tgz')}` })
+    })
+
+    test('npm: every accepted peer of one package lands in its override', () => {
+      const app = { ...angular, devDependencies: { ...angular.devDependencies, karma: '6.4.4' } }
+      const { manifest } = prepareManifest(app, { name: 'blog', pm: { name: 'npm' }, allowBuilds: {}, acceptPeers: { '@angular/build': ['vitest', 'karma'] } })
+      expect(manifest.overrides).toEqual({ '@angular/build': { vitest: '$vitest', karma: '$karma' } })
+    })
+
+    test('bun and yarn need nothing; a kit without the setting gets nothing', () => {
+      for (const name of ['bun', 'yarn'] as const) {
+        const { manifest, files } = prepareManifest(angular, { name: 'blog', pm: { name, version: name === 'bun' ? '1.4.2' : '1.22.22' }, allowBuilds: {}, acceptPeers })
+        expect([manifest.overrides, manifest.resolutions, files]).toEqual([undefined, undefined, {}])
+      }
+      expect(prepareManifest(template, { name: 'blog', pm: { name: 'npm' }, allowBuilds: {}, acceptPeers }).manifest.overrides).toBeUndefined()
+    })
+  })
+
   test('the template is not modified', () => {
     const copy = structuredClone(template)
     prepareManifest(template, { name: 'blog', pm: { name: 'bun' }, allowBuilds })

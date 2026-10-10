@@ -1,4 +1,4 @@
-import { Component, inject } from '@angular/core'
+import { afterNextRender, Component, type ElementRef, inject, viewChild } from '@angular/core'
 import { Title } from '@angular/platform-browser'
 import { Link, route, useForm } from '@orieljs/inertia-angular'
 import { InputError } from '@/components/InputError.component'
@@ -32,8 +32,10 @@ interface RegisterForm {
             autofocus
             [value]="form.data.name"
             (input)="form.setData('name', nameInput.value)"
+            [attr.aria-invalid]="form.errors.name ? 'true' : null"
+            [attr.aria-describedby]="form.errors.name ? 'name-error' : null"
           />
-          <input-error [message]="form.errors.name" />
+          <input-error [id]="'name-error'" [message]="form.errors.name" />
         </div>
         <div class="field">
           <label class="label" for="email">Email address</label>
@@ -48,8 +50,10 @@ interface RegisterForm {
             required
             [value]="form.data.email"
             (input)="form.setData('email', emailInput.value)"
+            [attr.aria-invalid]="form.errors.email ? 'true' : null"
+            [attr.aria-describedby]="form.errors.email ? 'email-error' : null"
           />
-          <input-error [message]="form.errors.email" />
+          <input-error [id]="'email-error'" [message]="form.errors.email" />
         </div>
         <div class="field">
           <label class="label" for="password">Password</label>
@@ -64,8 +68,10 @@ interface RegisterForm {
             required
             [value]="form.data.password"
             (input)="form.setData('password', passwordInput.value)"
+            [attr.aria-invalid]="form.errors.password ? 'true' : null"
+            [attr.aria-describedby]="form.errors.password ? 'password-error' : null"
           />
-          <input-error [message]="form.errors.password" />
+          <input-error [id]="'password-error'" [message]="form.errors.password" />
         </div>
         <div class="field">
           <label class="label" for="password_confirmation">Confirm password</label>
@@ -80,8 +86,10 @@ interface RegisterForm {
             required
             [value]="form.data.password_confirmation"
             (input)="form.setData('password_confirmation', confirmationInput.value)"
+            [attr.aria-invalid]="form.errors.password_confirmation ? 'true' : null"
+            [attr.aria-describedby]="form.errors.password_confirmation ? 'password_confirmation-error' : null"
           />
-          <input-error [message]="form.errors.password_confirmation" />
+          <input-error [id]="'password_confirmation-error'" [message]="form.errors.password_confirmation" />
         </div>
         <button type="submit" class="btn w-full" [disabled]="form.processing">Create account</button>
         <p class="text-center text-dim">Already have an account? <a oLink class="link" [href]="route('login')">Log in</a></p>
@@ -93,8 +101,12 @@ export default class Register {
   protected readonly form = useForm<RegisterForm>({ name: '', email: '', password: '', password_confirmation: '' })
   protected readonly route = route
 
+  private readonly nameInput = viewChild.required<ElementRef<HTMLInputElement>>('nameInput')
+
   constructor() {
     inject(Title).setTitle('Register')
+    // autofocus applies on a document load only: focus the field after a visit from another page too.
+    afterNextRender(() => this.nameInput().nativeElement.focus())
   }
 
   protected submit(event: SubmitEvent): void {

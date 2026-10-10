@@ -15,10 +15,10 @@ export default function AppLayout({ title, children }: { title?: string; childre
       <body class="min-h-screen antialiased">
         <header>
           <nav aria-label="Main" class="mx-auto flex w-full max-w-page items-center gap-5 px-5 py-5">
-            <NavLink href={route('dashboard', undefined, false)} active={request().routeIs('dashboard')}>
+            <NavLink href={route('dashboard', undefined, false)} current={request().routeIs('dashboard') && 'page'}>
               Dashboard
             </NavLink>
-            <NavLink href={route('profile.edit', undefined, false)} active={request().routeIs('profile.edit', 'password.edit')}>
+            <NavLink href={route('profile.edit', undefined, false)} current={request().routeIs('profile.edit', 'password.edit') && 'true'}>
               Settings
             </NavLink>
             <span class="ml-auto text-dim">{request().user<User>()?.name}</span>

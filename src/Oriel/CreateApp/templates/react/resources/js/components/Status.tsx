@@ -1,8 +1,11 @@
-/** A status message ("Saved", "A reset link will be sent ..."), announced to screen readers; rendered only when there is one. */
+/**
+ * A status region ("Saved", "A reset link will be sent ..."). It is always rendered, empty until there is a message,
+ * so screen readers announce the message when an update brings it.
+ */
 export default function Status({ message }: { message?: string }) {
-  return message ? (
+  return (
     <p role="status" className="status">
       {message}
     </p>
-  ) : null
+  )
 }

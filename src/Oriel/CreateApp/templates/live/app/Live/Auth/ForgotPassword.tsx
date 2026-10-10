@@ -1,7 +1,6 @@
 import { __, Component, Password, request, route } from '@orieljs/framework'
 import AuthPage from '../../../resources/views/components/auth-page'
 import Field from '../../../resources/views/components/field'
-import Status from '../../../resources/views/components/status'
 import TextLink from '../../../resources/views/components/text-link'
 
 export default class ForgotPassword extends Component {
@@ -23,9 +22,7 @@ export default class ForgotPassword extends Component {
 
   render() {
     return (
-      <AuthPage title="Forgot password" description="Enter your email to receive a password reset link">
-        <Status message={request().session().get<string | undefined>('status')} />
-
+      <AuthPage title="Forgot password" description="Enter your email to receive a password reset link" status={request().session().get<string | undefined>('status')}>
         <form class="card grid gap-5" o:submit="sendPasswordResetLink">
           <Field id="email" label="Email address" type="email" autocomplete="email" placeholder="email@example.com" autofocus error={this.errors.first('email')} />
 

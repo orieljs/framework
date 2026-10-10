@@ -9,21 +9,27 @@ describe('LengthAwarePaginator links (Laravel UrlWindow, 3 on each side)', () =>
     new LengthAwarePaginator([], lastPage * 10, 10, currentPage).linkCollection().map((link) => link.label)
 
   test('13 pages or fewer: every page', () => {
-    expect(labels(1, 3)).toEqual(['&laquo; Previous', '1', '2', '3', 'Next &raquo;'])
+    expect(labels(1, 3)).toEqual(['« Previous', '1', '2', '3', 'Next »'])
     expect(labels(7, 13)).toHaveLength(15)
   })
 
   test('near the start, in the middle and near the end', () => {
-    expect(labels(2, 20)).toEqual(['&laquo; Previous', '1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '...', '19', '20', 'Next &raquo;'])
-    expect(labels(10, 20)).toEqual(['&laquo; Previous', '1', '2', '...', '7', '8', '9', '10', '11', '12', '13', '...', '19', '20', 'Next &raquo;'])
-    expect(labels(19, 20)).toEqual(['&laquo; Previous', '1', '2', '...', '11', '12', '13', '14', '15', '16', '17', '18', '19', '20', 'Next &raquo;'])
+    expect(labels(2, 20)).toEqual(['« Previous', '1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '...', '19', '20', 'Next »'])
+    expect(labels(10, 20)).toEqual(['« Previous', '1', '2', '...', '7', '8', '9', '10', '11', '12', '13', '...', '19', '20', 'Next »'])
+    expect(labels(19, 20)).toEqual(['« Previous', '1', '2', '...', '11', '12', '13', '14', '15', '16', '17', '18', '19', '20', 'Next »'])
+  })
+
+  test('the Previous and Next labels are plain characters, not HTML entities, so a page renders them as text', () => {
+    const links = new LengthAwarePaginator([], 30, 10, 2).linkCollection()
+    expect([links[0]!.label, links.at(-1)!.label]).toEqual(['\u00AB Previous', 'Next \u00BB'])
+    expect(JSON.stringify(links)).not.toMatch(/&\w+;/)
   })
 
   test('the current page is active and the edges have no URL', () => {
     const links = new LengthAwarePaginator([], 30, 10, 1).linkCollection()
-    expect(links[0]).toEqual({ url: null, label: '&laquo; Previous', active: false })
+    expect(links[0]).toEqual({ url: null, label: '« Previous', active: false })
     expect(links[1]).toEqual({ url: '/?page=1', label: '1', active: true })
-    expect(links.at(-1)).toEqual({ url: '/?page=2', label: 'Next &raquo;', active: false })
+    expect(links.at(-1)).toEqual({ url: '/?page=2', label: 'Next »', active: false })
   })
 })
 
@@ -71,11 +77,11 @@ describeEachDriver('pagination and chunking', (driver, config) => {
       last_page: 3,
       last_page_url: '/?page=3',
       links: [
-        { url: '/?page=1', label: '&laquo; Previous', active: false },
+        { url: '/?page=1', label: '« Previous', active: false },
         { url: '/?page=1', label: '1', active: false },
         { url: '/?page=2', label: '2', active: true },
         { url: '/?page=3', label: '3', active: false },
-        { url: '/?page=3', label: 'Next &raquo;', active: false },
+        { url: '/?page=3', label: 'Next »', active: false },
       ],
       next_page_url: '/?page=3',
       path: '/',

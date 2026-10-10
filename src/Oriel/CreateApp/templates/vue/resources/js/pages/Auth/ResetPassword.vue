@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { Head, route, useForm, usePage } from '@orieljs/inertia-vue'
-import InputError from '../../components/InputError.vue'
-import AuthLayout from '../../layouts/AuthLayout.vue'
+import InputError from '@/components/InputError.vue'
+import AuthLayout from '@/layouts/AuthLayout.vue'
 
 const page = usePage<'Auth/ResetPassword'>()
 
@@ -26,8 +26,18 @@ const submit = () => {
     <form class="card grid gap-5" @submit.prevent="submit">
       <div class="field">
         <label class="label" for="email">Email</label>
-        <input id="email" v-model="form.email" class="input" name="email" type="email" autocomplete="email" readonly />
-        <InputError :message="form.errors.email" />
+        <input
+          id="email"
+          v-model="form.email"
+          class="input"
+          name="email"
+          type="email"
+          autocomplete="email"
+          readonly
+          :aria-invalid="form.errors.email ? 'true' : undefined"
+          :aria-describedby="form.errors.email ? 'email-error' : undefined"
+        />
+        <InputError id="email-error" :message="form.errors.email" />
       </div>
 
       <div class="field">
@@ -41,8 +51,11 @@ const submit = () => {
           autocomplete="new-password"
           placeholder="Password"
           autofocus
+          v-focus
+          :aria-invalid="form.errors.password ? 'true' : undefined"
+          :aria-describedby="form.errors.password ? 'password-error' : undefined"
         />
-        <InputError :message="form.errors.password" />
+        <InputError id="password-error" :message="form.errors.password" />
       </div>
 
       <div class="field">
@@ -55,8 +68,10 @@ const submit = () => {
           type="password"
           autocomplete="new-password"
           placeholder="Confirm password"
+          :aria-invalid="form.errors.password_confirmation ? 'true' : undefined"
+          :aria-describedby="form.errors.password_confirmation ? 'password_confirmation-error' : undefined"
         />
-        <InputError :message="form.errors.password_confirmation" />
+        <InputError id="password_confirmation-error" :message="form.errors.password_confirmation" />
       </div>
 
       <button type="submit" class="btn w-full" :disabled="form.processing">Reset password</button>

@@ -3,14 +3,16 @@ import { ServiceProvider } from '@orieljs/support'
 import { BaseRouter } from './BaseRouter'
 import { BaseUrlGenerator } from './BaseUrlGenerator'
 import { RoutingError } from './errors'
-import { healthResponse, loadRoutesFrom } from './routeFiles'
+import { diagnoseHealth } from './health'
+import { loadRoutesFrom } from './routeFiles'
 import { ThrottleRequests } from './ThrottleRequests'
 import { ValidateSignature } from './ValidateSignature'
 
 /**
  * Binds the Router and the UrlGenerator, registers the `signed` and `throttle` middleware, and once the app has booted
- * loads the files given to withRouting(): the health URI, then the web files in the `web` middleware group, then the
- * api files under the api prefix in the `api` group (Laravel's ApplicationBuilder::withRouting).
+ * loads the files given to withRouting(): the health URI (which dispatches DiagnosingHealth), then the web files in the
+ * `web` middleware group, then the api files under the api prefix in the `api` group (Laravel's
+ * ApplicationBuilder::withRouting).
  */
 export class RoutingServiceProvider extends ServiceProvider {
   override register(): void {
@@ -35,7 +37,7 @@ export class RoutingServiceProvider extends ServiceProvider {
       if (!this.app.bound(RoutingPaths)) return
       const { web, api, health, apiPrefix } = this.app.make(RoutingPaths)
       const router = this.app.make(Router)
-      if (health !== undefined) router.get(health, () => healthResponse())
+      if (health !== undefined) router.get(health, () => diagnoseHealth(this.app))
       if (web !== undefined) await router.middleware('web').group(() => this.#load(router, web))
       if (api !== undefined) await router.prefix(apiPrefix).middleware('api').group(() => this.#load(router, api))
     })

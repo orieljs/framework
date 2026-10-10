@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { Head, route, useForm } from '@orieljs/inertia-vue'
 import { ref } from 'vue'
-import HeadingSmall from '../../components/HeadingSmall.vue'
-import InputError from '../../components/InputError.vue'
-import AppLayout from '../../layouts/AppLayout.vue'
-import SettingsLayout from '../../layouts/SettingsLayout.vue'
+import HeadingSmall from '@/components/HeadingSmall.vue'
+import InputError from '@/components/InputError.vue'
+import AppLayout from '@/layouts/AppLayout.vue'
+import SettingsLayout from '@/layouts/SettingsLayout.vue'
 
 const passwordInput = ref<HTMLInputElement | null>(null)
 const currentPasswordInput = ref<HTMLInputElement | null>(null)
@@ -54,8 +54,10 @@ const updatePassword = () => {
               type="password"
               autocomplete="current-password"
               placeholder="Current password"
+              :aria-invalid="form.errors.current_password ? 'true' : undefined"
+              :aria-describedby="form.errors.current_password ? 'current_password-error' : undefined"
             />
-            <InputError :message="form.errors.current_password" />
+            <InputError id="current_password-error" :message="form.errors.current_password" />
           </div>
 
           <div class="field">
@@ -69,8 +71,10 @@ const updatePassword = () => {
               type="password"
               autocomplete="new-password"
               placeholder="New password"
+              :aria-invalid="form.errors.password ? 'true' : undefined"
+              :aria-describedby="form.errors.password ? 'password-error' : undefined"
             />
-            <InputError :message="form.errors.password" />
+            <InputError id="password-error" :message="form.errors.password" />
           </div>
 
           <div class="field">
@@ -83,13 +87,15 @@ const updatePassword = () => {
               type="password"
               autocomplete="new-password"
               placeholder="Confirm password"
+              :aria-invalid="form.errors.password_confirmation ? 'true' : undefined"
+              :aria-describedby="form.errors.password_confirmation ? 'password_confirmation-error' : undefined"
             />
-            <InputError :message="form.errors.password_confirmation" />
+            <InputError id="password_confirmation-error" :message="form.errors.password_confirmation" />
           </div>
 
           <div class="flex items-center gap-5">
             <button type="submit" class="btn" :disabled="form.processing">Save password</button>
-            <p v-if="form.recentlySuccessful" role="status" class="status">Saved</p>
+            <p role="status" class="status">{{ form.recentlySuccessful ? 'Saved' : '' }}</p>
           </div>
         </form>
       </section>

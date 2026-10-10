@@ -1,9 +1,8 @@
 import { Head, route, useForm } from '@orieljs/inertia-solid'
-import { Show } from 'solid-js'
-import HeadingSmall from '../../components/HeadingSmall'
-import InputError from '../../components/InputError'
-import AppLayout from '../../layouts/AppLayout'
-import SettingsLayout from '../../layouts/SettingsLayout'
+import HeadingSmall from '@/components/HeadingSmall'
+import InputError from '@/components/InputError'
+import AppLayout from '@/layouts/AppLayout'
+import SettingsLayout from '@/layouts/SettingsLayout'
 
 interface PasswordForm {
   current_password: string
@@ -62,8 +61,10 @@ export default function Password() {
               placeholder="Current password"
               value={form.data.current_password}
               onInput={(event) => form.setData('current_password', event.currentTarget.value)}
+              aria-invalid={form.errors.current_password ? 'true' : undefined}
+              aria-describedby={form.errors.current_password ? 'current_password-error' : undefined}
             />
-            <InputError message={form.errors.current_password} />
+            <InputError id="current_password-error" message={form.errors.current_password} />
           </div>
 
           <div class="field">
@@ -80,8 +81,10 @@ export default function Password() {
               placeholder="New password"
               value={form.data.password}
               onInput={(event) => form.setData('password', event.currentTarget.value)}
+              aria-invalid={form.errors.password ? 'true' : undefined}
+              aria-describedby={form.errors.password ? 'password-error' : undefined}
             />
-            <InputError message={form.errors.password} />
+            <InputError id="password-error" message={form.errors.password} />
           </div>
 
           <div class="field">
@@ -97,8 +100,10 @@ export default function Password() {
               placeholder="Confirm password"
               value={form.data.password_confirmation}
               onInput={(event) => form.setData('password_confirmation', event.currentTarget.value)}
+              aria-invalid={form.errors.password_confirmation ? 'true' : undefined}
+              aria-describedby={form.errors.password_confirmation ? 'password_confirmation-error' : undefined}
             />
-            <InputError message={form.errors.password_confirmation} />
+            <InputError id="password_confirmation-error" message={form.errors.password_confirmation} />
           </div>
 
           <div class="flex items-center gap-5">
@@ -106,11 +111,9 @@ export default function Password() {
               Save password
             </button>
 
-            <Show when={form.recentlySuccessful}>
-              <p role="status" class="status">
-                Saved
-              </p>
-            </Show>
+            <p role="status" class="status">
+              {form.recentlySuccessful ? 'Saved' : ''}
+            </p>
           </div>
         </form>
       </section>

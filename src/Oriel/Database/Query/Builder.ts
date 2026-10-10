@@ -19,6 +19,7 @@ export type Where =
   | { type: 'in'; column: ColumnRef; values: readonly unknown[] | Builder<unknown>; not: boolean; boolean: WhereBoolean }
   | { type: 'null'; column: ColumnRef; not: boolean; boolean: WhereBoolean }
   | { type: 'between'; column: ColumnRef; values: readonly [unknown, unknown]; not: boolean; boolean: WhereBoolean }
+  | { type: 'like'; column: ColumnRef; value: string; caseSensitive: boolean; not: boolean; boolean: WhereBoolean }
   | { type: 'column'; first: ColumnRef; operator: string; second: ColumnRef; boolean: WhereBoolean }
   | { type: 'nested'; query: Builder<unknown>; not: boolean; boolean: WhereBoolean }
   | { type: 'exists'; query: Builder<unknown>; not: boolean; boolean: WhereBoolean }
@@ -32,6 +33,9 @@ export type Order = { column: ColumnRef; direction: Direction } | { raw: Express
 export type SelectColumn = ColumnRef | { query: Builder<unknown>; as: string }
 
 type NestedCallback<Q> = (query: Q) => unknown
+
+/** The value when()'s callback receives: the condition's type without its falsy members. */
+export type Truthy<V> = Exclude<V, false | 0 | 0n | '' | null | undefined>
 
 /** Pages through a query lazily, one chunk per query (lazy()). */
 async function* chunksOf<T>(query: Builder<T>, chunkSize: number): AsyncGenerator<T> {
@@ -212,6 +216,29 @@ export class Builder<T = Row> implements QueryBuilder<T> {
     return this
   }
 
+  /**
+   * Laravel's whereLike(): the value is the pattern, `%` and `_` included (`whereLike('title', `%${term}%`)`).
+   * Case-insensitive unless caseSensitive: ilike on Postgres, like on MySQL and SQLite (their like already ignores
+   * case: MySQL through the column's collation, SQLite for ASCII letters). Case-sensitive is like on Postgres,
+   * like binary on MySQL and glob on SQLite.
+   */
+  whereLike(column: ColumnRef, value: string, caseSensitive = false, boolean: WhereBoolean = 'and', not = false): this {
+    this.wheres.push({ type: 'like', column, value, caseSensitive, not, boolean })
+    return this
+  }
+
+  orWhereLike(column: ColumnRef, value: string, caseSensitive = false): this {
+    return this.whereLike(column, value, caseSensitive, 'or')
+  }
+
+  whereNotLike(column: ColumnRef, value: string, caseSensitive = false, boolean: WhereBoolean = 'and'): this {
+    return this.whereLike(column, value, caseSensitive, boolean, true)
+  }
+
+  orWhereNotLike(column: ColumnRef, value: string, caseSensitive = false): this {
+    return this.whereNotLike(column, value, caseSensitive, 'or')
+  }
+
   /** Compares two columns: whereColumn('updated_at', '>', 'created_at'). */
   whereColumn(first: ColumnRef, operatorOrSecond: string, second?: ColumnRef, boolean: WhereBoolean = 'and'): this {
     const [operator, other] = second === undefined ? ['=', operatorOrSecond] : [operatorOrSecond, second]
@@ -365,10 +392,31 @@ export class Builder<T = Row> implements QueryBuilder<T> {
     return this
   }
 
-  /** Calls callback(this, value) when value is truthy (or the default callback otherwise). */
-  when<V>(value: V, callback: (query: this, value: V) => unknown, otherwise?: (query: this, value: V) => unknown): this {
-    if (value) callback(this, value)
-    else otherwise?.(this, value)
+  /**
+   * Laravel's when(): callback(query, value) runs when the value is truthy, otherwise(query, value) when it is falsy.
+   * A function value is called with the query first and its result is the value. Truthiness is JavaScript's, so `'0'`
+   * and `[]` are truthy: a `?active=0` filter applies, where Laravel would skip it. Returns the query; what the
+   * callbacks return is ignored.
+   *
+   * @example
+   * Post.query().when(request.query('q'), (query, q) => query.whereLike('title', `%${q}%`))
+   */
+  when<V>(value: (query: this) => V, callback: (query: this, value: Truthy<V>) => unknown, otherwise?: (query: this, value: V) => unknown): this
+  when<V>(value: V, callback: (query: this, value: Truthy<V>) => unknown, otherwise?: (query: this, value: V) => unknown): this
+  when(value: unknown, callback: (query: this, value: unknown) => unknown, otherwise?: (query: this, value: unknown) => unknown): this {
+    const resolved = typeof value === 'function' ? (value as (query: this) => unknown)(this) : value
+    if (resolved) callback(this, resolved)
+    else otherwise?.(this, resolved)
+    return this
+  }
+
+  /** Laravel's unless(): when() with the condition reversed. callback(query, value) runs when the value is falsy. */
+  unless<V>(value: (query: this) => V, callback: (query: this, value: V) => unknown, otherwise?: (query: this, value: Truthy<V>) => unknown): this
+  unless<V>(value: V, callback: (query: this, value: V) => unknown, otherwise?: (query: this, value: Truthy<V>) => unknown): this
+  unless(value: unknown, callback: (query: this, value: unknown) => unknown, otherwise?: (query: this, value: unknown) => unknown): this {
+    const resolved = typeof value === 'function' ? (value as (query: this) => unknown)(this) : value
+    if (!resolved) callback(this, resolved)
+    else otherwise?.(this, resolved)
     return this
   }
 

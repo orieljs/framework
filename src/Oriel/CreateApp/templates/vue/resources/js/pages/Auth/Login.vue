@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { Head, Link, route, useForm, usePage } from '@orieljs/inertia-vue'
-import InputError from '../../components/InputError.vue'
-import AuthLayout from '../../layouts/AuthLayout.vue'
+import InputError from '@/components/InputError.vue'
+import AuthLayout from '@/layouts/AuthLayout.vue'
 
 const page = usePage<'Auth/Login'>()
 
@@ -19,10 +19,8 @@ const submit = () => {
 </script>
 
 <template>
-  <AuthLayout title="Log in to your account" description="Enter your email and password below to log in">
+  <AuthLayout title="Log in to your account" description="Enter your email and password below to log in" :status="page.props.status">
     <Head title="Log in" />
-
-    <p v-if="page.props.status" role="status" class="status">{{ page.props.status }}</p>
 
     <form class="card grid gap-5" @submit.prevent="submit">
       <div class="field">
@@ -37,8 +35,11 @@ const submit = () => {
           placeholder="email@example.com"
           required
           autofocus
+          v-focus
+          :aria-invalid="form.errors.email ? 'true' : undefined"
+          :aria-describedby="form.errors.email ? 'email-error' : undefined"
         />
-        <InputError :message="form.errors.email" />
+        <InputError id="email-error" :message="form.errors.email" />
       </div>
 
       <div class="field">
@@ -55,8 +56,10 @@ const submit = () => {
           autocomplete="current-password"
           placeholder="Password"
           required
+          :aria-invalid="form.errors.password ? 'true' : undefined"
+          :aria-describedby="form.errors.password ? 'password-error' : undefined"
         />
-        <InputError :message="form.errors.password" />
+        <InputError id="password-error" :message="form.errors.password" />
       </div>
 
       <div class="flex items-center gap-3">

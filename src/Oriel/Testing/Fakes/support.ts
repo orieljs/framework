@@ -43,20 +43,20 @@ export function sameJob(actual: object, expected: Target | object): boolean {
   return actual.constructor === expected.constructor && equals({ ...actual }, { ...expected })
 }
 
-/** Bus's ShouldQueue marker (the Queueable base class sets it on its prototype); the same Symbol.for key as 06. */
+/** Bus's ShouldQueue marker (the Queueable base class sets it on its prototype); the same Symbol.for key as Bus's. */
 export const SHOULD_QUEUE = Symbol.for('oriel:bus.shouldQueue')
 const QUEUE_OPTIONS = ['connection', 'queue', 'delay', 'tries', 'backoff', 'timeout'] as const
 
 type Members = Record<PropertyKey, unknown>
 
 /**
- * A verbatim copy of Bus's isQueueable() (06-queue-bus.md; Testing can't import Bus). The rule is read on the
- * instance: the ShouldQueue marker, a value for any ShouldQueue option, or uniqueId()/retryUntil().
+ * A copy of Bus's isQueueable(), read on the instance: ShouldQueue's `shouldQueue: true` (own field or prototype),
+ * the SHOULD_QUEUE symbol, a value for any ShouldQueue option, or uniqueId()/retryUntil().
  */
 export function isQueueable(job: unknown): boolean {
   if (typeof job !== 'object' || job === null) return false
   const members = job as Members
-  if (members[SHOULD_QUEUE] === true) return true
+  if (members.shouldQueue === true || members[SHOULD_QUEUE] === true) return true
   if (QUEUE_OPTIONS.some((option) => members[option] !== undefined)) return true
   return typeof members.uniqueId === 'function' || typeof members.retryUntil === 'function'
 }

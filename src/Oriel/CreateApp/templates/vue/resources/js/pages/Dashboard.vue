@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Head } from '@orieljs/inertia-vue'
-import AppLayout from '../layouts/AppLayout.vue'
+import AppLayout from '@/layouts/AppLayout.vue'
 </script>
 
 <template>

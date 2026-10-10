@@ -77,6 +77,8 @@ export interface ModelInstance {
   getTable(): string
   getRouteKey(): unknown
   getRouteKeyName(): string
+  /** The value stored in a polymorphic `*_type` column for this model: its morph map alias, else its class name. */
+  getMorphClass(): string
   getAttribute<T = unknown>(key: string): T
   setAttribute(key: string, value: unknown): this
   fill(attributes: Row): this
@@ -93,3 +95,17 @@ export interface ModelStatic<M extends ModelInstance = ModelInstance> {
   find(id: unknown): Promise<M | undefined>
   findOrFail(id: unknown): Promise<M>
 }
+
+/**
+ * What decides a paginator's page and the path of its links when the request doesn't (Laravel's
+ * Paginator::currentPageResolver and currentPathResolver, which Livewire's WithPagination replaces). Live binds one for
+ * the application, which answers while a WithPagination component mounts, runs an update's hooks and actions, or
+ * renders. Unbound, or `undefined` from a method, the paginators read the request (`?page=` and its URL).
+ */
+export interface PaginationState {
+  /** The page to show for `pageName` ('page' by default). */
+  currentPage(pageName: string): number | undefined
+  /** The base path of the page links. */
+  currentPath(): string | undefined
+}
+export const PaginationState = token<PaginationState>('Database.PaginationState')

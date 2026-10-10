@@ -1,7 +1,7 @@
-import { AuthenticatableModel, HasApiTokens, Model, Notifiable, type CastDefinition, type HasFactory } from '@orieljs/framework'
+import { AuthenticatableModel, Authorizable, HasApiTokens, Model, Notifiable, type CastDefinition, type HasFactory } from '@orieljs/framework'
 import type UserFactory from '../../database/factories/UserFactory'
 
-export class User extends HasApiTokens(Notifiable(AuthenticatableModel(Model))) {
+export class User extends HasApiTokens(Notifiable(Authorizable(AuthenticatableModel(Model)))) {
   declare static factory: HasFactory<UserFactory>
 
   protected override fillable: string[] = ['name', 'email', 'password']

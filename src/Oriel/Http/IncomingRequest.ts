@@ -110,7 +110,7 @@ export class IncomingRequest implements HttpRequest {
             this.#content = new TextDecoder().decode(bytes)
             this.#body = fromEntries(new URLSearchParams(this.#content).entries())
           } else {
-            this.#parseForm(await new Response(bytes as Uint8Array<ArrayBuffer>, { headers: { 'content-type': this.raw.headers.get('content-type') ?? '' } }).formData())
+            await this.#parseForm(await new Response(bytes as Uint8Array<ArrayBuffer>, { headers: { 'content-type': this.raw.headers.get('content-type') ?? '' } }).formData())
           }
         } catch {
           // A malformed body reads as empty input, as in Laravel.
@@ -139,13 +139,13 @@ export class IncomingRequest implements HttpRequest {
     return isPlainObject(parsed) ? (sanitize(parsed) as Tree) : {}
   }
 
-  #parseForm(form: FormData): void {
+  async #parseForm(form: FormData): Promise<void> {
     const fields: Array<[string, unknown]> = []
     const files: Array<[string, unknown]> = []
     for (const [name, value] of form.entries()) {
       if (typeof value === 'string') fields.push([name, value])
       // A file input left empty arrives as filename="" with no bytes (PHP's UPLOAD_ERR_NO_FILE).
-      else if (!((value.name ?? '') === '' && value.size === 0)) files.push([name, new FormUploadedFile(value)])
+      else if (!((value.name ?? '') === '' && value.size === 0)) files.push([name, await FormUploadedFile.fromFile(value)])
     }
     this.#body = fromEntries(fields)
     this.#files = fromEntries(files)

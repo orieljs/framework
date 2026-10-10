@@ -1,8 +1,13 @@
+/** An uploaded file for rule tests: the client's name and MIME type, a size, and the bytes (zeros unless given). */
 export class FakeUploadedFile {
+  /** How many times the rules read the bytes. */
+  reads = 0
+
   constructor(
     readonly clientName: string,
     readonly mimeType: string,
     readonly size: number,
+    private readonly bytes: Uint8Array = new Uint8Array(size),
   ) {}
 
   extension(): string {
@@ -10,7 +15,8 @@ export class FakeUploadedFile {
   }
 
   async arrayBuffer(): Promise<ArrayBuffer> {
-    return new ArrayBuffer(this.size)
+    this.reads++
+    return this.bytes.slice().buffer
   }
 
   async store(): Promise<string> {

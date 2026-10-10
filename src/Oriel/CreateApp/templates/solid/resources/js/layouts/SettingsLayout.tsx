@@ -1,6 +1,6 @@
 import { route } from '@orieljs/inertia-solid'
 import type { JSX } from 'solid-js'
-import NavLink from '../components/NavLink'
+import NavLink from '@/components/NavLink'
 
 /** The settings pages' heading and tabs, inside AppLayout (`Page.layout = [AppLayout, SettingsLayout]`). */
 export default function SettingsLayout(props: { children?: JSX.Element }) {

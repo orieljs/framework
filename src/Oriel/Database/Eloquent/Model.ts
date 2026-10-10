@@ -8,7 +8,7 @@ import { DatabaseConfigError, LogicError, MassAssignmentError, RelationNotFoundE
 import type { CursorPaginator, Cursor } from '../Pagination/CursorPaginator'
 import type { LengthAwarePaginator } from '../Pagination/LengthAwarePaginator'
 import type { Paginator } from '../Pagination/Paginator'
-import type { Direction } from '../Query/Builder'
+import type { Direction, Truthy } from '../Query/Builder'
 import type { Expression } from '../Query/Expression'
 import { Builder, type EagerLoadSpec, type RelationConstraint } from './Builder'
 import { castGet, castSet, isEquivalent, isJsonCast, type CastDefinition } from './casts'
@@ -332,6 +332,22 @@ export class Model implements ModelInstance {
     return Reflect.apply(query.where, query, args) as ModelBuilder<C>
   }
 
+  /** Post.when(request.query('q'), (query, q) => query.whereLike('title', `%${q}%`)): a new query, then when(). */
+  static when<C extends typeof Model, V>(this: C, value: (query: ModelBuilder<C>) => V, callback: (query: ModelBuilder<C>, value: Truthy<V>) => unknown, otherwise?: (query: ModelBuilder<C>, value: V) => unknown): ModelBuilder<C>
+  static when<C extends typeof Model, V>(this: C, value: V, callback: (query: ModelBuilder<C>, value: Truthy<V>) => unknown, otherwise?: (query: ModelBuilder<C>, value: V) => unknown): ModelBuilder<C>
+  static when<C extends typeof Model>(this: C, ...args: unknown[]): ModelBuilder<C> {
+    const query = this.query()
+    return Reflect.apply(query.when, query, args) as ModelBuilder<C>
+  }
+
+  /** A new query, then unless(): the callback runs when the value is falsy. */
+  static unless<C extends typeof Model, V>(this: C, value: (query: ModelBuilder<C>) => V, callback: (query: ModelBuilder<C>, value: V) => unknown, otherwise?: (query: ModelBuilder<C>, value: Truthy<V>) => unknown): ModelBuilder<C>
+  static unless<C extends typeof Model, V>(this: C, value: V, callback: (query: ModelBuilder<C>, value: V) => unknown, otherwise?: (query: ModelBuilder<C>, value: Truthy<V>) => unknown): ModelBuilder<C>
+  static unless<C extends typeof Model>(this: C, ...args: unknown[]): ModelBuilder<C> {
+    const query = this.query()
+    return Reflect.apply(query.unless, query, args) as ModelBuilder<C>
+  }
+
   static whereKey<C extends typeof Model>(this: C, id: unknown): ModelBuilder<C> {
     return this.query().whereKey(id)
   }
@@ -354,6 +370,15 @@ export class Model implements ModelInstance {
 
   static whereBetween<C extends typeof Model>(this: C, column: Column<Instance<C>> | Expression, values: readonly [unknown, unknown]): ModelBuilder<C> {
     return this.query().whereBetween(column, values)
+  }
+
+  /** Post.whereLike('title', `%${term}%`): case-insensitive unless caseSensitive (see the query builder's whereLike()). */
+  static whereLike<C extends typeof Model>(this: C, column: Column<Instance<C>> | Expression, value: string, caseSensitive = false): ModelBuilder<C> {
+    return this.query().whereLike(column, value, caseSensitive)
+  }
+
+  static whereNotLike<C extends typeof Model>(this: C, column: Column<Instance<C>> | Expression, value: string, caseSensitive = false): ModelBuilder<C> {
+    return this.query().whereNotLike(column, value, caseSensitive)
   }
 
   static whereColumn<C extends typeof Model>(this: C, first: Column<Instance<C>>, operatorOrSecond: string, second?: Column<Instance<C>>): ModelBuilder<C> {

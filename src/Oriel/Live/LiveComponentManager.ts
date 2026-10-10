@@ -8,6 +8,7 @@ import {
   HttpRequest,
   Redirector,
   Router,
+  Session,
   ViewFactory,
   type Application,
   type Class,
@@ -24,12 +25,14 @@ import { Str } from '@orieljs/support'
 import { checksum, verifyChecksum } from './checksum'
 import { isComponentClass, stateOf, type Component } from './Component'
 import { LiveComponentNotFoundError, CorruptComponentPayloadError, InvalidLiveRequestError, LiveError, MethodNotCallableError, PropertyNotUpdatableError } from './errors'
+import { trackFlash } from './flash'
 import { escapeAttribute, insertAttributesIntoRoot, rootTag } from './html'
 import { cachedGetter, computedOf, listenersOf } from './metadata'
 import { defaultName } from './naming'
-import { PERSISTENT_MIDDLEWARE, persistentMiddleware, throughMiddleware } from './persistent'
+import { PERSISTENT_MIDDLEWARE, persistentPass, throughMiddleware } from './persistent'
 import { isArraySlot, isCallable, isUpdatable } from './security'
 import { dehydrate, hydrate } from './synthesizers'
+import { outsidePagination, renderPaginated } from './WithPagination'
 
 type Memo = LiveSnapshot['memo']
 type Children = Memo['children']
@@ -133,7 +136,8 @@ export class LiveComponentManager implements LiveManager {
       setOwn(context.children, childKey, existing)
       return `<${existing[0]} o:id="${escapeAttribute(existing[1])}"></${existing[0]}>`
     }
-    const result = await this.mountComponent(component, params)
+    // Outside the parent's pagination window: the child's boot() reads the request, its mount() and render() its page.
+    const result = await outsidePagination(() => this.mountComponent(component, params))
     setOwn(context.children, childKey, [result.tag!, result.snapshot.memo.id])
     return result.html!
   }
@@ -151,9 +155,10 @@ export class LiveComponentManager implements LiveManager {
       if (Object.hasOwn(instance, property)) (instance as unknown as Record<string, unknown>)[property] = value
     }
     this.prepareComputed(instance)
-    await hook(instance, 'mount', params)
     const request = optional(this.container(), HttpRequest)
     const page = pageRequest.getStore() ?? { path: request?.path() ?? '', method: request?.method() ?? 'GET' }
+    // A WithPagination component's mount() paginates with its page (one given at mount counts), as its render() does.
+    await renderPaginated(instance, this.pageUrl(page.path), () => hook(instance, 'mount', params))
     const memo: Memo = { id: state.id, name, path: page.path, method: page.method, children: {}, errors: {} }
     const { html, tag } = await this.render(instance, memo, {})
     const effects = this.effects(instance)
@@ -189,18 +194,22 @@ export class LiveComponentManager implements LiveManager {
       Object.defineProperty(instance, property, { value: await hydrate(value, registry), enumerable: true, writable: true, configurable: true })
     }
     this.prepareComputed(instance)
-    await hook(instance, 'hydrate')
 
     const returns: unknown[] = []
-    try {
-      for (const [path, value] of Object.entries(updates)) await this.applyUpdate(instance, path, value)
-      for (const call of calls) returns.push(await this.call(instance, call.method, call.params))
-    } catch (error) {
-      // A failed validate() (or any validation error) stops the remaining calls; the component re-renders with errors.
-      const errors = (error as { kind?: unknown; errors?: unknown }).errors
-      if ((error as { kind?: unknown }).kind !== 'Validation' || !isRecord(errors)) throw error
-      state.errors = { ...(errors as Record<string, string[]>) }
-    }
+    // A WithPagination component's hydrate(), updates and actions paginate with its page, as its render() does: a
+    // @Computed paginator an action reads first is cached with that page.
+    await renderPaginated(instance, this.pageUrl(snapshot.memo.path), async () => {
+      await hook(instance, 'hydrate')
+      try {
+        for (const [path, value] of Object.entries(updates)) await this.applyUpdate(instance, path, value)
+        for (const call of calls) returns.push(await this.call(instance, call.method, call.params))
+      } catch (error) {
+        // A failed validate() (or any validation error) stops the remaining calls; the component re-renders with errors.
+        const errors = (error as { kind?: unknown; errors?: unknown }).errors
+        if ((error as { kind?: unknown }).kind !== 'Validation' || !isRecord(errors)) throw error
+        state.errors = { ...(errors as Record<string, string[]>) }
+      }
+    })
 
     const memo: Memo = { ...snapshot.memo, children: { ...snapshot.memo.children } }
     const effects = this.effects(instance)
@@ -216,25 +225,31 @@ export class LiveComponentManager implements LiveManager {
   }
 
   /**
-   * The route action of POST /oriel/live/update. Each component's update runs behind the auth middleware of the route
-   * that rendered its page (Livewire's persistent middleware): a signed-out tab gets a 401, never the action. When a
-   * middleware answers instead (a redirect), that is the response.
+   * The route action of POST /oriel/live/update. Each component's update runs behind the persistent middleware of the
+   * route that rendered its page (Livewire's): `auth`, `verified`, `guest` and `can`, with the page route's parameters
+   * bound again. A signed-out tab gets a 401, a revoked ability a 403 and a deleted model a 404, before the component
+   * hydrates. When a middleware answers instead (a redirect), that is the response. A key first flashed during the
+   * update shows in this response only, unless the update redirects.
    */
   async handle(request: HttpRequest): Promise<LiveUpdateResponse | Response> {
     if (!this.isLiveRequest(request)) throw new InvalidLiveRequestError('Live update requests need the X-Oriel-Live header.')
     const container = this.container()
     const persistent = optional(container, ConfigRepository)?.get<string[]>('live.persistent_middleware', PERSISTENT_MIDDLEWARE) ?? PERSISTENT_MIDDLEWARE
     const components: LiveUpdateResponse['components'] = []
+    const flashed = trackFlash(optional(container, Session))
     for (const component of this.payload(request).components) {
       // The memo is trusted only after its checksum holds.
       const { memo } = this.verify(component.snapshot)
-      const middleware = persistentMiddleware(container.make(Router), persistent, memo.method, memo.path)
+      const pass = persistentPass(container.make(Router), persistent, memo.method, memo.path)
+      const update = () => this.updateComponent(component.snapshot, component.updates, component.calls)
       const result = await pageRequest.run({ path: memo.path, method: memo.method }, () =>
-        throughMiddleware(container, request, middleware, () => this.updateComponent(component.snapshot, component.updates, component.calls)),
+        pass === undefined || pass.middleware.length === 0 ? update() : throughMiddleware(container, request, pass, update),
       )
       if (result instanceof Response) return result
       components.push({ snapshot: JSON.stringify(result.snapshot), effects: result.effects })
     }
+    // A status flashed by an action shows in this response only, unless a component sends the browser elsewhere.
+    flashed(components.some((component) => component.effects.redirect !== undefined))
     return { components }
   }
 
@@ -376,17 +391,34 @@ export class LiveComponentManager implements LiveManager {
     return (instance as unknown as Record<string, (...args: unknown[]) => unknown>)[method]!(...params)
   }
 
-  /** Renders the component (rendering/rendered hooks, nested children tracked) and checks for a single root. */
+  /**
+   * Renders the component (rendering/rendered hooks, nested children tracked) and checks for a single root. A
+   * WithPagination component's page and page URL are what paginate() reads while it renders, as in its mount() and in
+   * its update's hooks and actions.
+   */
   private async render(instance: Component, memo: Memo, previous: Children): Promise<{ html: string; tag: string }> {
     await hook(instance, 'rendering')
     const context: RenderContext = { previous, children: {}, index: 0 }
-    const html = await renderContext.run(context, async () => {
-      const output = await instance.render()
-      return typeof output === 'string' ? output : this.container().make(ViewFactory).renderToString(output)
-    })
+    const html = await renderContext.run(context, () =>
+      renderPaginated(instance, this.pageUrl(memo.path), async () => {
+        const output = await instance.render()
+        return typeof output === 'string' ? output : this.container().make(ViewFactory).renderToString(output)
+      }),
+    )
     await hook(instance, 'rendered', html)
     memo.children = context.children
     return { html: html.trim(), tag: rootTag(html, memo.name) }
+  }
+
+  /** The absolute URL of the page a memo path belongs to, on the current request's origin ('/' + path without one). */
+  private pageUrl(path: string): string {
+    const relative = `/${path.replace(/^\/+/, '')}`
+    const url = optional(this.container(), HttpRequest)?.url()
+    try {
+      return url === undefined ? relative : new URL(relative, url).href
+    } catch {
+      return relative
+    }
   }
 
   /** Dispatches, redirects: the effects every response carries. */

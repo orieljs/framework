@@ -1,1 +1,5 @@
-{ "remove": [], "allowBuilds": { "@parcel/watcher": false, "lmdb": false, "msgpackr-extract": false } }
+{
+  "remove": [],
+  "allowBuilds": { "@parcel/watcher": false, "lmdb": false, "msgpackr-extract": false },
+  "acceptPeers": { "@angular/build": ["vitest"] }
+}

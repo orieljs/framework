@@ -140,6 +140,41 @@ describe('uploads (putFile/putFileAs)', () => {
     expect(path).toBe('docs/annual.pdf')
     expect(await disk.get(path)).toBe('pdf-bytes')
   })
+
+  test('an upload is sent with its own type, never the client\'s type or the stored name\'s', async () => {
+    // extension() is what a request upload's bytes show: a PNG with HTML after its header, sent as text/html.
+    const polyglot = { ...file('evil.html', 'png-bytes', 'text/html'), extension: () => 'png' }
+    expect(await disk.mimeType(await disk.putFile('avatars', polyglot))).toBe('image/png')
+    expect(await disk.mimeType(await disk.putFileAs('avatars', polyglot, '1.html'))).toBe('image/png')
+    expect(await disk.mimeType(await disk.putFileAs('avatars', { ...polyglot, extension: () => 'AVIF' }, '1'))).toBe('image/avif')
+    expect(await disk.mimeType(await disk.putFileAs('docs', { ...polyglot, extension: () => 'docx' }, 'cv'))).toBe(
+      'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    )
+  })
+
+  test('an upload of no known type is sent with no type, whatever its name or the client claims', async () => {
+    const unknown = { ...file('page.html', '<script>', 'text/html'), extension: () => '' }
+    expect(await disk.mimeType(await disk.putFileAs('uploads', unknown, 'page.html'))).toBeUndefined()
+    expect(await disk.mimeType(await disk.putFileAs('uploads', { ...unknown, extension: () => 'constructor' }, 'a.png'))).toBeUndefined()
+    expect(await disk.mimeType(await disk.putFileAs('uploads', { ...unknown, extension: () => '__proto__' }, 'a.png'))).toBeUndefined()
+  })
+
+  test('put() sends the type of its path when none is given', async () => {
+    await disk.put('a/b.c/photo.PNG', 'x')
+    await disk.put('a.c/blob', 'x')
+    await disk.put('clip.mov', 'x')
+    expect(await disk.mimeType('a/b.c/photo.PNG')).toBe('image/png')
+    expect(await disk.mimeType('a.c/blob')).toBeUndefined()
+    expect(await disk.mimeType('clip.mov')).toBe('video/quicktime')
+  })
+
+  test('an explicit mimeType option wins; one left undefined keeps the type', async () => {
+    const upload = { ...file('a.bin', 'x', 'text/html'), extension: () => 'png' }
+    expect(await disk.mimeType(await disk.putFileAs('docs', upload, 'a', { mimeType: 'application/x-custom' }))).toBe('application/x-custom')
+    expect(await disk.mimeType(await disk.putFileAs('docs', upload, 'b', { visibility: 'public', mimeType: undefined }))).toBe('image/png')
+    await disk.put('c.png', 'x', { visibility: 'public', mimeType: undefined })
+    expect(await disk.mimeType('c.png')).toBe('image/png')
+  })
 })
 
 describe('url()', () => {

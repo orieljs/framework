@@ -1,6 +1,6 @@
 import { Link, route, usePage } from '@orieljs/inertia-solid'
 import type { JSX } from 'solid-js'
-import NavLink from '../components/NavLink'
+import NavLink from '@/components/NavLink'
 
 /**
  * The signed-in frame: the nav (Dashboard, Settings, the user's name, Log out) above the page. A persistent layout
@@ -16,7 +16,7 @@ export default function AppLayout(props: { children?: JSX.Element }) {
           <NavLink href={route('dashboard')} routes={['dashboard']}>
             Dashboard
           </NavLink>
-          <NavLink href={route('profile.edit')} routes={['profile.edit', 'password.edit']}>
+          <NavLink href={route('profile.edit')} routes={['profile.edit', 'password.edit']} current="true">
             Settings
           </NavLink>
           <span class="ml-auto text-dim">{page.props.auth.user?.name}</span>

@@ -1,4 +1,4 @@
-import { Component, inject, input } from '@angular/core'
+import { afterNextRender, Component, type ElementRef, inject, input, viewChild } from '@angular/core'
 import { Title } from '@angular/platform-browser'
 import { route, useForm } from '@orieljs/inertia-angular'
 import { InputError } from '@/components/InputError.component'
@@ -18,8 +18,18 @@ interface ResetPasswordForm {
       <form class="card grid gap-5" (submit)="submit($event)">
         <div class="field">
           <label class="label" for="email">Email</label>
-          <input class="input" id="email" name="email" type="email" autocomplete="email" readonly [value]="email()" />
-          <input-error [message]="form.errors.email" />
+          <input
+            class="input"
+            id="email"
+            name="email"
+            type="email"
+            autocomplete="email"
+            readonly
+            [value]="email()"
+            [attr.aria-invalid]="form.errors.email ? 'true' : null"
+            [attr.aria-describedby]="form.errors.email ? 'email-error' : null"
+          />
+          <input-error [id]="'email-error'" [message]="form.errors.email" />
         </div>
         <div class="field">
           <label class="label" for="password">Password</label>
@@ -34,8 +44,10 @@ interface ResetPasswordForm {
             autofocus
             [value]="form.data.password"
             (input)="form.setData('password', passwordInput.value)"
+            [attr.aria-invalid]="form.errors.password ? 'true' : null"
+            [attr.aria-describedby]="form.errors.password ? 'password-error' : null"
           />
-          <input-error [message]="form.errors.password" />
+          <input-error [id]="'password-error'" [message]="form.errors.password" />
         </div>
         <div class="field">
           <label class="label" for="password_confirmation">Confirm password</label>
@@ -49,8 +61,10 @@ interface ResetPasswordForm {
             placeholder="Confirm password"
             [value]="form.data.password_confirmation"
             (input)="form.setData('password_confirmation', confirmationInput.value)"
+            [attr.aria-invalid]="form.errors.password_confirmation ? 'true' : null"
+            [attr.aria-describedby]="form.errors.password_confirmation ? 'password_confirmation-error' : null"
           />
-          <input-error [message]="form.errors.password_confirmation" />
+          <input-error [id]="'password_confirmation-error'" [message]="form.errors.password_confirmation" />
         </div>
         <button type="submit" class="btn w-full" [disabled]="form.processing">Reset password</button>
       </form>
@@ -63,8 +77,12 @@ export default class ResetPassword {
 
   protected readonly form = useForm<ResetPasswordForm>({ password: '', password_confirmation: '' })
 
+  private readonly passwordInput = viewChild.required<ElementRef<HTMLInputElement>>('passwordInput')
+
   constructor() {
     inject(Title).setTitle('Reset password')
+    // autofocus applies on a document load only: focus the field after a visit from another page too.
+    afterNextRender(() => this.passwordInput().nativeElement.focus())
   }
 
   protected submit(event: SubmitEvent): void {

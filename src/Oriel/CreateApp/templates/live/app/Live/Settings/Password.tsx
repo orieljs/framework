@@ -72,7 +72,7 @@ export default class Password extends Component {
               <button type="submit" class="btn">
                 Save password
               </button>
-              {this.#saved ? <Status message="Saved" /> : null}
+              <Status message={this.#saved ? 'Saved' : undefined} />
             </div>
           </form>
         </section>

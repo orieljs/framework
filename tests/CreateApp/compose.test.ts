@@ -2,7 +2,7 @@ import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writ
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, describe, expect, test } from 'vitest'
-import { buildKits, composeKit, ComposeError, kitAllowBuilds, listFiles, mergeGitignore, readTree, writeTree, type Tree } from '../../src/Oriel/CreateApp/compose'
+import { buildKits, composeKit, ComposeError, kitAcceptPeers, kitAllowBuilds, listFiles, mergeGitignore, readTree, writeTree, type Tree } from '../../src/Oriel/CreateApp/compose'
 import { KITS } from '../../src/Oriel/CreateApp/kits'
 
 const templates = join(import.meta.dirname, '../../src/Oriel/CreateApp/templates')
@@ -138,6 +138,18 @@ describe('install-script allow-lists and the build', () => {
     expect(compose(dir, ['a', 'c']).has('layer.json')).toBe(false)
   })
 
+  test("layer.json acceptPeers add to the earlier layers' map", () => {
+    const dir = layers({
+      'a/package.json': '{}',
+      'a/layer.json': JSON.stringify({ acceptPeers: { '@angular/build': ['vitest'] } }),
+      'b/layer.json': JSON.stringify({ acceptPeers: { '@angular/build': ['vitest', 'karma'], other: ['x'] } }),
+      'c/layer.json': JSON.stringify({ remove: [] }),
+    })
+    expect(kitAcceptPeers(dir, ['a', 'c'])).toEqual({ '@angular/build': ['vitest'] })
+    expect(kitAcceptPeers(dir, ['a', 'b'])).toEqual({ '@angular/build': ['vitest', 'karma'], other: ['x'] })
+    expect(kitAcceptPeers(dir, ['c'])).toEqual({})
+  })
+
   test('buildKits writes one folder per kit and kits.json, replacing an earlier build', () => {
     const dir = layers({
       'base/package.json': JSON.stringify({ name: 'app', devDependencies: { vite: 'catalog:' } }),
@@ -149,7 +161,7 @@ describe('install-script allow-lists and the build', () => {
     writeTree(new Map([['stale/file.txt', { contents: Buffer.from('old'), mode: 0o644 }]]), out)
     buildKits({ templates: dir, out, kits: { web: ['base', 'web'] }, catalog: { vite: '8.3.1' }, version: '1.2.3' })
     expect(listFiles(out)).toEqual(['kits.json', 'web/README.md', 'web/package.json'])
-    expect(JSON.parse(readFileSync(join(out, 'kits.json'), 'utf8'))).toEqual({ web: { allowBuilds: { esbuild: true } } })
+    expect(JSON.parse(readFileSync(join(out, 'kits.json'), 'utf8'))).toEqual({ web: { allowBuilds: { esbuild: true }, acceptPeers: {} } })
     expect(JSON.parse(readFileSync(join(out, 'web/package.json'), 'utf8')).devDependencies).toEqual({ vite: '8.3.1' })
   })
 })
@@ -194,6 +206,8 @@ describe('the real templates', () => {
     expect(text(tree, 'tests/Feature/Boot.test.ts')).toContain('toHaveLength(23)')
     expect(text(tree, 'config/logging.ts')).toContain("mail: { driver: 'single', path: join(basePath, 'storage/logs/mail.log'), level }")
     expect(text(tree, '.env.example')).toContain('# MAIL_LOG_CHANNEL=mail')
+    // Laravel's line: the browser entries name the tab after the app (Vite expands ${APP_NAME} when it reads .env).
+    expect(text(tree, '.env.example')).toMatch(/^VITE_APP_NAME="\$\{APP_NAME\}"$/m)
     expect(text(tree, 'vitest.config.ts')).toContain('plugins: [decorators()]')
   })
 })

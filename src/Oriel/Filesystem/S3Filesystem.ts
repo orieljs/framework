@@ -1,3 +1,4 @@
+import { posix } from 'node:path'
 import {
   CopyObjectCommand,
   DeleteObjectCommand,
@@ -13,6 +14,7 @@ import {
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner'
 import type { Filesystem, PutOptions, UploadedFile } from '@orieljs/contracts'
 import { FileNotFoundError, UnsupportedOperationError } from './errors'
+import { mimeFromExtension } from './mime'
 import { joinDiskPath, uniqueFileName } from './paths'
 
 /** The subset of `S3Client` this driver needs. A test fake only has to implement `send()`. */
@@ -110,17 +112,10 @@ export class S3Filesystem implements Filesystem {
     return (response.Body as { transformToWebStream(): ReadableStream<Uint8Array> }).transformToWebStream()
   }
 
+  /** Sends the type of the path when the options name none (Laravel's S3 adapter detects one too). */
   async put(path: string, contents: string | Uint8Array | ReadableStream<Uint8Array>, options?: PutOptions): Promise<boolean> {
     const body = contents instanceof ReadableStream ? await collectStream(contents) : contents
-    await this.client.send(
-      new PutObjectCommand({
-        Bucket: this.config.bucket,
-        Key: path,
-        Body: body,
-        ContentType: options?.mimeType,
-        ACL: options?.visibility === 'public' ? 'public-read' : undefined,
-      }),
-    )
+    await this.putObject(path, body, options?.mimeType ?? mimeFromExtension(posix.extname(path)), options)
     return true
   }
 
@@ -128,10 +123,28 @@ export class S3Filesystem implements Filesystem {
     return this.putFileAs(directory, file, uniqueFileName(file.extension()), options)
   }
 
+  /**
+   * Sends the upload's own type: its extension(), which follows what a request upload's bytes show (the client's claim
+   * counts only where extension() keeps it). Never the MIME type the client sent as such, nor the name it is stored
+   * under (an app may name it after the client's file name): S3, or a CDN in front of it, serves the object with this
+   * type. An upload of no known type is sent with none (served as binary).
+   */
   async putFileAs(directory: string, file: UploadedFile, name: string, options?: PutOptions): Promise<string> {
     const path = joinDiskPath(directory, name)
-    await this.put(path, new Uint8Array(await file.arrayBuffer()), { mimeType: file.mimeType, ...options })
+    await this.putObject(path, new Uint8Array(await file.arrayBuffer()), options?.mimeType ?? mimeFromExtension(file.extension()), options)
     return path
+  }
+
+  private async putObject(path: string, body: string | Uint8Array, contentType: string | undefined, options?: PutOptions): Promise<void> {
+    await this.client.send(
+      new PutObjectCommand({
+        Bucket: this.config.bucket,
+        Key: path,
+        Body: body,
+        ContentType: contentType,
+        ACL: options?.visibility === 'public' ? 'public-read' : undefined,
+      }),
+    )
   }
 
   async delete(paths: string | string[]): Promise<boolean> {

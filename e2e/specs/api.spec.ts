@@ -36,6 +36,7 @@ test('logout gives 204, and the same token then gets a 401 JSON', async ({ reque
 
   const after = await request.get('/api/user', { headers: bearer(token) })
   expect(after.status()).toBe(401)
+  expect(after.headers()['content-type']).toContain('application/json')
   expect(await after.json()).toEqual({ message: 'Unauthenticated.' })
 })
 

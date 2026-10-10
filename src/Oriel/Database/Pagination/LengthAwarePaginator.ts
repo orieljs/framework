@@ -52,14 +52,17 @@ export class LengthAwarePaginator<T> extends AbstractPaginator<T> {
     return this.hasMorePages() ? this.url(this.currentPageValue + 1) : null
   }
 
-  /** The page links Laravel renders: previous, the page window with '...' gaps, next. */
+  /**
+   * The page links Laravel renders: previous, the page window with '...' gaps, next. The labels are plain text
+   * ("« Previous", "Next »"), not Laravel's `&laquo;` entities, so a page can print them as text.
+   */
   linkCollection(): PaginationLink[] {
-    const links: PaginationLink[] = [{ url: this.previousPageUrl(), label: '&laquo; Previous', active: false }]
+    const links: PaginationLink[] = [{ url: this.previousPageUrl(), label: '\u00AB Previous', active: false }]
     for (const element of this.elements()) {
       if (element === '...') links.push({ url: null, label: '...', active: false })
       else for (const [page, url] of element) links.push({ url, label: String(page), active: page === this.currentPageValue })
     }
-    links.push({ url: this.nextPageUrl(), label: 'Next &raquo;', active: false })
+    links.push({ url: this.nextPageUrl(), label: 'Next \u00BB', active: false })
     return links
   }
 

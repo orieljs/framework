@@ -15,7 +15,10 @@ interface FieldProps {
   aside?: Renderable
 }
 
-/** A labelled input bound to the component property of the same name, with its validation message. */
+/**
+ * A labelled input bound to the component property of the same name, with its validation message. With an error, the
+ * input is marked invalid and described by the message.
+ */
 export default function Field({ id, label, error, aside, ...input }: FieldProps) {
   const labelElement = (
     <label class="label" for={id}>
@@ -33,8 +36,20 @@ export default function Field({ id, label, error, aside, ...input }: FieldProps)
           {aside}
         </div>
       )}
-      <input class="input" id={id} name={id} o:model={id} {...input} />
-      {error === undefined ? null : <p class="error">{error}</p>}
+      <input
+        class="input"
+        id={id}
+        name={id}
+        o:model={id}
+        aria-invalid={error === undefined ? undefined : 'true'}
+        aria-describedby={error === undefined ? undefined : `${id}-error`}
+        {...input}
+      />
+      {error === undefined ? null : (
+        <p class="error" id={`${id}-error`}>
+          {error}
+        </p>
+      )}
     </div>
   )
 }

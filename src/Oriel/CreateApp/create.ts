@@ -35,8 +35,8 @@ export interface Reporter {
   warn(message: string): void
 }
 
-/** kits.json in the composed kits folder: what each kit lets run install scripts (layer.json allowBuilds). */
-export type KitsMetadata = Record<string, { allowBuilds: Record<string, boolean> }>
+/** kits.json in the composed kits folder: what each kit lets run install scripts, and the peers it accepts (layer.json). */
+export type KitsMetadata = Record<string, { allowBuilds: Record<string, boolean>; acceptPeers?: Record<string, string[]> }>
 
 /** A step that failed: the message names the command, so the user can run it again by hand. */
 export class StepError extends Error {
@@ -95,6 +95,7 @@ export async function createApp(options: CreateOptions, run: Runner, report: Rep
     name: options.name,
     pm,
     allowBuilds: metadata[options.kit]?.allowBuilds ?? {},
+    acceptPeers: metadata[options.kit]?.acceptPeers ?? {},
     packagesDir: options.packagesDir,
   })
   writeFileSync(join(dir, 'package.json'), `${JSON.stringify(manifest, null, 2)}\n`)

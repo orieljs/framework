@@ -2,7 +2,10 @@ import { execFileSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, expect, test } from 'vitest'
+import { afterEach, expect, test, vi } from 'vitest'
+
+// Every test spawns node on the bundle checker: allow for a loaded machine (the default 5 s fails at load 30+).
+vi.setConfig({ testTimeout: 30_000 })
 
 const dirs: string[] = []
 afterEach(() => {

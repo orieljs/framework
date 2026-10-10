@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { route, useForm } from '@orieljs/inertia-vue'
 import { ref } from 'vue'
-import HeadingSmall from './HeadingSmall.vue'
-import InputError from './InputError.vue'
+import HeadingSmall from '@/components/HeadingSmall.vue'
+import InputError from '@/components/InputError.vue'
 
 const passwordInput = ref<HTMLInputElement | null>(null)
 
@@ -37,8 +37,10 @@ const deleteUser = () => {
           type="password"
           autocomplete="current-password"
           placeholder="Password"
+          :aria-invalid="form.errors.password ? 'true' : undefined"
+          :aria-describedby="form.errors.password ? 'password-error' : undefined"
         />
-        <InputError :message="form.errors.password" />
+        <InputError id="password-error" :message="form.errors.password" />
       </div>
 
       <button type="submit" class="btn btn-danger" :disabled="form.processing">Delete account</button>

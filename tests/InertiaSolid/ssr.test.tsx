@@ -72,6 +72,14 @@ test('the SSR entry renders a page to the page script and server-rendered markup
   expect(head.at(-1)).toContain('window._$HY')
 })
 
+test('a Link renders its class exactly as given, with no class attribute when it has none', async () => {
+  const { body } = await renderer.render({ ...(await pageFor('/other')), component: 'Ssr/Links' })
+  expect(body).toMatch(/<a [^>]*class="nav-link"[^>]*>Dashboard<\/a>/)
+  expect(body).toMatch(/<button [^>]*class="btn btn-secondary"[^>]*>Log out<\/button>/)
+  expect(body).toMatch(/<a [^>]*href="\/plain"[^>]*>Plain<\/a>/)
+  expect(body).not.toMatch(/<a [^>]*class="[^"]*"[^>]*>Plain<\/a>/)
+})
+
 test('head tags reach the SSR head as written: `$&` in a head-key, `>` in an attribute value', async () => {
   const { head } = await renderer.render({ ...(await pageFor('/other')), component: 'Ssr/HeadTags' })
   expect(head).toContain('<meta data-inertia="title-$&amp;-$1" property="og:title" content="Other">')

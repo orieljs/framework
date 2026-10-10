@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, expect, test } from 'vitest'
@@ -44,5 +44,20 @@ test('it refuses a folder that is not a git checkout', () => {
     expect(() => execFileSync(process.execPath, [join(root, 'scripts/mirror-skeleton.mjs'), plain], { stdio: 'pipe' })).toThrow(/is not a git checkout/)
   } finally {
     rmSync(plain, { recursive: true, force: true })
+  }
+})
+
+test('it refuses the framework repository, whose tracked files it would delete', () => {
+  const framework = mkdtempSync(join(tmpdir(), 'oriel-framework-'))
+  try {
+    execFileSync('git', ['-C', framework, 'init', '--quiet'])
+    mkdirSync(join(framework, 'src/Oriel/Support'), { recursive: true })
+    writeFileSync(join(framework, 'src/Oriel/Support/index.ts'), 'kept')
+    execFileSync('git', ['-C', framework, 'add', '.'])
+    expect(() => execFileSync(process.execPath, [join(root, 'scripts/mirror-skeleton.mjs'), framework], { stdio: 'pipe' })).toThrow(/holds src\/Oriel/)
+    expect(readFileSync(join(framework, 'src/Oriel/Support/index.ts'), 'utf8')).toBe('kept')
+    expect(existsSync(join(framework, 'package.json'))).toBe(false)
+  } finally {
+    rmSync(framework, { recursive: true, force: true })
   }
 })

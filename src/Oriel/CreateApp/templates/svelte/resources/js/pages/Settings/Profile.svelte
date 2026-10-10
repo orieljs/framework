@@ -1,10 +1,11 @@
 <script lang="ts">
   import { Link, route, useForm, type PageProps } from '@orieljs/inertia-svelte'
-  import DeleteUser from '../../components/DeleteUser.svelte'
-  import HeadingSmall from '../../components/HeadingSmall.svelte'
-  import InputError from '../../components/InputError.svelte'
-  import AppLayout from '../../layouts/AppLayout.svelte'
-  import SettingsLayout from '../../layouts/SettingsLayout.svelte'
+  import AppHead from '@/components/AppHead.svelte'
+  import DeleteUser from '@/components/DeleteUser.svelte'
+  import HeadingSmall from '@/components/HeadingSmall.svelte'
+  import InputError from '@/components/InputError.svelte'
+  import AppLayout from '@/layouts/AppLayout.svelte'
+  import SettingsLayout from '@/layouts/SettingsLayout.svelte'
 
   let { mustVerifyEmail, status, auth }: PageProps<'Settings/Profile'> = $props()
 
@@ -21,9 +22,7 @@
   }
 </script>
 
-<svelte:head>
-  <title>Profile settings</title>
-</svelte:head>
+<AppHead title="Profile settings" />
 
 <AppLayout>
   <SettingsLayout>
@@ -42,8 +41,10 @@
             placeholder="Full name"
             required
             bind:value={form.name}
+            aria-invalid={form.errors.name ? 'true' : undefined}
+            aria-describedby={form.errors.name ? 'name-error' : undefined}
           />
-          <InputError message={form.errors.name} />
+          <InputError id="name-error" message={form.errors.name} />
         </div>
 
         <div class="field">
@@ -57,8 +58,10 @@
             placeholder="Email address"
             required
             bind:value={form.email}
+            aria-invalid={form.errors.email ? 'true' : undefined}
+            aria-describedby={form.errors.email ? 'email-error' : undefined}
           />
-          <InputError message={form.errors.email} />
+          <InputError id="email-error" message={form.errors.email} />
         </div>
 
         {#if mustVerifyEmail && auth.user?.email_verified_at === null}
@@ -69,17 +72,13 @@
             </Link>
           </p>
 
-          {#if status === 'verification-link-sent'}
-            <p role="status" class="status">A new verification link has been sent to your email address.</p>
-          {/if}
+          <p role="status" class="status">{status === 'verification-link-sent' ? 'A new verification link has been sent to your email address.' : ''}</p>
         {/if}
 
         <div class="flex items-center gap-5">
           <button type="submit" class="btn" disabled={form.processing}>Save</button>
 
-          {#if form.recentlySuccessful}
-            <p role="status" class="status">Saved</p>
-          {/if}
+          <p role="status" class="status">{form.recentlySuccessful ? 'Saved' : ''}</p>
         </div>
       </form>
     </section>

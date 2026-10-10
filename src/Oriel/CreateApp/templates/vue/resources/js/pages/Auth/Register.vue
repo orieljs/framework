@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { Head, Link, route, useForm } from '@orieljs/inertia-vue'
-import InputError from '../../components/InputError.vue'
-import AuthLayout from '../../layouts/AuthLayout.vue'
+import InputError from '@/components/InputError.vue'
+import AuthLayout from '@/layouts/AuthLayout.vue'
 
 const form = useForm({
   name: '',
@@ -24,14 +24,38 @@ const submit = () => {
     <form class="card grid gap-5" @submit.prevent="submit">
       <div class="field">
         <label class="label" for="name">Name</label>
-        <input id="name" v-model="form.name" class="input" name="name" type="text" autocomplete="name" placeholder="Full name" required autofocus />
-        <InputError :message="form.errors.name" />
+        <input
+          id="name"
+          v-model="form.name"
+          class="input"
+          name="name"
+          type="text"
+          autocomplete="name"
+          placeholder="Full name"
+          required
+          autofocus
+          v-focus
+          :aria-invalid="form.errors.name ? 'true' : undefined"
+          :aria-describedby="form.errors.name ? 'name-error' : undefined"
+        />
+        <InputError id="name-error" :message="form.errors.name" />
       </div>
 
       <div class="field">
         <label class="label" for="email">Email address</label>
-        <input id="email" v-model="form.email" class="input" name="email" type="email" autocomplete="email" placeholder="email@example.com" required />
-        <InputError :message="form.errors.email" />
+        <input
+          id="email"
+          v-model="form.email"
+          class="input"
+          name="email"
+          type="email"
+          autocomplete="email"
+          placeholder="email@example.com"
+          required
+          :aria-invalid="form.errors.email ? 'true' : undefined"
+          :aria-describedby="form.errors.email ? 'email-error' : undefined"
+        />
+        <InputError id="email-error" :message="form.errors.email" />
       </div>
 
       <div class="field">
@@ -45,8 +69,10 @@ const submit = () => {
           autocomplete="new-password"
           placeholder="Password"
           required
+          :aria-invalid="form.errors.password ? 'true' : undefined"
+          :aria-describedby="form.errors.password ? 'password-error' : undefined"
         />
-        <InputError :message="form.errors.password" />
+        <InputError id="password-error" :message="form.errors.password" />
       </div>
 
       <div class="field">
@@ -60,8 +86,10 @@ const submit = () => {
           autocomplete="new-password"
           placeholder="Confirm password"
           required
+          :aria-invalid="form.errors.password_confirmation ? 'true' : undefined"
+          :aria-describedby="form.errors.password_confirmation ? 'password_confirmation-error' : undefined"
         />
-        <InputError :message="form.errors.password_confirmation" />
+        <InputError id="password_confirmation-error" :message="form.errors.password_confirmation" />
       </div>
 
       <button type="submit" class="btn w-full" :disabled="form.processing">Create account</button>

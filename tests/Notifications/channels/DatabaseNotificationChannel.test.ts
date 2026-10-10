@@ -4,9 +4,7 @@ import { Container } from '@orieljs/container'
 import {
   DatabaseNotificationChannel,
   DatabaseUnavailableError,
-  fetchNotifications,
   NotDatabaseNotifiableError,
-  parseStoredDate,
   UnrenderableNotificationDataError,
 } from '@orieljs/notifications'
 import { afterEach, expect, test } from 'vitest'
@@ -82,111 +80,29 @@ test('with no DatabaseManager bound, throws DatabaseUnavailableError', async () 
   )
 })
 
-test('fetchNotifications scopes by both notifiable_type and notifiable_id', async () => {
+test("notifiable_type is the model's morph class (its morph map alias), as the relations read it", async () => {
   const { db } = boot()
-  await db.connection().table('notifications').insert({
-    id: 'a',
-    type: 'N',
-    notifiable_type: 'User',
-    notifiable_id: 1,
-    data: '{}',
-    read_at: null,
-    created_at: new Date('2026-01-01'),
-    updated_at: new Date('2026-01-01'),
-  })
-  await db.connection().table('notifications').insert({
-    id: 'b',
-    type: 'N',
-    notifiable_type: 'Admin', // same id, different type — must not leak across
-    notifiable_id: 1,
-    data: '{}',
-    read_at: null,
-    created_at: new Date('2026-01-01'),
-    updated_at: new Date('2026-01-01'),
-  })
-
-  const userNotifications = await fetchNotifications('User', 1)
-  expect(userNotifications.map((n) => n.id)).toEqual(['a'])
-  const adminNotifications = await fetchNotifications('Admin', 1)
-  expect(adminNotifications.map((n) => n.id)).toEqual(['b'])
-})
-
-test('fetchNotifications orders newest first, and filters read/unread', async () => {
-  const { db } = boot()
-  const rows = [
-    { id: 'old', created: '2026-01-01', readAt: null },
-    { id: 'new', created: '2026-02-01', readAt: null },
-    { id: 'read', created: '2026-03-01', readAt: new Date('2026-03-02') },
-  ]
-  for (const r of rows) {
-    await db.connection().table('notifications').insert({
-      id: r.id,
-      type: 'N',
-      notifiable_type: 'User',
-      notifiable_id: 9,
-      data: '{}',
-      read_at: r.readAt,
-      created_at: new Date(r.created),
-      updated_at: new Date(r.created),
-    })
+  class Member extends User {
+    getMorphClass() {
+      return 'member'
+    }
   }
-  expect((await fetchNotifications('User', 9)).map((n) => n.id)).toEqual(['read', 'new', 'old'])
-  expect((await fetchNotifications('User', 9, 'unread')).map((n) => n.id)).toEqual(['new', 'old'])
-  expect((await fetchNotifications('User', 9, 'read')).map((n) => n.id)).toEqual(['read'])
-})
-
-test('parseStoredDate reads zoneless strings as UTC, whatever the local time zone', () => {
-  const originalTz = process.env.TZ
-  process.env.TZ = 'Asia/Kolkata'
-  try {
-    expect(parseStoredDate('2026-09-25 04:30:00').toISOString()).toBe('2026-09-25T04:30:00.000Z')
-    expect(parseStoredDate('2026-09-25T04:30:00.123').toISOString()).toBe('2026-09-25T04:30:00.123Z')
-    expect(parseStoredDate('2026-09-25T04:30:00+05:30').toISOString()).toBe('2026-09-24T23:00:00.000Z')
-    expect(parseStoredDate(0).toISOString()).toBe('1970-01-01T00:00:00.000Z')
-    const date = new Date()
-    expect(parseStoredDate(date)).toBe(date)
-  } finally {
-    if (originalTz === undefined) delete process.env.TZ
-    else process.env.TZ = originalTz
-  }
-})
-
-test('records read back from string timestamps (as Database returns them) carry UTC dates', async () => {
-  const { db } = boot()
-  await db.connection().table('notifications').insert({
-    id: 's',
-    type: 'N',
-    notifiable_type: 'User',
-    notifiable_id: 3,
-    data: '{}',
-    read_at: '2026-09-25 05:00:00',
-    created_at: '2026-09-25 04:30:00',
-    updated_at: '2026-09-25 04:30:00',
-  })
-  const [record] = await fetchNotifications('User', 3)
-  expect(record?.createdAt.toISOString()).toBe('2026-09-25T04:30:00.000Z')
-  expect(record?.readAt?.toISOString()).toBe('2026-09-25T05:00:00.000Z')
-})
-
-test('markAsRead()/markAsUnread() update the row and the in-memory record', async () => {
-  const { db } = boot()
-  await db.connection().table('notifications').insert({
-    id: 'x',
-    type: 'N',
-    notifiable_type: 'User',
-    notifiable_id: 1,
-    data: '{}',
-    read_at: null,
-    created_at: new Date(),
-    updated_at: new Date(),
-  })
-  const [record] = await fetchNotifications('User', 1)
-  expect(record?.readAt).toBeUndefined()
-  await record?.markAsRead()
-  expect(record?.readAt).toBeInstanceOf(Date)
+  await new DatabaseNotificationChannel().send(new Member(4) as unknown as Notifiable, { via: () => ['database'], toArray: () => ({}) })
   const [row] = (await db.connection().table('notifications').get()).all()
-  expect(row?.read_at).toBeInstanceOf(Date)
+  expect(row).toMatchObject({ notifiable_type: 'member', notifiable_id: 4 })
+})
 
-  await record?.markAsUnread()
-  expect(record?.readAt).toBeUndefined()
+test("the row goes to the notifiable's own connection, where its relations read", async () => {
+  const { db } = boot()
+  const names: Array<string | undefined> = []
+  const connection = db.connection.bind(db)
+  db.connection = (name?: string) => (names.push(name), connection())
+  class TenantUser extends User {
+    getConnectionName() {
+      return 'tenant'
+    }
+  }
+  await new DatabaseNotificationChannel().send(new TenantUser(5) as unknown as Notifiable, { via: () => ['database'], toArray: () => ({}) })
+  await new DatabaseNotificationChannel().send(new User(6) as unknown as Notifiable, { via: () => ['database'], toArray: () => ({}) })
+  expect(names).toEqual(['tenant', undefined])
 })

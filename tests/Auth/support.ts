@@ -63,6 +63,7 @@ export class FakeModel implements ModelInstance {
   getTable(): string { return (this.constructor as typeof FakeModel).table }
   getRouteKey(): unknown { return this.getKey() }
   getRouteKeyName(): string { return 'id' }
+  getMorphClass(): string { return this.constructor.name }
   getAttribute<T = unknown>(key: string): T { return this.attributes[key] as T }
   setAttribute(key: string, value: unknown): this { this.attributes[key] = value; return this }
   fill(attributes: Row): this { Object.assign(this.attributes, attributes); return this }

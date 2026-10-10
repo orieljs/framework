@@ -1,7 +1,7 @@
 <script lang="ts">
   import { route, useForm } from '@orieljs/inertia-svelte'
-  import HeadingSmall from './HeadingSmall.svelte'
-  import InputError from './InputError.svelte'
+  import HeadingSmall from '@/components/HeadingSmall.svelte'
+  import InputError from '@/components/InputError.svelte'
 
   let passwordInput: HTMLInputElement | undefined = $state()
 
@@ -34,8 +34,10 @@
         placeholder="Password"
         bind:this={passwordInput}
         bind:value={form.password}
+        aria-invalid={form.errors.password ? 'true' : undefined}
+        aria-describedby={form.errors.password ? 'password-error' : undefined}
       />
-      <InputError message={form.errors.password} />
+      <InputError id="password-error" message={form.errors.password} />
     </div>
 
     <button type="submit" class="btn btn-danger" disabled={form.processing}>Delete account</button>

@@ -1,5 +1,5 @@
 import { Head } from '@orieljs/inertia-solid'
-import AppLayout from '../layouts/AppLayout'
+import AppLayout from '@/layouts/AppLayout'
 
 export default function Dashboard() {
   return (

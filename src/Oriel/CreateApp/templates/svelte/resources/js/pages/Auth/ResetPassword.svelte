@@ -1,7 +1,8 @@
 <script lang="ts">
   import { route, useForm, type PageProps } from '@orieljs/inertia-svelte'
-  import InputError from '../../components/InputError.svelte'
-  import AuthLayout from '../../layouts/AuthLayout.svelte'
+  import AppHead from '@/components/AppHead.svelte'
+  import InputError from '@/components/InputError.svelte'
+  import AuthLayout from '@/layouts/AuthLayout.svelte'
 
   let { email, token }: PageProps<'Auth/ResetPassword'> = $props()
 
@@ -20,16 +21,24 @@
   }
 </script>
 
-<svelte:head>
-  <title>Reset password</title>
-</svelte:head>
+<AppHead title="Reset password" />
 
 <AuthLayout title="Reset password" description="Please enter your new password below">
   <form class="card grid gap-5" onsubmit={submit}>
     <div class="field">
       <label class="label" for="email">Email</label>
-      <input class="input" id="email" name="email" type="email" autocomplete="email" readonly bind:value={form.email} />
-      <InputError message={form.errors.email} />
+      <input
+        class="input"
+        id="email"
+        name="email"
+        type="email"
+        autocomplete="email"
+        readonly
+        bind:value={form.email}
+        aria-invalid={form.errors.email ? 'true' : undefined}
+        aria-describedby={form.errors.email ? 'email-error' : undefined}
+      />
+      <InputError id="email-error" message={form.errors.email} />
     </div>
 
     <div class="field">
@@ -44,8 +53,10 @@
         placeholder="Password"
         autofocus
         bind:value={form.password}
+        aria-invalid={form.errors.password ? 'true' : undefined}
+        aria-describedby={form.errors.password ? 'password-error' : undefined}
       />
-      <InputError message={form.errors.password} />
+      <InputError id="password-error" message={form.errors.password} />
     </div>
 
     <div class="field">
@@ -58,8 +69,10 @@
         autocomplete="new-password"
         placeholder="Confirm password"
         bind:value={form.password_confirmation}
+        aria-invalid={form.errors.password_confirmation ? 'true' : undefined}
+        aria-describedby={form.errors.password_confirmation ? 'password_confirmation-error' : undefined}
       />
-      <InputError message={form.errors.password_confirmation} />
+      <InputError id="password_confirmation-error" message={form.errors.password_confirmation} />
     </div>
 
     <button type="submit" class="btn w-full" disabled={form.processing}>Reset password</button>

@@ -111,7 +111,7 @@ export const EVENT_STUB = `export class {{ class }} {
 }
 `
 
-/** Events discovers a listener in app/Listeners by its static listensTo (09-events.md). */
+/** Events' listener discovery finds a listener in app/Listeners by its static listensTo. */
 export const LISTENER_STUB = `import { {{ event }} } from '{{ eventImport }}'
 
 export class {{ class }} {
@@ -153,10 +153,14 @@ export class {{ class }} extends Dispatchable {
 }
 `
 
+/** make:mail writes a queued mailable (ShouldQueue's marker), as most mail is better sent by the worker. */
 export const MAIL_STUB = `import { Mailable } from '@orieljs/framework'
-import type { Content, Envelope } from '@orieljs/framework/contracts'
+import type { Content, Envelope, ShouldQueue } from '@orieljs/framework/contracts'
 
-export class {{ class }} extends Mailable {
+export class {{ class }} extends Mailable implements ShouldQueue {
+  /** Sent by the queue worker (node oriel queue:work): remove this line and \`implements ShouldQueue\` to send it right away. */
+  readonly shouldQueue = true
+
   override async envelope(): Promise<Envelope> {
     return { subject: '{{ subject }}' }
   }
@@ -167,10 +171,14 @@ export class {{ class }} extends Mailable {
 }
 `
 
+/** make:notification writes a queued notification (ShouldQueue's marker), like make:mail. */
 export const NOTIFICATION_STUB = `import { MailMessage, Notification } from '@orieljs/framework'
-import type { Notifiable } from '@orieljs/framework/contracts'
+import type { Notifiable, ShouldQueue } from '@orieljs/framework/contracts'
 
-export class {{ class }} extends Notification {
+export class {{ class }} extends Notification implements ShouldQueue {
+  /** Sent by the queue worker (node oriel queue:work): remove this line and \`implements ShouldQueue\` to send it right away. */
+  readonly shouldQueue = true
+
   via(_notifiable: Notifiable): string[] {
     return ['mail']
   }
@@ -220,7 +228,7 @@ export class {{ class }} extends ServiceProvider {
 }
 `
 
-/** db:seed loads the default export and requires a Seeder subclass (03-database.md). */
+/** Database's db:seed loads the default export and requires a Seeder subclass. */
 export const SEEDER_STUB = `import { Seeder } from '@orieljs/framework'
 
 export default class {{ class }} extends Seeder {
@@ -230,7 +238,7 @@ export default class {{ class }} extends Seeder {
 }
 `
 
-/** Factory discovery registers exported Factory subclasses; \`model\` is abstract on the base (03-database.md). */
+/** Database's factory discovery registers exported Factory subclasses; \`model\` is abstract on the base. */
 export const FACTORY_STUB = `import { Factory } from '@orieljs/framework'
 import { {{ model }} } from '{{ modelImport }}'
 
@@ -254,7 +262,7 @@ export class {{ class }} implements ValidationRule {
 }
 `
 
-/** Database calls get(model, key, value, attributes) and set(model, key, value, attributes) (03-database.md). */
+/** Database calls get(model, key, value, attributes) and set(model, key, value, attributes) (CastsAttributes). */
 export const CAST_STUB = `import type { CastsAttributes } from '@orieljs/framework'
 
 export class {{ class }} implements CastsAttributes {

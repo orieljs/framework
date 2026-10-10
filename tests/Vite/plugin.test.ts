@@ -54,6 +54,16 @@ describe('config', () => {
     expect(own).toEqual(['info PLUGIN_TIMINGS'])
   })
 
+  test("build: the app's onLog under the older build.rollupOptions also gets every log but the dropped one", () => {
+    type OnLog = (level: string, log: { code?: string; plugin?: string; message: string }, handler: (level: string, log: { code?: string }) => void) => void
+    const own: string[] = []
+    const app = (level: string, log: { code?: string }) => void own.push(`${level} ${log.code}`)
+    const onLog = configFor('build', { build: { rollupOptions: { onLog: app as never } } }).build!.rolldownOptions!.onLog as unknown as OnLog
+    onLog('warn', { code: 'SOURCEMAP_BROKEN', plugin: '@inertiajs/vite', message: '' }, () => undefined)
+    onLog('warn', { code: 'CIRCULAR_DEPENDENCY', message: 'a -> b -> a' }, () => undefined)
+    expect(own).toEqual(['warn CIRCULAR_DEPENDENCY'])
+  })
+
   test('serve: an empty base and the placeholder origin, with CORS for the app', () => {
     writeFileSync(join(root, '.env'), 'APP_URL=http://blog.test')
     const config = configFor('serve')
@@ -317,4 +327,27 @@ describe('refresh and types', () => {
       process.env.VITEST = vitest
     }
   })
+
+  test('vite build --app writes the types once: in the client environment, not again in the SSR one', async () => {
+    const vitest = process.env.VITEST
+    delete process.env.VITEST
+    try {
+      const commands: string[][] = []
+      const plugin = typesPlugin({}, async (command) => {
+        commands.push(command)
+        return 0
+      })
+      type Context = { warn(message: string): void; environment: { name: string; config: { consumer: 'client' | 'server' } } }
+      const buildStart = plugin.buildStart as (this: Context) => Promise<void>
+      // One build for both environments: configResolved sees the shared config, buildStart runs per environment.
+      ;(plugin.configResolved as (config: { root: string; command: string; build: { ssr?: string } }) => void)({ root, command: 'build', build: {} })
+      await buildStart.call({ warn: () => undefined, environment: { name: 'ssr', config: { consumer: 'server' } } })
+      expect(commands).toEqual([])
+      await buildStart.call({ warn: () => undefined, environment: { name: 'client', config: { consumer: 'client' } } })
+      expect(commands).toHaveLength(1)
+      expect(existsSync(join(root, 'resources', 'js', 'oriel', 'pages.d.ts'))).toBe(true)
+    } finally {
+      process.env.VITEST = vitest
+    }
+  }, 60_000)
 })

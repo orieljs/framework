@@ -2,7 +2,7 @@ import type { Operator, Row } from '@orieljs/contracts'
 import { Collection } from '@orieljs/collections'
 import { Str } from '@orieljs/support'
 import { ModelNotFoundError, QueryError } from '../errors'
-import { Builder as QueryBuilder, type ColumnRef, type Direction, type Where } from '../Query/Builder'
+import { Builder as QueryBuilder, type ColumnRef, type Direction, type Where, type WhereBoolean } from '../Query/Builder'
 import type { Expression } from '../Query/Expression'
 import { formatDateTime } from '../Query/values'
 import type { Model } from './Model'
@@ -169,6 +169,22 @@ export class Builder<M extends Model = Model> extends QueryBuilder<M> {
 
   override whereBetween(column: Column<M> | Expression, values: readonly [unknown, unknown]): this {
     return super.whereBetween(column, values)
+  }
+
+  override whereLike(column: Column<M> | Expression, value: string, caseSensitive = false, boolean: WhereBoolean = 'and', not = false): this {
+    return super.whereLike(column, value, caseSensitive, boolean, not)
+  }
+
+  override orWhereLike(column: Column<M> | Expression, value: string, caseSensitive = false): this {
+    return super.orWhereLike(column, value, caseSensitive)
+  }
+
+  override whereNotLike(column: Column<M> | Expression, value: string, caseSensitive = false, boolean: WhereBoolean = 'and'): this {
+    return super.whereNotLike(column, value, caseSensitive, boolean)
+  }
+
+  override orWhereNotLike(column: Column<M> | Expression, value: string, caseSensitive = false): this {
+    return super.orWhereNotLike(column, value, caseSensitive)
   }
 
   override orderBy(column: Column<M> | Expression, direction: Direction | Uppercase<Direction> = 'asc'): this {

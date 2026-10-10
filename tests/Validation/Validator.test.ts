@@ -2,6 +2,7 @@ import type { BuiltinRule } from '@orieljs/validation'
 import { builtinRules, ValidatorImpl } from '@orieljs/validation'
 import { afterEach, describe, expect, test } from 'vitest'
 import { FakeUploadedFile } from './support/FakeUploadedFile'
+import { png } from './support/headers'
 
 function make(data: Record<string, unknown>, rules: Record<string, string | ReadonlyArray<unknown>>, messages = {}, attributes = {}) {
   return new ValidatorImpl(data, rules as never, messages, attributes, builtinRules)
@@ -285,7 +286,7 @@ describe('validated() never pollutes Object.prototype', () => {
 
 describe('validated() keeps leaf values intact', () => {
   test('a file-like class instance survives by identity', async () => {
-    const avatar = new FakeUploadedFile('me.png', 'image/png', 1024)
+    const avatar = new FakeUploadedFile('me.png', 'image/png', 1024, png(1, 1))
     const v = make({ avatar }, { avatar: 'required|image' })
     const result = await v.validated<{ avatar: FakeUploadedFile }>()
     expect(result.avatar).toBe(avatar)

@@ -1,5 +1,7 @@
 <script setup lang="ts">
-defineProps<{ title: string; description: string }>()
+// status: the page's message ("A reset link will be sent ..."), in a region that is always there, so it is announced
+// when an update brings it.
+defineProps<{ title: string; description: string; status?: string }>()
 </script>
 
 <template>
@@ -8,6 +10,7 @@ defineProps<{ title: string; description: string }>()
       <h1 class="text-heading font-semibold">{{ title }}</h1>
       <p class="text-dim">{{ description }}</p>
     </div>
+    <p role="status" class="status">{{ status }}</p>
     <slot />
   </main>
 </template>

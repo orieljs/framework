@@ -12,8 +12,8 @@ import { isCurrentRoute, Link, route, usePage } from '@orieljs/inertia-angular'
   template: `
     <header>
       <nav aria-label="Main" class="mx-auto flex w-full max-w-page items-center gap-5 px-5 py-5">
-        <a oLink [href]="route('dashboard')" class="nav-link" [attr.aria-current]="current('dashboard')">Dashboard</a>
-        <a oLink [href]="route('profile.edit')" class="nav-link" [attr.aria-current]="current('profile.edit', 'password.edit')">Settings</a>
+        <a oLink [href]="route('dashboard')" class="nav-link" [attr.aria-current]="current('page', 'dashboard')">Dashboard</a>
+        <a oLink [href]="route('profile.edit')" class="nav-link" [attr.aria-current]="current('true', 'profile.edit', 'password.edit')">Settings</a>
         <span class="ml-auto text-dim">{{ page().props.auth.user?.name }}</span>
         <button oLink [href]="route('logout')" method="post" class="btn btn-secondary">Log out</button>
       </nav>
@@ -27,10 +27,13 @@ export class AppLayout {
   protected readonly page = usePage()
   protected readonly route = route
 
-  /** `aria-current="page"` on the link of the current route (null leaves the attribute out). */
-  protected current(...names: string[]): 'page' | null {
+  /**
+   * aria-current on the link of the current route: "page" for a page, "true" for the link to a section (Settings).
+   * Null leaves the attribute out.
+   */
+  protected current(value: 'page' | 'true', ...names: string[]): 'page' | 'true' | null {
     // Reading the page signal re-renders the nav after every visit, when the URL has changed.
     this.page()
-    return isCurrentRoute(...names) ? 'page' : null
+    return isCurrentRoute(...names) ? value : null
   }
 }

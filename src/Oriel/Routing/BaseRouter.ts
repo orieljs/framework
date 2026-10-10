@@ -16,6 +16,7 @@ import {
   type Router,
 } from '@orieljs/contracts'
 import { currentContainer } from '@orieljs/container'
+import { substituteBindings } from './bindings'
 import { dispatchRoute } from './dispatch'
 import { RoutingError } from './errors'
 import { ALL_VERBS, GroupRegistrar, mergeGroup, type GroupAttributes } from './GroupRegistrar'
@@ -230,6 +231,15 @@ export class BaseRouter implements Router {
 
   getModel(parameter: string): Class<unknown> | undefined {
     return this.#models.get(parameter)
+  }
+
+  /**
+   * Binds a matched route's raw parameter values as a request to it would: Route.bind() callbacks, Route.model(),
+   * then implicit binding through the RouteModelResolver of `container`. A missing model throws
+   * RouteModelNotFoundError (404). Live uses it to check a page route's `can:` middleware again on each update.
+   */
+  substituteBindings(route: RouteDefinition, values: Readonly<Record<string, string | undefined>>, container: Container): Promise<Record<string, unknown>> {
+    return substituteBindings(this, route, values, container)
   }
 
   aliasMiddleware(name: string, middleware: MiddlewareClass): this {

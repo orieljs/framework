@@ -5,9 +5,10 @@ import {
   ConsoleKernel,
   DatabaseManager,
   HttpRequest,
+  PaginationState,
   RouteModelResolver,
 } from '@orieljs/contracts'
-import { currentContainer } from '@orieljs/container'
+import { BindingResolutionError, currentContainer } from '@orieljs/container'
 import { ServiceProvider } from '@orieljs/support'
 import { registerMigrationCommands, registerModelTypesCommand, type DatabaseCommandContext } from './Console/commands'
 import { DatabaseManagerImpl, type DatabaseConfig } from './DatabaseManager'
@@ -78,10 +79,31 @@ function currentRequest(): HttpRequest | undefined {
   }
 }
 
-/** Points the paginators at the current request: ?page=, ?cursor=, the URL and the query string (Laravel's resolvers). */
+/**
+ * The PaginationState of the current container, when it resolves (Live binds one for the application, which answers
+ * while a WithPagination component mounts, runs an update's hooks and actions, or renders).
+ */
+function paginationState(): PaginationState | undefined {
+  const container = currentContainer()
+  if (!container?.bound(PaginationState)) return undefined
+  try {
+    return container.make(PaginationState)
+  } catch (error) {
+    if (error instanceof BindingResolutionError) return undefined // a scoped binding resolved outside a request scope
+    throw error
+  }
+}
+
+/**
+ * Points the paginators at the current request: ?page=, ?cursor=, the URL and the query string (Laravel's resolvers).
+ * A bound PaginationState is asked first for the page and the path (Livewire's WithPagination replaces Laravel's
+ * resolvers the same way); what it leaves undefined comes from the request.
+ */
 export function usePaginationResolvers(): void {
-  AbstractPaginator.currentPathResolver = () => currentRequest()?.url() ?? '/'
+  AbstractPaginator.currentPathResolver = () => paginationState()?.currentPath() ?? currentRequest()?.url() ?? '/'
   AbstractPaginator.currentPageResolver = (pageName) => {
+    const state = paginationState()?.currentPage(pageName)
+    if (state !== undefined) return state
     const page = Number(currentRequest()?.input(pageName))
     return Number.isInteger(page) && page >= 1 ? page : 1
   }

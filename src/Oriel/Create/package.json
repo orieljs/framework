@@ -1,0 +1,33 @@
+{
+  "name": "@orieljs/create",
+  "version": "0.1.0-alpha.4",
+  "description": "Create a new Oriel application with npm create @orieljs: runs create-oriel-app at the same version.",
+  "type": "module",
+  "license": "Apache-2.0",
+  "homepage": "https://orieljs.vercel.app",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/orieljs/framework.git",
+    "directory": "src/Oriel/Create"
+  },
+  "bin": {
+    "create": "./dist/index.js"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "files": [
+    "dist",
+    "LICENSE",
+    "NOTICE"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "tsup && node ../../../scripts/copy-license.mjs"
+  },
+  "dependencies": {
+    "create-oriel-app": "workspace:*"
+  }
+}

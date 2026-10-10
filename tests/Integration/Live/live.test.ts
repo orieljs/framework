@@ -1,7 +1,8 @@
 // First: the browser globals must exist before the Live client loads.
 import { visit } from '../../InertiaClient/conformance/browser'
 import { join } from 'node:path'
-import { Application, LiveServiceProvider, serve, type RunningServer } from '@orieljs/framework'
+import { Application, AuthManager, LiveServiceProvider, serve, type RunningServer } from '@orieljs/framework'
+import { ConfigRepository } from '@orieljs/framework/contracts'
 import { Live } from '@orieljs/live-client'
 import { afterAll, afterEach, beforeAll, expect, test } from 'vitest'
 
@@ -13,13 +14,25 @@ beforeAll(async () => {
   app = await Application.configure({ basePath: join(import.meta.dirname, 'app') })
     .withRouting({ web: 'routes/web.ts' })
     .create()
+  // No users table: every visitor is a guest, which the /archive gate allows until the test closes it.
+  app.make(AuthManager).provider('none', () => ({
+    retrieveById: async () => undefined,
+    retrieveByToken: async () => undefined,
+    updateRememberToken: async () => undefined,
+    retrieveByCredentials: async () => undefined,
+    validateCredentials: async () => false,
+  }))
+  app.make(ConfigRepository).set('auth.providers.users', { driver: 'none' })
   server = await serve(app, { port: 0, hostname: '127.0.0.1', signals: false, publicPath: false, onListen: () => undefined })
 })
 afterAll(async () => {
   await server.close()
   await app.terminate()
 })
-afterEach(() => Live.stop())
+afterEach(() => {
+  Live.stop()
+  app.make(ConfigRepository).set('archive.open', true)
+})
 
 const $ = <E extends HTMLElement = HTMLElement>(selector: string) => document.querySelector<E>(selector)!
 const navigated = () => new Promise<void>((resolve) => window.addEventListener('live:navigated', () => resolve(), { once: true }))
@@ -78,4 +91,35 @@ test('o:navigate swaps the page and the new page\'s components work', async () =
   $('#save').click()
   await Live.settled()
   expect($('#posts').textContent).toBe('Again')
+})
+
+const entries = () => [...document.querySelectorAll('#entries li')].map((item) => item.textContent)
+const currentPage = () => document.querySelector('nav[aria-label="Pagination"] [aria-current="page"]')?.textContent
+const pageButton = (label: string) =>
+  [...document.querySelectorAll<HTMLButtonElement>('nav[aria-label="Pagination"] button')].find((button) => button.textContent === label)!
+
+test('WithPagination: the <Pagination> buttons page through, and the address bar stays', async () => {
+  await open('/archive')
+  expect(entries()).toEqual(['Entry 1', 'Entry 2', 'Entry 3', 'Entry 4', 'Entry 5'])
+  expect([currentPage(), pageButton('« Previous').disabled]).toEqual(['1', true])
+  pageButton('Next »').click()
+  await Live.settled()
+  expect(entries()).toEqual(['Entry 6', 'Entry 7', 'Entry 8', 'Entry 9', 'Entry 10'])
+  expect(currentPage()).toBe('2')
+  pageButton('3').click()
+  await Live.settled()
+  expect(entries()).toEqual(['Entry 11', 'Entry 12'])
+  expect([currentPage(), pageButton('Next »').disabled]).toEqual(['3', true])
+  expect(window.location.pathname + window.location.search).toBe('/archive')
+})
+
+test("an update re-checks the page's can: middleware: once refused, the click gets a 403 and the page stays", async () => {
+  await open('/archive')
+  app.make(ConfigRepository).set('archive.open', false)
+  const failed = new Promise<number>((resolve) => window.addEventListener('live:request-failed', (event) => resolve((event as CustomEvent<{ status: number }>).detail.status), { once: true }))
+  pageButton('Next »').click()
+  expect(await failed).toBe(403)
+  await Live.settled()
+  expect(entries()).toEqual(['Entry 1', 'Entry 2', 'Entry 3', 'Entry 4', 'Entry 5'])
+  expect(currentPage()).toBe('1')
 })

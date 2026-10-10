@@ -1,7 +1,8 @@
 <script lang="ts">
   import { Link, route, useForm, type PageProps } from '@orieljs/inertia-svelte'
-  import InputError from '../../components/InputError.svelte'
-  import AuthLayout from '../../layouts/AuthLayout.svelte'
+  import AppHead from '@/components/AppHead.svelte'
+  import InputError from '@/components/InputError.svelte'
+  import AuthLayout from '@/layouts/AuthLayout.svelte'
 
   let { status, canResetPassword }: PageProps<'Auth/Login'> = $props()
 
@@ -19,15 +20,9 @@
   }
 </script>
 
-<svelte:head>
-  <title>Log in</title>
-</svelte:head>
+<AppHead title="Log in" />
 
-<AuthLayout title="Log in to your account" description="Enter your email and password below to log in">
-  {#if status}
-    <p role="status" class="status">{status}</p>
-  {/if}
-
+<AuthLayout title="Log in to your account" description="Enter your email and password below to log in" {status}>
   <form class="card grid gap-5" onsubmit={submit}>
     <div class="field">
       <label class="label" for="email">Email address</label>
@@ -42,8 +37,10 @@
         required
         autofocus
         bind:value={form.email}
+        aria-invalid={form.errors.email ? 'true' : undefined}
+        aria-describedby={form.errors.email ? 'email-error' : undefined}
       />
-      <InputError message={form.errors.email} />
+      <InputError id="email-error" message={form.errors.email} />
     </div>
 
     <div class="field">
@@ -62,8 +59,10 @@
         placeholder="Password"
         required
         bind:value={form.password}
+        aria-invalid={form.errors.password ? 'true' : undefined}
+        aria-describedby={form.errors.password ? 'password-error' : undefined}
       />
-      <InputError message={form.errors.password} />
+      <InputError id="password-error" message={form.errors.password} />
     </div>
 
     <div class="flex items-center gap-3">

@@ -198,6 +198,16 @@ describe('the README', () => {
     expect(readme).toContain('    npm run build\n')
     expect(readme).not.toMatch(/\bpnpm /)
   })
+
+  test("the api kit's README names the chosen package manager's commands too", async () => {
+    const commands: Record<string, string[]> = {}
+    for (const name of ['pnpm', 'npm', 'bun'] as const) {
+      const o = options({ kit: 'api', pm: { name } })
+      await createApp(o, recorder().run, report)
+      commands[name] = readFileSync(join(o.dir, 'README.md'), 'utf8').split('\n').filter((line) => / (start|test) /.test(line)).map((line) => line.split('  ')[0]!)
+    }
+    expect(commands).toEqual({ pnpm: ['pnpm start', 'pnpm test'], npm: ['npm run start', 'npm run test'], bun: ['bun run start', 'bun run test'] })
+  })
 })
 
 describe('next steps', () => {

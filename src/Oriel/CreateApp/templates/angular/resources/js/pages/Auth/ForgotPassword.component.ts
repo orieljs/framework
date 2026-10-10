@@ -1,4 +1,4 @@
-import { Component, inject, input } from '@angular/core'
+import { afterNextRender, Component, type ElementRef, inject, input, viewChild } from '@angular/core'
 import { Title } from '@angular/platform-browser'
 import { Link, route, useForm } from '@orieljs/inertia-angular'
 import { InputError } from '@/components/InputError.component'
@@ -13,10 +13,7 @@ interface ForgotPasswordForm {
   imports: [AuthLayout, InputError, Link],
   host: { class: 'contents' },
   template: `
-    <auth-layout [title]="'Forgot password'" [description]="'Enter your email to receive a password reset link'">
-      @if (status()) {
-        <p role="status" class="status">{{ status() }}</p>
-      }
+    <auth-layout [title]="'Forgot password'" [description]="'Enter your email to receive a password reset link'" [status]="status()">
       <form class="card grid gap-5" (submit)="submit($event)">
         <div class="field">
           <label class="label" for="email">Email address</label>
@@ -31,8 +28,10 @@ interface ForgotPasswordForm {
             autofocus
             [value]="form.data.email"
             (input)="form.setData('email', emailInput.value)"
+            [attr.aria-invalid]="form.errors.email ? 'true' : null"
+            [attr.aria-describedby]="form.errors.email ? 'email-error' : null"
           />
-          <input-error [message]="form.errors.email" />
+          <input-error [id]="'email-error'" [message]="form.errors.email" />
         </div>
         <button type="submit" class="btn w-full" [disabled]="form.processing">Email password reset link</button>
         <p class="text-center text-dim">Or, return to <a oLink class="link" [href]="route('login')">log in</a></p>
@@ -46,8 +45,12 @@ export default class ForgotPassword {
   protected readonly form = useForm<ForgotPasswordForm>({ email: '' })
   protected readonly route = route
 
+  private readonly emailInput = viewChild.required<ElementRef<HTMLInputElement>>('emailInput')
+
   constructor() {
     inject(Title).setTitle('Forgot password')
+    // autofocus applies on a document load only: focus the field after a visit from another page too.
+    afterNextRender(() => this.emailInput().nativeElement.focus())
   }
 
   protected submit(event: SubmitEvent): void {

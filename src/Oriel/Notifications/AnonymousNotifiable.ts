@@ -1,5 +1,5 @@
 import type { Notifiable, Notification } from '@orieljs/contracts'
-import { resolveDispatcher } from './Notifiable'
+import { resolveDispatcher } from './RoutesNotifications'
 
 /**
  * Returned by `Notification.route(channel, address)` for sending to an address with no model behind it. The

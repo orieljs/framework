@@ -3,8 +3,8 @@
 An Oriel application that is an API only: JSON in and out, personal access tokens, no sessions, cookies or views.
 
 ```sh
-npm run start          # or: node oriel serve
-npm test               # the feature tests (tests/Feature)
+pnpm start             # or: node oriel serve
+pnpm test              # the feature tests (tests/Feature)
 ```
 
 ## Endpoints

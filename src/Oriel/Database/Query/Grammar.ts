@@ -18,6 +18,14 @@ const join = (parts: Sql[], separator = ', '): Sql => sql.join(parts, sql.raw(se
 const clauses = (parts: Array<Sql | undefined>): Sql => join(parts.filter((part): part is Sql => part !== undefined), ' ')
 
 /**
+ * A like pattern as a SQLite glob pattern (Laravel's SQLiteGrammar::prepareWhereLikeBinding): a literal * or ? is
+ * bracketed first, then % becomes * and _ becomes ?.
+ */
+function likeToGlob(pattern: string): string {
+  return pattern.replaceAll('*', '[*]').replaceAll('?', '[?]').replaceAll('%', '*').replaceAll('_', '?')
+}
+
+/**
  * Compiles a query builder's state into a Kysely `sql` template for one driver, like Laravel's Query\Grammars.
  * Identifiers go through sql.id() (quoted per dialect); values are always bound parameters.
  */
@@ -115,6 +123,8 @@ export class Grammar {
       }
       case 'null':
         return sql`${this.wrap(where.column)} ${sql.raw(where.not ? 'is not null' : 'is null')}`
+      case 'like':
+        return this.compileWhereLike(where)
       case 'between':
         return sql`${this.wrap(where.column)} ${sql.raw(where.not ? 'not between' : 'between')} ${this.parameter(where.values[0])} and ${this.parameter(where.values[1])}`
       case 'column':
@@ -126,6 +136,19 @@ export class Grammar {
       case 'raw':
         return rawWithBindings(where.sql, where.bindings.map((value) => this.prepare(value)))
     }
+  }
+
+  /**
+   * whereLike() per driver, as Laravel 12's grammars: Postgres compares the column as text with ilike (like when
+   * case-sensitive); MySQL uses like (like binary); SQLite uses like, or glob with the pattern translated.
+   */
+  compileWhereLike(where: Extract<Where, { type: 'like' }>): Sql {
+    const not = where.not ? 'not ' : ''
+    const column = this.wrap(where.column)
+    if (this.driver === 'pgsql') return sql`${column}::text ${sql.raw(`${not}${where.caseSensitive ? 'like' : 'ilike'}`)} ${this.parameter(where.value)}`
+    if (this.driver === 'mysql') return sql`${column} ${sql.raw(`${not}${where.caseSensitive ? 'like binary' : 'like'}`)} ${this.parameter(where.value)}`
+    if (where.caseSensitive) return sql`${column} ${sql.raw(`${not}glob`)} ${this.parameter(likeToGlob(where.value))}`
+    return sql`${column} ${sql.raw(`${not}like`)} ${this.parameter(where.value)}`
   }
 
   compileJoin(joinClause: JoinClause): Sql {

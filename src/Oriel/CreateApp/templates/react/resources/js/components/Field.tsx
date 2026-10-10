@@ -9,7 +9,10 @@ interface FieldProps extends ComponentProps<'input'> {
   aside?: ReactNode
 }
 
-/** A labelled input with its validation message. The input's name defaults to its id. */
+/**
+ * A labelled input with its validation message. The input's name defaults to its id. With an error, the input is
+ * marked invalid and described by the message.
+ */
 export default function Field({ id, label, error, aside, name = id, ...input }: FieldProps) {
   const labelElement = (
     <label className="label" htmlFor={id}>
@@ -27,8 +30,15 @@ export default function Field({ id, label, error, aside, name = id, ...input }: 
       ) : (
         labelElement
       )}
-      <input className="input" id={id} name={name} {...input} />
-      <InputError message={error} />
+      <input
+        className="input"
+        id={id}
+        name={name}
+        aria-invalid={error ? true : undefined}
+        aria-describedby={error ? `${id}-error` : undefined}
+        {...input}
+      />
+      <InputError id={`${id}-error`} message={error} />
     </div>
   )
 }

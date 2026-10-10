@@ -1,4 +1,4 @@
-import { BusDispatcher, type Batch, type Job, type QueueJob } from '@orieljs/contracts'
+import { BusDispatcher, type Batch, type Job, type QueueJob, type ShouldQueue } from '@orieljs/contracts'
 import { inject } from '@orieljs/container'
 import { PendingDispatch } from './PendingDispatch'
 import { getSymbol, QUEUE_JOB, SHOULD_QUEUE } from './symbols'
@@ -83,5 +83,10 @@ export abstract class Dispatchable implements Job {
  * A queued job: Laravel's `implements ShouldQueue` + `use Queueable`. `dispatch()` pushes it onto the queue.
  * The marker lives on the prototype, so it is never serialized.
  */
-export abstract class Queueable extends Dispatchable {}
+export abstract class Queueable extends Dispatchable implements ShouldQueue {
+  /** ShouldQueue's marker, so subclasses may write `implements ShouldQueue` without the field. */
+  get shouldQueue(): true {
+    return true
+  }
+}
 Object.defineProperty(Queueable.prototype, SHOULD_QUEUE, { value: true })

@@ -22,6 +22,13 @@ export interface LayerManifest {
    * the generated app. Each layer adds to the earlier layers' list; a later layer wins on a name.
    */
   allowBuilds?: Record<string, boolean>
+  /**
+   * Peer dependencies that take the app's own version of a package outside their range: `{ "@angular/build":
+   * ["vitest"] }` (@angular/build 21 asks for vitest 4, the app runs vitest 5). The installer writes pnpm's
+   * peerDependencyRules or npm's overrides for them. Each layer adds its packages to the earlier layers' map; a later
+   * layer's list replaces an earlier layer's list for the same package.
+   */
+  acceptPeers?: Record<string, string[]>
 }
 
 /** The package.json fields the composition touches. */
@@ -184,13 +191,25 @@ export function kitAllowBuilds(templates: string, layers: readonly string[]): Re
   return allowBuilds
 }
 
-/** Composes every kit into `out/<kit>/` and writes `out/kits.json` ({ "<kit>": { "allowBuilds": {...} } }). */
+/** The kit's accepted peers: every layer's layer.json `acceptPeers`, merged in order. */
+export function kitAcceptPeers(templates: string, layers: readonly string[]): Record<string, string[]> {
+  const acceptPeers: Record<string, string[]> = {}
+  for (const layer of layers) {
+    const file = join(templates, layer, 'layer.json')
+    if (!existsSync(file)) continue
+    const manifest = parse<LayerManifest>({ contents: readFileSync(file), mode: 0o644 }, `${layer}/layer.json`)
+    Object.assign(acceptPeers, manifest.acceptPeers)
+  }
+  return acceptPeers
+}
+
+/** Composes every kit into `out/<kit>/` and writes `out/kits.json` ({ "<kit>": { "allowBuilds": {...}, "acceptPeers": {...} } }). */
 export function buildKits(options: BuildKitsOptions): void {
   rmSync(options.out, { recursive: true, force: true })
-  const metadata: Record<string, { allowBuilds: Record<string, boolean> }> = {}
+  const metadata: Record<string, { allowBuilds: Record<string, boolean>; acceptPeers: Record<string, string[]> }> = {}
   for (const [kit, layers] of Object.entries(options.kits)) {
     writeTree(composeKit({ templates: options.templates, layers, catalog: options.catalog, version: options.version }), join(options.out, kit))
-    metadata[kit] = { allowBuilds: kitAllowBuilds(options.templates, layers) }
+    metadata[kit] = { allowBuilds: kitAllowBuilds(options.templates, layers), acceptPeers: kitAcceptPeers(options.templates, layers) }
   }
   writeFileSync(join(options.out, 'kits.json'), json(metadata))
 }

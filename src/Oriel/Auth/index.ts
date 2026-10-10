@@ -27,6 +27,8 @@ export { PERSONAL_ACCESS_TOKENS_MIGRATION, USERS_TABLE_MIGRATION } from './migra
 export { parseStoredDate } from './dates'
 export { GateResponse } from './Access/Response'
 export { AccessGate, allowGuests, type AfterCallback, type BeforeCallback, type GateAbility, type PolicyClass } from './Access/Gate'
+export { Authorizable, type AuthorizableConstructor } from './Access/Authorizable'
+export { Controller } from './Access/Controller'
 export { Authorize } from './middleware/Authorize'
 export { DatabaseTokenRepository, type CanResetPasswordUser } from './Passwords/DatabaseTokenRepository'
 export { PasswordBroker, PasswordBrokerManager } from './Passwords/PasswordBroker'

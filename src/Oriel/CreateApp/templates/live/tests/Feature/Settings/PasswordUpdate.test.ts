@@ -13,6 +13,7 @@ test('password page is displayed', async () => {
   ;(await t.actingAs(user).get('/settings/password'))
     .assertOk()
     .assertSee('Update password')
+    .assertSee('<a class="nav-link" href="/settings/profile" aria-current="true" o:navigate>Settings</a>', false)
     .assertSee('<a class="nav-link" href="/settings/password" aria-current="page" o:navigate>Password</a>', false)
 })
 

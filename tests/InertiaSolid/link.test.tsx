@@ -3,6 +3,7 @@ import { browserWindow, document, visit } from '../InertiaClient/conformance/bro
 import { config } from '@inertiajs/core'
 import { defineRoutes } from '@orieljs/inertia-client'
 import { Link, router } from '@orieljs/inertia-solid'
+import { createSignal } from 'solid-js'
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest'
 import { startConformanceServer, type ConformanceServer } from '../InertiaClient/conformance/server'
 import { waitFor } from '../InertiaClient/conformance/suite'
@@ -10,9 +11,12 @@ import { mountApp } from './mount'
 
 const mouseEvents: string[] = []
 const visitEvents: string[] = []
+const [linkClass, setLinkClass] = createSignal('tab')
 const Home = () => (
   <main data-page="Conformance/Home">
     <Link data-testid="plain" class="nav" href="/other">Other</Link>
+    <Link data-testid="classes" class={linkClass()} classList={{ active: linkClass() === 'tab' }} href="/other">Classes</Link>
+    <Link data-testid="reactive-class" class={linkClass()} href="/other">Reactive</Link>
     <Link data-testid="post" href="/form" method="post">Post</Link>
     <Link data-testid="query" href="/other" data={{ page: 2 }}>Page 2</Link>
     <Link data-testid="options" href="/" only={['counter']} headers={{ 'X-Custom': 'yes' }} preserveState>Reload</Link>
@@ -125,6 +129,16 @@ test('renders an anchor with the attributes, a button for other methods, and GET
   expect(element('post').getAttribute('type')).toBe('button')
   expect(element('post').hasAttribute('href')).toBe(false)
   expect(element('query').getAttribute('href')).toBe('/other?page=2')
+})
+
+test('class follows its signal, and a classList still joins it', async () => {
+  expect(element('reactive-class').getAttribute('class')).toBe('tab')
+  expect(element('classes').className.split(' ').sort()).toEqual(['active', 'tab'])
+  setLinkClass('tab current')
+  await waitFor(() => expect(element('reactive-class').getAttribute('class')).toBe('tab current'))
+  expect(element('classes').classList.contains('active')).toBe(false)
+  expect(element('post').hasAttribute('class')).toBe(false)
+  setLinkClass('tab')
 })
 
 test('a plain click visits through the router with the link options', async () => {

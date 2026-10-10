@@ -1,4 +1,4 @@
-import { Head, type LayoutComponent, type PageModule } from '@orieljs/inertia-solid'
+import { Head, Link, type LayoutComponent, type PageModule } from '@orieljs/inertia-solid'
 import type { JSX } from 'solid-js'
 import { pages as fixtures } from '../pages'
 import Home from '../pages/Home'
@@ -24,10 +24,26 @@ function HeadTags() {
   )
 }
 
-/** The conformance pages, with Home and Other in a shared layout, and a page of head tags (only the SSR tests render these). */
+/** Links with classes, as the starter kits write them. */
+function Links() {
+  return (
+    <nav data-page="Ssr/Links">
+      <Link href="/dashboard" class="nav-link" aria-current="page">
+        Dashboard
+      </Link>
+      <Link href="/logout" method="post" as="button" class="btn btn-secondary">
+        Log out
+      </Link>
+      <Link href="/plain">Plain</Link>
+    </nav>
+  )
+}
+
+/** The conformance pages, with Home and Other in a shared layout, and pages only the SSR tests render. */
 export const pages: Record<string, PageModule> = {
   ...fixtures,
   'Conformance/Home': { default: Home, layout: SiteLayout },
   'Conformance/Other': { default: Other, layout: SiteLayout },
   'Ssr/HeadTags': HeadTags,
+  'Ssr/Links': Links,
 }

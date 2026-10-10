@@ -27,7 +27,7 @@ test('profile page is displayed', async () => {
     .assertOk()
     .assertSee('Profile information')
     .assertSee('Delete account')
-    .assertSee('<a class="nav-link" href="/settings/profile" aria-current="page" o:navigate>Settings</a>', false)
+    .assertSee('<a class="nav-link" href="/settings/profile" aria-current="true" o:navigate>Settings</a>', false)
     .assertSee('<a class="nav-link" href="/settings/profile" aria-current="page" o:navigate>Profile</a>', false)
     .assertSee('<a class="nav-link" href="/settings/password" o:navigate>Password</a>', false)
 })

@@ -33,7 +33,7 @@ jobs:
           retention-days: 7
   kit:
     needs: pack
-    name: ${{ matrix.kit }} · ${{ matrix.runtime }} · node ${{ matrix.node }} · ${{ matrix.pm }}
+    name: ${{ matrix.kit }} · ${{ matrix.runtime }} · node ${{ matrix.node }} · ${{ matrix.pm }}${{ matrix.installer != 'create-oriel-app' && format(' · {0}', matrix.installer) || '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
@@ -43,10 +43,15 @@ jobs:
         runtime: [node, bun]
         node: [24]
         pm: [pnpm]
+        installer: [create-oriel-app]
         # Each include overrides an original value, so it adds a job instead of changing one.
         include:
-          - { kit: react, runtime: node, node: 22, pm: pnpm }
-          - { kit: react, runtime: node, node: 24, pm: npm }
+          - { kit: react, runtime: node, node: 22, pm: pnpm, installer: create-oriel-app }
+          - { kit: react, runtime: node, node: 24, pm: npm, installer: create-oriel-app }
+          # npm create @orieljs: the same installer through @orieljs/create's bin.
+          - { kit: react, runtime: node, node: 24, pm: pnpm, installer: '@orieljs/create' }
+          # Angular with npm: the installer's override lets @angular/build take the app's vitest.
+          - { kit: angular, runtime: node, node: 24, pm: npm, installer: create-oriel-app }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -75,11 +80,11 @@ jobs:
       - run: pnpm exec playwright install-deps chromium
         if: steps.browsers.outputs.cache-hit == 'true'
       # The apps go outside the checkout, so they can't resolve undeclared packages from the monorepo's node_modules.
-      - run: pnpm e2e --kit=${{ matrix.kit }} --runtime=${{ matrix.runtime }} --pm=${{ matrix.pm }} --packs=packs --work=${{ runner.temp }}/e2e-work
+      - run: pnpm e2e --kit=${{ matrix.kit }} --runtime=${{ matrix.runtime }} --pm=${{ matrix.pm }} --installer=${{ matrix.installer }} --packs=packs --work=${{ runner.temp }}/e2e-work
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
-          name: e2e-${{ matrix.kit }}-${{ matrix.runtime }}-node${{ matrix.node }}-${{ matrix.pm }}
+          name: e2e-${{ matrix.kit }}-${{ matrix.runtime }}-node${{ matrix.node }}-${{ matrix.pm }}${{ matrix.installer != 'create-oriel-app' && '-create' || '' }}
           path: |
             e2e/playwright-report
             e2e/test-results

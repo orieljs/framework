@@ -11,10 +11,10 @@ export default function SettingsLayout({ children }: { children: ReactNode }) {
         <p className="text-dim">Manage your profile and account settings</p>
       </div>
       <nav aria-label="Settings" className="flex gap-5">
-        <NavLink href={route('profile.edit')} active={isCurrentRoute('profile.edit')}>
+        <NavLink href={route('profile.edit')} current={isCurrentRoute('profile.edit') && 'page'}>
           Profile
         </NavLink>
-        <NavLink href={route('password.edit')} active={isCurrentRoute('password.edit')}>
+        <NavLink href={route('password.edit')} current={isCurrentRoute('password.edit') && 'page'}>
           Password
         </NavLink>
       </nav>

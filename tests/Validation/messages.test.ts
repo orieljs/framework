@@ -71,6 +71,14 @@ describe('DEFAULT_MESSAGES (Laravel English validation.php)', () => {
     }
   })
 
+  test("the file rules' lines are Laravel 12's", () => {
+    expect(DEFAULT_MESSAGES.image).toBe('The :attribute field must be an image.')
+    expect(DEFAULT_MESSAGES.mimes).toBe('The :attribute field must be a file of type: :values.')
+    expect(DEFAULT_MESSAGES.mimetypes).toBe('The :attribute field must be a file of type: :values.')
+    expect(DEFAULT_MESSAGES.extensions).toBe('The :attribute field must have one of the following extensions: :values.')
+    expect(DEFAULT_MESSAGES.dimensions).toBe('The :attribute field has invalid image dimensions.')
+  })
+
   test('every message contains :attribute (except current_password, as in Laravel)', () => {
     expect(DEFAULT_MESSAGES.current_password).toBe('The password is incorrect.')
     for (const [key, message] of Object.entries(DEFAULT_MESSAGES)) {

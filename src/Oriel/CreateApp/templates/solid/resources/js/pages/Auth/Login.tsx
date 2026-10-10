@@ -1,7 +1,7 @@
 import { Head, Link, route, useForm, type PageProps } from '@orieljs/inertia-solid'
-import { Show } from 'solid-js'
-import InputError from '../../components/InputError'
-import AuthLayout from '../../layouts/AuthLayout'
+import { onMount, Show } from 'solid-js'
+import InputError from '@/components/InputError'
+import AuthLayout from '@/layouts/AuthLayout'
 
 interface LoginForm {
   email: string
@@ -10,6 +10,10 @@ interface LoginForm {
 }
 
 export default function Login(props: PageProps<'Auth/Login'>) {
+  let emailInput!: HTMLInputElement
+  // autofocus applies on a document load only: focus the field after a visit from another page too.
+  onMount(() => emailInput.focus())
+
   const form = useForm<LoginForm>({
     email: '',
     password: '',
@@ -24,14 +28,8 @@ export default function Login(props: PageProps<'Auth/Login'>) {
   }
 
   return (
-    <AuthLayout title="Log in to your account" description="Enter your email and password below to log in">
+    <AuthLayout title="Log in to your account" description="Enter your email and password below to log in" status={props.status}>
       <Head title="Log in" />
-
-      <Show when={props.status}>
-        <p role="status" class="status">
-          {props.status}
-        </p>
-      </Show>
 
       <form class="card grid gap-5" onSubmit={submit}>
         <div class="field">
@@ -47,10 +45,13 @@ export default function Login(props: PageProps<'Auth/Login'>) {
             placeholder="email@example.com"
             required
             autofocus
+            ref={emailInput}
             value={form.data.email}
             onInput={(event) => form.setData('email', event.currentTarget.value)}
+            aria-invalid={form.errors.email ? 'true' : undefined}
+            aria-describedby={form.errors.email ? 'email-error' : undefined}
           />
-          <InputError message={form.errors.email} />
+          <InputError id="email-error" message={form.errors.email} />
         </div>
 
         <div class="field">
@@ -74,8 +75,10 @@ export default function Login(props: PageProps<'Auth/Login'>) {
             required
             value={form.data.password}
             onInput={(event) => form.setData('password', event.currentTarget.value)}
+            aria-invalid={form.errors.password ? 'true' : undefined}
+            aria-describedby={form.errors.password ? 'password-error' : undefined}
           />
-          <InputError message={form.errors.password} />
+          <InputError id="password-error" message={form.errors.password} />
         </div>
 
         <div class="flex items-center gap-3">

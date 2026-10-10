@@ -32,13 +32,14 @@ const QUEUE_OPTIONS = ['connection', 'queue', 'delay', 'tries', 'backoff', 'time
 type Members = Record<PropertyKey, unknown>
 
 /**
- * Whether dispatch() queues the job: it carries the ShouldQueue marker (the Queueable base class), has a value for
- * any ShouldQueue option, or defines uniqueId()/retryUntil(). `implements ShouldQueue` alone leaves no runtime trace.
+ * Whether dispatch() queues the job: it carries ShouldQueue's `shouldQueue: true` (a `readonly shouldQueue = true`
+ * field, or the Queueable base class's getter), the SHOULD_QUEUE symbol, a value for any ShouldQueue option, or
+ * defines uniqueId()/retryUntil().
  */
 export function isQueueable(job: unknown): boolean {
   if (typeof job !== 'object' || job === null) return false
   const members = job as Members
-  if (members[SHOULD_QUEUE] === true) return true
+  if (members.shouldQueue === true || members[SHOULD_QUEUE] === true) return true
   if (QUEUE_OPTIONS.some((option) => members[option] !== undefined)) return true
   return typeof members.uniqueId === 'function' || typeof members.retryUntil === 'function'
 }

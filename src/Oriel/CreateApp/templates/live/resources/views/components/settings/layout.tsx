@@ -13,10 +13,10 @@ export default function SettingsLayout({ current, children }: { current: 'profil
         <p class="text-dim">Manage your profile and account settings</p>
       </div>
       <nav aria-label="Settings" class="flex gap-5">
-        <NavLink href={route('profile.edit', undefined, false)} active={current === 'profile.edit'}>
+        <NavLink href={route('profile.edit', undefined, false)} current={current === 'profile.edit' && 'page'}>
           Profile
         </NavLink>
-        <NavLink href={route('password.edit', undefined, false)} active={current === 'password.edit'}>
+        <NavLink href={route('password.edit', undefined, false)} current={current === 'password.edit' && 'page'}>
           Password
         </NavLink>
       </nav>

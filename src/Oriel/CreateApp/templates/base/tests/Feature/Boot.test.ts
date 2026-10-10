@@ -9,7 +9,7 @@ test('the application boots in the testing environment with every framework prov
 })
 
 test('the health route answers', async () => {
-  ;(await t.get('/up')).assertOk()
+  ;(await t.get('/up')).assertOk().assertSee('Application up')
 })
 
 test('unknown pages are 404', async () => {

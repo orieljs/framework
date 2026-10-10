@@ -5,6 +5,9 @@ import { oriel, type OrielPluginOptions } from '@orieljs/vite'
 import { build, type Plugin } from 'vite'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 
+// Every test runs a Vite build with the Angular compiler: allow for a loaded machine (the default 5 s fails at load 30+).
+vi.setConfig({ testTimeout: 30_000 })
+
 // Inside tests/ (gitignored .tmp-app-*), so the app resolves @angular/compiler-cli like an installed app does.
 let root: string
 

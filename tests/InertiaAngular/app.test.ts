@@ -2,8 +2,8 @@
 import '../InertiaClient/conformance/browser'
 // Angular's own packages ship partial declarations: @angular/compiler links them at runtime under Vitest.
 import '@angular/compiler'
-import { ChangeDetectionStrategy, Component, ErrorHandler, input, provideZonelessChangeDetection, runInInjectionContext, type ApplicationRef, type OnDestroy } from '@angular/core'
-import { createApplication } from '@angular/platform-browser'
+import { ChangeDetectionStrategy, Component, ErrorHandler, inject, input, provideZonelessChangeDetection, runInInjectionContext, type ApplicationRef, type OnDestroy } from '@angular/core'
+import { createApplication, Title } from '@angular/platform-browser'
 import { router } from '@inertiajs/core'
 import { createInertiaApp, INERTIA_PAGE, usePage } from '@orieljs/inertia-angular'
 import { afterEach, describe, expect, test, vi } from 'vitest'
@@ -49,7 +49,18 @@ class BrokenPage {
   }
 }
 
-const pages = { Home: HomePage, Other: OtherPage, Broken: BrokenPage }
+@Component({
+  selector: 'test-titled',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  template: `<p data-page="Titled">Posts</p>`,
+})
+class TitledPage {
+  constructor() {
+    inject(Title).setTitle('Posts')
+  }
+}
+
+const pages = { Home: HomePage, Other: OtherPage, Broken: BrokenPage, Titled: TitledPage }
 const resolve = (name: string) => pages[name as keyof typeof pages]
 
 let app: ApplicationRef | undefined
@@ -145,6 +156,34 @@ describe('createInertiaApp', () => {
     app = undefined
     expect(destroyed).toEqual(['Home'])
     expect(document.querySelector('[data-page="Home"]')).toBeNull()
+  })
+})
+
+describe('title', () => {
+  test("formats every title set through Angular's Title service, as Inertia's title callback does", async () => {
+    writePageScript(makePage('Titled'))
+    const navigated = nextNavigate()
+    app = await createInertiaApp({ resolve, progress: false, title: (title) => (title ? `${title} – Blog` : 'Blog') })
+    await navigated
+    await app.whenStable()
+    expect(document.title).toBe('Posts – Blog')
+    const title = app.injector.get(Title)
+    title.setTitle('Drafts')
+    expect([document.title, title.getTitle()]).toEqual(['Drafts – Blog', 'Drafts – Blog'])
+    title.setTitle('')
+    expect(document.title).toBe('Blog')
+  })
+
+  test('without it, a page title is set as given; an app provider of Title still wins', async () => {
+    await start('Titled', {})
+    expect(document.title).toBe('Posts')
+    stop(app)
+    writePageScript(makePage('Titled'))
+    const navigated = nextNavigate()
+    const own = { setTitle: (value: string) => void (document.title = `[${value}]`), getTitle: () => document.title }
+    app = await createInertiaApp({ resolve, progress: false, title: (value) => `${value} – Blog`, providers: [{ provide: Title, useValue: own }] })
+    await navigated
+    expect(document.title).toBe('[Posts]')
   })
 })
 

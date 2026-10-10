@@ -76,13 +76,26 @@ const LINK_KEYS = [
 ] as const
 
 /**
+ * The element's class props. Solid's server rendering of a spread `class` appends a space ("nav-link "), so a class
+ * on its own is set as the attribute; with a classList, both are spread as given.
+ */
+function classProps(classes: { class?: unknown; classList?: unknown }): object {
+  if ('classList' in classes) return classes
+  return {
+    get 'attr:class'() {
+      return classes.class
+    },
+  }
+}
+
+/**
  * An Inertia link: `<Link href={route('posts.show', { post: 1 })}>`. A plain left click visits through the router
  * instead of loading the page; modified clicks (new tab) are left to the browser. A non-GET link renders a button.
  * `prefetch` (`true` = `'hover'`, `'click'`, `'mount'`) loads the page into core's prefetch cache ahead of the visit.
  * The visit callbacks (`onBefore`, `onSuccess`, …) and options (`preserveUrl`, `async`, …) go to the router.
  */
 export function Link(props: LinkProps): JSX.Element {
-  const [own, attributes] = splitProps(props, LINK_KEYS)
+  const [own, classes, attributes] = splitProps(props, LINK_KEYS, ['class', 'classList'])
   const method = createMemo(() => (own.method ?? 'get').toLowerCase() as Method)
   const tag = createMemo(() => {
     const as = (own.as ?? 'a').toLowerCase()
@@ -135,7 +148,7 @@ export function Link(props: LinkProps): JSX.Element {
 
   return createComponent(
     Dynamic,
-    mergeProps(attributes, {
+    mergeProps(attributes, classProps(classes), {
       get component() {
         return tag()
       },
