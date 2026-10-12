@@ -171,10 +171,13 @@ export abstract class AbstractPaginator<T> implements Iterable<T> {
     return this
   }
 
-  /** Transforms each item in place, typically for serialization: paginator.through(post => ({ id: post.id })). */
-  through(callback: (item: T, index: number) => unknown): this {
-    this.collection = this.collection.map(callback) as Collection<T>
-    return this
+  /**
+   * Transforms each item in place, typically for serialization, and returns this paginator typed with the new items:
+   * `posts.through((post) => ({ id: post.id }))`. Each paginator narrows the return type to its own class.
+   */
+  through<U>(callback: (item: T, index: number) => U): AbstractPaginator<U> {
+    this.collection = this.collection.map(callback) as unknown as Collection<T>
+    return this as unknown as AbstractPaginator<U>
   }
 
   perPage(): number {

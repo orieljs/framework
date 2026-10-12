@@ -50,6 +50,15 @@ export const ConsoleKernel = token<ConsoleKernel>('Console.Kernel')
 
 export interface ScheduledEvent {
   readonly expression: string
+  /**
+   * What a Schedule.command() event runs: the command and its parameters ('posts:announce --force'), without the
+   * runtime and `oriel` in front. Undefined for call() and job() events. Laravel's `$event->command`.
+   */
+  readonly command: string | undefined
+  /** Whether withoutOverlapping() was called. Laravel's `$event->withoutOverlapping`, a method's name here. */
+  readonly preventsOverlapping: boolean
+  /** Minutes the withoutOverlapping() lock is kept at most (1440 unless withoutOverlapping() says). Laravel's `$event->expiresAt`. */
+  readonly expiresAt: number
   cron(expression: string): this
   everyMinute(): this
   everyFiveMinutes(): this
@@ -78,6 +87,13 @@ export interface ScheduledEvent {
   runInBackground(): this
   name(name: string): this
   description(description: string): this
+  /** The name, else the description: the command, the job's class, or 'Closure'. schedule:list shows it. */
+  getSummaryForDisplay(): string
+  /**
+   * The cache lock withoutOverlapping() holds: `framework/schedule-` and the sha1 of the expression and the command,
+   * or of the name for call() and job() events (Laravel's mutexName()). schedule:clear-cache deletes it.
+   */
+  mutexName(): string
   isDue(now: Date): boolean
   run(): Promise<void>
 }

@@ -1,8 +1,8 @@
 import { afterNextRender, Component, type ElementRef, inject, input, viewChild } from '@angular/core'
-import { Title } from '@angular/platform-browser'
 import { Link, route, useForm } from '@orieljs/inertia-angular'
 import { InputError } from '@/components/InputError.component'
 import { AuthLayout } from '@/layouts/AuthLayout.component'
+import { PageTitleService } from '@/services/page-title.service'
 
 interface LoginForm {
   email: string
@@ -16,7 +16,7 @@ interface LoginForm {
   host: { class: 'contents' },
   template: `
     <auth-layout [title]="'Log in to your account'" [description]="'Enter your email and password below to log in'" [status]="status()">
-      <form class="card grid gap-5" (submit)="submit($event)">
+      <form class="grid gap-5" (submit)="submit($event)">
         <div class="field">
           <label class="label" for="email">Email address</label>
           <input
@@ -59,20 +59,20 @@ interface LoginForm {
           />
           <input-error [id]="'password-error'" [message]="form.errors.password" />
         </div>
-        <div class="flex items-center gap-3">
+        <div class="flex items-center gap-2.5">
           <input
             #rememberInput
             id="remember"
             name="remember"
             type="checkbox"
-            class="accent-glow-violet"
+            class="checkbox"
             [checked]="form.data.remember"
             (change)="form.setData('remember', rememberInput.checked)"
           />
-          <label class="label" for="remember">Remember me</label>
+          <label class="text-sm text-body" for="remember">Remember me</label>
         </div>
         <button type="submit" class="btn w-full" [disabled]="form.processing">Log in</button>
-        <p class="text-center text-dim">Don't have an account? <a oLink class="link" [href]="route('register')">Sign up</a></p>
+        <p class="text-center text-sm text-muted">New here? <a oLink class="link" [href]="route('register')">Create an account</a></p>
       </form>
     </auth-layout>
   `,
@@ -87,7 +87,7 @@ export default class Login {
   private readonly emailInput = viewChild.required<ElementRef<HTMLInputElement>>('emailInput')
 
   constructor() {
-    inject(Title).setTitle('Log in')
+    inject(PageTitleService).set('Log in')
     // autofocus applies on a document load only: focus the field after a visit from another page too.
     afterNextRender(() => this.emailInput().nativeElement.focus())
   }

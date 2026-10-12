@@ -7,9 +7,23 @@ export type Encoded = null | boolean | number | string | Encoded[] | { [key: str
 
 const TAG = '__oriel'
 
+interface Finds {
+  find(id: unknown): Promise<unknown>
+}
+
 /** Database's Model has a static withoutGlobalScopes() (not on the ModelStatic contract), hence the structural check. */
 interface ScopedModelStatic {
-  withoutGlobalScopes?(): { find(id: unknown): Promise<unknown> }
+  withoutGlobalScopes?(): Finds
+}
+
+/** The Database Model members a queued model is stored and restored with, read structurally (not on the contract). */
+interface QueueableModel extends ModelInstance {
+  getRelations?(): Record<string, unknown>
+  getConnectionName?(): string | undefined
+  setConnection?(name: string): QueueableModel
+  newQueryWithoutScopes?(): Finds
+  loadMissing?(...relations: string[]): Promise<unknown>
+  load?(...relations: string[]): Promise<unknown>
 }
 
 /** Structural model check: what the ModelInstance contract guarantees. */
@@ -22,6 +36,55 @@ export function isModel(value: unknown): value is ModelInstance {
     typeof candidate.getTable === 'function' &&
     typeof candidate.exists === 'boolean'
   )
+}
+
+const isModelList = (value: unknown): value is Iterable<QueueableModel> =>
+  typeof value === 'object' && value !== null && !isModel(value) && typeof (value as Partial<Iterable<unknown>>)[Symbol.iterator] === 'function'
+
+/**
+ * Laravel's getQueueableRelations(): the names of the model's loaded relations, nested ones as dotted paths
+ * (`comments`, `comments.user`). A relation counts only when the model has a method of that name, and a loaded
+ * collection adds the paths all of its models share. A model met again further down (a child pointing back at its
+ * parent) adds nothing, as Laravel's withoutRecursion() does.
+ */
+function queueableRelations(model: ModelInstance, visiting: Set<object> = new Set()): string[] {
+  if (visiting.has(model)) return []
+  visiting.add(model)
+  try {
+    const relations: string[] = []
+    for (const [name, value] of Object.entries((model as QueueableModel).getRelations?.() ?? {})) {
+      if (typeof (model as unknown as Record<string, unknown>)[name] !== 'function') continue
+      relations.push(name)
+      for (const nested of nestedRelations(value, visiting)) relations.push(`${name}.${nested}`)
+    }
+    return [...new Set(relations)]
+  } finally {
+    visiting.delete(model)
+  }
+}
+
+function nestedRelations(value: unknown, visiting: Set<object>): string[] {
+  if (isModel(value)) return queueableRelations(value, visiting)
+  if (!isModelList(value)) return []
+  const members = [...value].filter(isModel).map((member) => queueableRelations(member, visiting))
+  if (members.length === 0) return []
+  return members.reduce((shared, next) => shared.filter((path) => next.includes(path)))
+}
+
+/**
+ * Laravel's restoreModel(): the row is read again without global scopes (newQueryForRestoration, so a soft-deleted
+ * model still reaches the job), from the connection the model was read from when it named one.
+ */
+async function findForRestoration(model: ModelStatic & ScopedModelStatic, key: unknown, connection: string | undefined): Promise<unknown> {
+  if (connection !== undefined) {
+    const instance = new model() as QueueableModel
+    if (typeof instance.setConnection === 'function' && typeof instance.newQueryWithoutScopes === 'function') {
+      instance.setConnection(connection)
+      return instance.newQueryWithoutScopes().find(key)
+    }
+  }
+  const query: Finds = typeof model.withoutGlobalScopes === 'function' ? model.withoutGlobalScopes() : model
+  return query.find(key)
 }
 
 /**
@@ -66,9 +129,10 @@ export function serializeFields(target: object, registry: ClassRegistry, path: s
 }
 
 /**
- * Encodes a value for a payload. Models become `{ __oriel: 'model', class, key }`; other class instances keep their
- * class name and fields; Date, Map, Set and byte arrays (any ArrayBuffer view, as base64) are tagged. Functions,
- * symbols, bigints, unsaved models and cycles throw.
+ * Encodes a value for a payload. Models become `{ __oriel: 'model', class, key }`, plus the connection they were read
+ * from when they name one and the names of their loaded relations (Laravel's ModelIdentifier); other class instances
+ * keep their class name and fields; Date, Map, Set and byte arrays (any ArrayBuffer view, as base64) are tagged.
+ * Functions, symbols, bigints, unsaved models and cycles throw.
  */
 export function serializeValue(value: unknown, registry: ClassRegistry, path = 'data', seen: Set<object> = new Set()): Encoded | undefined {
   switch (typeof value) {
@@ -110,7 +174,12 @@ export function serializeValue(value: unknown, registry: ClassRegistry, path = '
       if (!object.exists) {
         throw new JobSerializationError(`Cannot serialize [${path}]: the [${name}] model hasn't been saved, so it has no key to store.`)
       }
-      return { [TAG]: 'model', class: name, key: serializeValue(object.getKey(), registry, `${path}.key`, seen) ?? null }
+      const encoded: { [key: string]: Encoded } = { [TAG]: 'model', class: name, key: serializeValue(object.getKey(), registry, `${path}.key`, seen) ?? null }
+      const connection = (object as QueueableModel).getConnectionName?.()
+      if (connection !== undefined) encoded.connection = connection
+      const relations = queueableRelations(object)
+      if (relations.length > 0) encoded.relations = relations
+      return encoded
     }
     if (isPlainObject(object)) {
       const fields = serializeFields(object, registry, path, seen)
@@ -143,8 +212,8 @@ async function restoreFields(fields: Record<string, Encoded>, registry: ClassReg
 
 /**
  * The inverse of serializeValue(). Byte arrays come back as Uint8Array. Models are re-fetched by key without global
- * scopes (Laravel's newQueryForRestoration), so a soft-deleted model still reaches the job; a missing one throws
- * MissingModelError.
+ * scopes (Laravel's newQueryForRestoration), so a soft-deleted model still reaches the job, and the relations they had
+ * loaded are loaded again (loadMissing, as Laravel); a missing one throws MissingModelError.
  */
 export async function restoreValue(value: Encoded, registry: ClassRegistry): Promise<unknown> {
   if (value === null || typeof value !== 'object') return value
@@ -176,9 +245,10 @@ export async function restoreValue(value: Encoded, registry: ClassRegistry): Pro
       const name = value.class as string
       const model = resolveClass(registry, name) as unknown as ModelStatic & ScopedModelStatic
       const key = await restoreValue(value.key as Encoded, registry)
-      const query = typeof model.withoutGlobalScopes === 'function' ? model.withoutGlobalScopes() : model
-      const found = await query.find(key)
+      const found = (await findForRestoration(model, key, typeof value.connection === 'string' ? value.connection : undefined)) as QueueableModel | null | undefined
       if (found === undefined || found === null) throw new MissingModelError(name, [key])
+      const relations = Array.isArray(value.relations) ? value.relations.map(String) : []
+      if (relations.length > 0) await (found.loadMissing ?? found.load)?.call(found, ...relations)
       return found
     }
     case 'instance': {

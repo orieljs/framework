@@ -33,7 +33,7 @@ export default function ResetPassword(props: PageProps<'Auth/ResetPassword'>) {
     <AuthLayout title="Reset password" description="Please enter your new password below">
       <Head title="Reset password" />
 
-      <form class="card grid gap-5" onSubmit={submit}>
+      <form class="grid gap-5" onSubmit={submit}>
         <div class="field">
           <label class="label" for="email">
             Email

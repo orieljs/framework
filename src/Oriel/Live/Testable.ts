@@ -4,7 +4,7 @@ import { LiveManager, Session, token, type Class, type LiveEffects } from '@orie
 import { Container, currentContainer, inject } from '@orieljs/container'
 import { stateOf, type Component } from './Component'
 import { trackFlash } from './flash'
-import { escapeAttribute } from './html'
+import { escapeAttribute, stripTags } from './html'
 import type { ComponentResult, LiveComponentManager } from './LiveComponentManager'
 
 const fail = (message: string, actual?: unknown, expected?: unknown): never => {
@@ -149,6 +149,19 @@ export class Testable<C extends Component = Component> {
   /** Each value appears in the rendered HTML as written (not escaped). */
   assertSeeHtml(...values: string[]): this {
     for (const value of values) if (!this.html().includes(value)) fail(`Failed asserting that [${value}] is in the rendered HTML.`, this.html(), value)
+    return this
+  }
+
+  /** Each value, HTML-escaped, appears in the rendered text: the HTML with its tags stripped (Livewire's assertSeeText). */
+  assertSeeText(...values: string[]): this {
+    const text = stripTags(this.html())
+    for (const value of values) if (!text.includes(escapeAttribute(value))) fail(`Failed asserting that [${value}] is in the rendered text.`, text, value)
+    return this
+  }
+
+  assertDontSeeText(...values: string[]): this {
+    const text = stripTags(this.html())
+    for (const value of values) if (text.includes(escapeAttribute(value))) fail(`Failed asserting that [${value}] is not in the rendered text.`, text, value)
     return this
   }
 

@@ -144,6 +144,10 @@ class PendingMail implements PendingMailContract {
     return this.mailer.send(mailable, this.overrides())
   }
 
+  async sendNow(mailable: Mailable): Promise<SentMessage> {
+    return this.mailer.sendNow(mailable, this.overrides())
+  }
+
   async queue(mailable: Mailable): Promise<void> {
     await this.mailer.queue(mailable, this.overrides())
   }

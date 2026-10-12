@@ -100,6 +100,10 @@ export class CursorPaginator<T> extends AbstractPaginator<T> {
     return this.cursorName
   }
 
+  override through<U>(callback: (item: T, index: number) => U): CursorPaginator<U> {
+    return super.through(callback) as CursorPaginator<U>
+  }
+
   hasMorePages(): boolean {
     return (this.cursorValue === undefined && this.hasMore) ||
       (this.cursorValue !== undefined && this.cursorValue.pointsToNextItems() && this.hasMore) ||

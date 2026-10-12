@@ -70,6 +70,18 @@ export class ScheduledEventImpl implements ScheduledEventContract {
     return this.cronExpression
   }
 
+  get command(): string | undefined {
+    return this.commandString
+  }
+
+  get preventsOverlapping(): boolean {
+    return this.overlapExpiryMinutes !== undefined
+  }
+
+  get expiresAt(): number {
+    return this.overlapExpiryMinutes ?? 1440
+  }
+
   cron(expression: string): this {
     this.cronExpression = expression
     return this
@@ -164,15 +176,20 @@ export class ScheduledEventImpl implements ScheduledEventContract {
     return this
   }
 
-  /** Accessors beyond the contract, read back by schedule:list and the schedule:run/schedule:work loop. */
+  getSummaryForDisplay(): string {
+    return this.eventName ?? this.eventDescription ?? this.commandString ?? 'Closure'
+  }
+
+  /** Accessors beyond the contract, read back by the schedule:run/schedule:work loop. */
   getName(): string | undefined {
     return this.eventName
   }
   getDescription(): string | undefined {
     return this.eventDescription
   }
+  /** The same as getSummaryForDisplay(). */
   getSummary(): string {
-    return this.eventName ?? this.eventDescription ?? '(closure)'
+    return this.getSummaryForDisplay()
   }
   isBackground(): boolean {
     return this.background
@@ -237,11 +254,11 @@ export class ScheduledEventImpl implements ScheduledEventContract {
    * Follows Laravel: a command event's mutex is `sha1(expression + full command
    * string incl. parameters)` (Laravel's `Event::mutexName()`) — no `name()` required. A closure event (`call()`/
    * `job()`) has no command string, so its mutex is `sha1(name())` (Laravel's `CallbackEvent::mutexName()`, which
-   * reads the description `name()` also writes). `requireLockableName()` guarantees `eventName` is set by the time
-   * this runs for a closure event.
+   * reads the description `name()` also writes), and `sha1('')` while it has no name, as Laravel's
+   * (`requireLockableName()` keeps an unnamed closure from ever taking the lock).
    */
-  private mutexName(): string {
-    const key = this.commandString !== undefined ? this.cronExpression + this.commandString : this.eventName!
+  mutexName(): string {
+    const key = this.commandString !== undefined ? this.cronExpression + this.commandString : (this.eventName ?? '')
     return `framework/schedule-${sha1(key)}`
   }
 

@@ -2,7 +2,7 @@
 import '../InertiaClient/conformance/browser'
 import '@angular/compiler'
 import { ChangeDetectionStrategy, Component, signal, type ApplicationRef } from '@angular/core'
-import { router, type VisitOptions } from '@inertiajs/core'
+import { router, type Page, type VisitOptions } from '@inertiajs/core'
 import { Link } from '@orieljs/inertia-angular'
 import { afterEach, beforeEach, expect, test, vi, type MockInstance } from 'vitest'
 import { waitFor } from '../InertiaClient/conformance/suite'
@@ -35,6 +35,7 @@ import { renderComponent } from './helpers'
       Callbacks
     </a>
     <a oLink id="options" href="/options" [data]="{ ids: [1, 2] }" preserveUrl async viewTransition queryStringArrayFormat="indices">Options</a>
+    <a oLink id="scroll" href="/scroll" [preserveScroll]="keepScroll" preserveState="errors">Scroll</a>
     <a
       oLink
       id="tagged"
@@ -52,6 +53,7 @@ import { renderComponent } from './helpers'
 })
 class Links {
   readonly target = signal('/first')
+  readonly keepScroll = (page: Page) => page.component === 'Posts/Index'
   readonly onBefore = vi.fn<NonNullable<VisitOptions['onBefore']>>(() => false)
   readonly onStart = vi.fn()
   readonly onProgress = vi.fn()
@@ -118,6 +120,14 @@ test('bound inputs mirror LinkProps and follow their signals', async () => {
   expect(element('bound').getAttribute('href')).toBe('/second')
   element('bound').click()
   expect(lastVisit()[0]).toBe('/second')
+})
+
+test("preserveScroll and preserveState take a function of the page or 'errors', as Inertia's Link does", async () => {
+  const { ref } = await render()
+  element('scroll').click()
+  const [, options] = lastVisit()
+  expect(options.preserveScroll).toBe(ref.instance.keepScroll)
+  expect(options.preserveState).toBe('errors')
 })
 
 test('GET data goes into the query string', async () => {

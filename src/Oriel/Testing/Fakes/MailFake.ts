@@ -59,6 +59,7 @@ export class MailFake implements MailManager {
     return {
       to: (recipients) => this.pending(name, recipients),
       send: (mailable) => this.sendVia(name, mailable, empty()),
+      sendNow: (mailable) => this.sendNowVia(name, mailable, empty()),
       queue: (mailable) => this.queueVia(name, mailable, empty(), undefined),
     }
   }
@@ -69,6 +70,11 @@ export class MailFake implements MailManager {
 
   send(mailable: Mailable): Promise<SentMessage | undefined> {
     return this.sendVia(undefined, mailable, empty())
+  }
+
+  /** Recorded as sent, never queued, like the real sendNow(). */
+  sendNow(mailable: Mailable): Promise<SentMessage | undefined> {
+    return this.sendNowVia(undefined, mailable, empty())
   }
 
   queue(mailable: Mailable): Promise<void> {
@@ -168,6 +174,7 @@ export class MailFake implements MailManager {
         return pending
       },
       send: (mailable) => this.sendVia(mailer, mailable, overrides),
+      sendNow: (mailable) => this.sendNowVia(mailer, mailable, overrides),
       queue: (mailable) => this.queueVia(mailer, mailable, overrides, undefined),
       later: (delay, mailable) => this.queueVia(mailer, mailable, overrides, delay),
     }
@@ -176,6 +183,11 @@ export class MailFake implements MailManager {
 
   private async sendVia(mailer: string | undefined, mailable: Mailable, overrides: Overrides): Promise<undefined> {
     await this.record(mailer, mailable, overrides, isQueueable(mailable), undefined)
+    return undefined
+  }
+
+  private async sendNowVia(mailer: string | undefined, mailable: Mailable, overrides: Overrides): Promise<undefined> {
+    await this.record(mailer, mailable, overrides, false, undefined)
     return undefined
   }
 

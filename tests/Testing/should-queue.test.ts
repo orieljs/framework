@@ -24,6 +24,9 @@ class RealMail implements MailManager {
   async send(): Promise<SentMessage | undefined> {
     return undefined
   }
+  async sendNow(): Promise<SentMessage | undefined> {
+    return undefined
+  }
   async queue(): Promise<void> {}
   extend(): void {}
 }

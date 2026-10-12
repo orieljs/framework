@@ -2,15 +2,17 @@ import type { DatabaseNotification as DatabaseNotificationContract } from '@orie
 import { Collection } from '@orieljs/collections'
 import type { Builder } from './Builder'
 import type { CastDefinition } from './casts'
+import { HasUuids } from './HasUniqueStringIds'
 import { Model } from './Model'
 import { MorphMany } from './Relations/MorphMany'
 import type { MorphTo } from './Relations/MorphTo'
 
 /**
  * Laravel's DatabaseNotification: one row of the `notifications` table, which the database channel writes. A UUID
- * string key, `data` as an array cast and `read_at` as a datetime. `user.notifications()` returns these, newest first.
+ * string key (HasUuids: a malformed id finds nothing without a query, so it is a 404), `data` as an array cast and
+ * `read_at` as a datetime. `user.notifications()` returns these, newest first.
  */
-export class DatabaseNotification extends Model implements DatabaseNotificationContract {
+export class DatabaseNotification extends HasUuids(Model) implements DatabaseNotificationContract {
   protected override table: string | undefined = 'notifications'
   protected override keyType: 'int' | 'string' = 'string'
   override incrementing = false

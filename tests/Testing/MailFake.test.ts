@@ -39,6 +39,7 @@ class RealMail implements MailManager {
   mailer(): Mailer { return this }
   to() { return undefined as never }
   async send(mailable: Mailable): Promise<SentMessage | undefined> { this.sent.push(mailable); return undefined }
+  async sendNow(mailable: Mailable): Promise<SentMessage | undefined> { this.sent.push(mailable); return undefined }
   async queue(): Promise<void> {}
   extend(): void {}
 }
@@ -84,6 +85,18 @@ describe('MailFake', () => {
     fake.assertNothingSent()
     fake.assertQueuedCount(2)
     expect(() => fake.assertSent(WeeklyDigest)).toThrow('did you mean assertQueued()?')
+  })
+
+  test('sendNow() counts as sent, even for a queueable mailable, through the manager, a mailer or PendingMail', async () => {
+    const fake = MailFake.fake()
+    await mail().sendNow(new WeeklyDigest())
+    await mail().mailer('postmark').sendNow(new OrderShipped(4))
+    await mail().to('a@example.com').sendNow(new Welcome())
+    fake.assertSent(WeeklyDigest)
+    fake.assertSent(OrderShipped, (_m, record) => record.mailer === 'postmark')
+    fake.assertSent(Welcome, (_m, record) => record.hasTo('a@example.com'))
+    fake.assertNothingQueued()
+    expect(t.real.sent).toEqual([])
   })
 
   test('queue(), later() and named mailers', async () => {

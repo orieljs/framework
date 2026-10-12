@@ -1,8 +1,9 @@
 # Oriel
 
 A new [Oriel](https://orieljs.vercel.app) application with the Vue starter kit: registration, login, email
-verification, password reset and profile settings, rendered with Vue 3 through Inertia
-([`@orieljs/inertia-vue`](https://www.npmjs.com/package/@orieljs/inertia-vue)) and server-side rendering.
+verification, password reset, a dashboard and profile, password and appearance settings in light and dark, rendered
+with Vue 3 through Inertia ([`@orieljs/inertia-vue`](https://www.npmjs.com/package/@orieljs/inertia-vue)) and
+server-side rendering.
 
 ## Getting started
 
@@ -26,9 +27,11 @@ browser only, while `@inertiajs/vite` warms up (it says "SSR skipped").
 
 - `resources/js/pages`: one Vue component per Inertia page (`Auth/Login.vue`, `Dashboard.vue`,
   `Settings/Profile.vue`, …), named as the controllers render them (`inertia('Auth/Login', …)`).
-- `resources/js/layouts`: `AuthLayout`, `AppLayout` (the signed-in nav) and `SettingsLayout`; each page wraps
-  itself in its layout.
-- `resources/js/components`: `InputError`, `HeadingSmall` and `DeleteUser`.
+- `resources/js/layouts`: `AuthLayout`, `AppLayout` (the sidebar and the top bar) and `SettingsLayout`; each page
+  wraps itself in its layout.
+- `resources/js/components`: `NavLink`, `SidebarNav`, `UserMenu`, `AppearanceSwitch`, `Icon`, `Brand`, `CopyButton`,
+  `InputError`, `HeadingSmall` and `DeleteUser`; `resources/js/composables/useAppearance.ts` holds the Light / Dark /
+  System setting.
 - `resources/views/app.tsx`: the root view, the HTML document of the first visit.
 - `app/Http/Controllers`, `routes/auth.ts`, `routes/settings.ts`: the server side.
 

@@ -1,9 +1,9 @@
-import { Head, Link, route, useForm, type PageProps } from '@orieljs/inertia-solid'
+import { Link, route, useForm, type PageProps } from '@orieljs/inertia-solid'
 import { Show } from 'solid-js'
 import DeleteUser from '@/components/DeleteUser'
 import HeadingSmall from '@/components/HeadingSmall'
 import InputError from '@/components/InputError'
-import AppLayout from '@/layouts/AppLayout'
+import AppLayout, { PageTitle } from '@/layouts/AppLayout'
 import SettingsLayout from '@/layouts/SettingsLayout'
 
 interface ProfileForm {
@@ -26,12 +26,12 @@ export default function Profile(props: PageProps<'Settings/Profile'>) {
 
   return (
     <>
-      <Head title="Profile settings" />
+      <PageTitle title="Profile settings" />
 
-      <section class="card grid gap-5">
+      <section class="card section">
         <HeadingSmall title="Profile information" description="Update your name and email address" />
 
-        <form class="grid gap-5" onSubmit={submit}>
+        <form class="form" onSubmit={submit}>
           <div class="field">
             <label class="label" for="name">
               Name
@@ -73,7 +73,7 @@ export default function Profile(props: PageProps<'Settings/Profile'>) {
           </div>
 
           <Show when={props.mustVerifyEmail && props.auth.user?.email_verified_at === null}>
-            <p class="text-ash">
+            <p class="text-sm text-body">
               Your email address is unverified.{' '}
               <Link href={route('verification.send')} method="post" as="button" class="link">
                 Click here to re-send the verification email.
@@ -85,7 +85,7 @@ export default function Profile(props: PageProps<'Settings/Profile'>) {
             </p>
           </Show>
 
-          <div class="flex items-center gap-5">
+          <div class="flex items-center gap-4">
             <button type="submit" class="btn" disabled={form.processing}>
               Save
             </button>

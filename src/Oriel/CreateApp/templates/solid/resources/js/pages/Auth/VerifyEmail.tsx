@@ -17,13 +17,13 @@ export default function VerifyEmail(props: PageProps<'Auth/VerifyEmail'>) {
     >
       <Head title="Email verification" />
 
-      <form class="card grid gap-5" onSubmit={submit}>
+      <form class="grid gap-5" onSubmit={submit}>
         <button type="submit" class="btn w-full" disabled={form.processing}>
           Resend verification email
         </button>
       </form>
 
-      <Link href={route('logout')} method="post" as="button" class="btn btn-secondary mx-auto">
+      <Link href={route('logout')} method="post" as="button" class="btn btn-ghost mx-auto">
         Log out
       </Link>
     </AuthLayout>

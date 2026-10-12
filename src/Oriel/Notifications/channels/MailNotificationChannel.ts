@@ -52,7 +52,7 @@ function toMailMessage(result: unknown, notificationName: string): MailMessage {
 }
 
 /**
- * Wraps a MailMessage as a Mailable, so it can go through MailManager.send() without a View: the default template's
+ * Wraps a MailMessage as a Mailable, so it can go through MailManager.sendNow() without a View: the default template's
  * HTML goes in `htmlString` and its plain-text twin in `textString`.
  */
 function mailableFromMessage(message: MailMessage, fallbackTo: MailRecipient[]): Mailable {
@@ -88,8 +88,8 @@ export class MailNotificationChannel implements NotificationChannel {
     const mailable = isMailable(result) ? result : mailableFromMessage(toMailMessage(result, notification.constructor.name), to)
     const container = currentContainer()
     if (!container?.bound(MailManagerToken)) throw new MailUnavailableError()
-    // MailManager.send() is the only send path the contract offers, so a queueable Mailable returned from toMail()
-    // is queued again from here (even when this notification is itself running on a queue worker).
-    await container.make(MailManagerToken).send(mailable)
+    // sendNow(), as Laravel's MailChannel sends: a queueable Mailable returned from toMail() is delivered here, not
+    // queued a second time (a queued notification already runs on the worker).
+    await container.make(MailManagerToken).sendNow(mailable)
   }
 }

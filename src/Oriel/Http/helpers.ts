@@ -10,9 +10,13 @@ import {
 } from '@orieljs/contracts'
 import { inject } from '@orieljs/container'
 import { HttpException, HttpResponseException } from './errors'
+import type { IncomingRequest } from './IncomingRequest'
 
-/** request() → the current HttpRequest; request('key', default) → its input. */
-export function request(): HttpRequest
+/**
+ * request() → the current request (Laravel's Illuminate\Http\Request: the HttpRequest contract plus its extras, such
+ * as string()); request('key', default) → its input.
+ */
+export function request(): IncomingRequest
 export function request<T = unknown>(key: string, defaultValue?: T): T
 export function request(key?: string, defaultValue?: unknown): unknown {
   const current = inject(HttpRequest)

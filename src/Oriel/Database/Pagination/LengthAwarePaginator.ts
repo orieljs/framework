@@ -32,6 +32,10 @@ export class LengthAwarePaginator<T> extends AbstractPaginator<T> {
     return this.totalValue
   }
 
+  override through<U>(callback: (item: T, index: number) => U): LengthAwarePaginator<U> {
+    return super.through(callback) as LengthAwarePaginator<U>
+  }
+
   lastPage(): number {
     return this.lastPageValue
   }

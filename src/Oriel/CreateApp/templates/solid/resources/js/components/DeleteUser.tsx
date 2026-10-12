@@ -2,7 +2,7 @@ import { route, useForm } from '@orieljs/inertia-solid'
 import HeadingSmall from '@/components/HeadingSmall'
 import InputError from '@/components/InputError'
 
-/** The profile page's Delete account section: the user's password, then the account and its session are gone. */
+/** The profile page's last section: deleting the account, confirmed with the current password. */
 export default function DeleteUser() {
   let passwordInput: HTMLInputElement | undefined
   const form = useForm<{ password: string }>({
@@ -19,11 +19,11 @@ export default function DeleteUser() {
   }
 
   return (
-    <section class="card grid gap-5">
+    <section class="card card-danger section">
       <HeadingSmall title="Delete account" description="Delete your account and all of its resources" />
 
-      <form class="grid gap-5" onSubmit={deleteUser}>
-        <p class="text-ash">Please proceed with caution, this cannot be undone.</p>
+      <form class="form" onSubmit={deleteUser}>
+        <p class="text-sm text-body">Please proceed with caution, this cannot be undone.</p>
 
         <div class="field">
           <label class="label" for="password">
@@ -45,9 +45,11 @@ export default function DeleteUser() {
           <InputError id="password-error" message={form.errors.password} />
         </div>
 
-        <button type="submit" class="btn btn-danger" disabled={form.processing}>
-          Delete account
-        </button>
+        <div>
+          <button type="submit" class="btn btn-danger" disabled={form.processing}>
+            Delete account
+          </button>
+        </div>
       </form>
     </section>
   )

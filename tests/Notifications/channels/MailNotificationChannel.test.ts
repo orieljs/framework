@@ -7,8 +7,9 @@ afterEach(() => Container.setInstance(undefined))
 
 function bootMail(): { sent: Mailable[] } {
   const sent: Mailable[] = []
+  // Only sendNow(): send() would queue a queueable mailable a second time.
   const manager = {
-    send: vi.fn(async (mailable: Mailable) => {
+    sendNow: vi.fn(async (mailable: Mailable) => {
       sent.push(mailable)
       return { messageId: 'x', message: {} }
     }),
@@ -21,7 +22,7 @@ function bootMail(): { sent: Mailable[] } {
 
 const ann: Notifiable = { routeNotificationFor: (channel) => (channel === 'mail' ? 'ann@example.com' : undefined) }
 
-test('a Mailable result is sent as-is through MailManager', async () => {
+test('a Mailable result is sent as-is, at once, through MailManager.sendNow()', async () => {
   const { sent } = bootMail()
   const mailable: Mailable = {
     envelope: async () => ({ subject: 'Hi', to: [{ address: 'ann@example.com' }] }),

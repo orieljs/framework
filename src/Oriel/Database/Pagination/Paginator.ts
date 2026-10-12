@@ -17,6 +17,10 @@ export class Paginator<T> extends AbstractPaginator<T> {
     return this.hasMore
   }
 
+  override through<U>(callback: (item: T, index: number) => U): Paginator<U> {
+    return super.through(callback) as Paginator<U>
+  }
+
   hasPages(): boolean {
     return this.currentPageValue !== 1 || this.hasMore
   }

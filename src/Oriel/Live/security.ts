@@ -9,8 +9,12 @@ const HOOK_PREFIX = /^(updating|updated|hydrate|dehydrate)[A-Z_]/
 /** Path segments that could reach a prototype. */
 const UNSAFE_SEGMENTS = new Set(['__proto__', 'prototype', 'constructor'])
 
-/** Component's own API (dispatch, validate, reset, __invoke, …): computed once from its prototype. */
-const BASE_API = new Set(Object.getOwnPropertyNames(Component.prototype))
+/**
+ * Component's own API (dispatch, validate, reset, $action, __invoke, …), read from its prototype once, on first use:
+ * Component.ts imports this module, so Component may not be initialized yet while this one loads.
+ */
+let baseApi: Set<string> | undefined
+const isBaseApi = (name: string) => (baseApi ??= new Set(Object.getOwnPropertyNames(Component.prototype))).has(name)
 /** A canonical array index: '0', '12'; not '01', '-1', '1.5' or 'length'. */
 const INDEX = /^(?:0|[1-9]\d*)$/
 
@@ -28,7 +32,7 @@ export function isArraySlot(array: readonly unknown[], segment: string): boolean
  */
 export function isCallable(instance: Component, method: string): boolean {
   if (method === '' || method.startsWith('_') || method.startsWith('$') || method.startsWith('#')) return false
-  if (HOOKS.has(method) || HOOK_PREFIX.test(method) || BASE_API.has(method)) return false
+  if (HOOKS.has(method) || HOOK_PREFIX.test(method) || isBaseApi(method)) return false
   if (lockedOf(instance.constructor).has(method)) return false
   // Stops at Component.prototype, or at Object.prototype for a component built on another copy of Component.
   const isBase = (proto: object) => proto === Component.prototype || proto === Object.prototype

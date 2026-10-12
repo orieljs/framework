@@ -122,8 +122,12 @@ test('logging out forgets the session and renews the CSRF token', async () => {
   expect(session.token()).not.toBe('old-token')
 })
 
-test('the nav has a Log out button', async () => {
+test('the user menu has a Log out button', async () => {
   const user = await User.factory().create()
 
-  ;(await t.actingAs(user).get('/dashboard')).assertOk().assertSee('o:click="logout">Log out</button>', false)
+  ;(await t.actingAs(user).get('/dashboard'))
+    .assertOk()
+    .assertSee('<details class="menu" data-menu="user">', false)
+    .assertSee('o:click="logout">', false)
+    .assertSee('Log out</button>', false)
 })

@@ -33,7 +33,7 @@ export default function Register() {
     <AuthLayout title="Create an account" description="Enter your details below to create your account">
       <Head title="Register" />
 
-      <form class="card grid gap-5" onSubmit={submit}>
+      <form class="grid gap-5" onSubmit={submit}>
         <div class="field">
           <label class="label" for="name">
             Name
@@ -46,6 +46,7 @@ export default function Register() {
             autocomplete="name"
             placeholder="Full name"
             required
+            disabled={form.processing}
             autofocus
             ref={nameInput}
             value={form.data.name}
@@ -68,6 +69,7 @@ export default function Register() {
             autocomplete="email"
             placeholder="email@example.com"
             required
+            disabled={form.processing}
             value={form.data.email}
             onInput={(event) => form.setData('email', event.currentTarget.value)}
             aria-invalid={form.errors.email ? 'true' : undefined}
@@ -88,6 +90,7 @@ export default function Register() {
             autocomplete="new-password"
             placeholder="Password"
             required
+            disabled={form.processing}
             value={form.data.password}
             onInput={(event) => form.setData('password', event.currentTarget.value)}
             aria-invalid={form.errors.password ? 'true' : undefined}
@@ -108,6 +111,7 @@ export default function Register() {
             autocomplete="new-password"
             placeholder="Confirm password"
             required
+            disabled={form.processing}
             value={form.data.password_confirmation}
             onInput={(event) => form.setData('password_confirmation', event.currentTarget.value)}
             aria-invalid={form.errors.password_confirmation ? 'true' : undefined}
@@ -120,8 +124,8 @@ export default function Register() {
           Create account
         </button>
 
-        <p class="text-center text-dim">
-          Already have an account?{' '}
+        <p class="text-center text-sm text-muted">
+          Already registered?{' '}
           <Link class="link" href={route('login')}>
             Log in
           </Link>

@@ -1,4 +1,4 @@
-import { Head, Link, route, useForm, type PageProps } from '@orieljs/inertia-react'
+import { Link, route, useForm, type PageProps } from '@orieljs/inertia-react'
 import type { FormEvent } from 'react'
 import DeleteUser from '@/components/DeleteUser'
 import Field from '@/components/Field'
@@ -25,17 +25,15 @@ export default function Profile({ mustVerifyEmail, status, auth }: PageProps<'Se
   }
 
   return (
-    <AppLayout>
-      <Head title="Profile settings" />
-
+    <AppLayout title="Profile settings">
       <SettingsLayout>
-        <section className="card grid gap-5">
-          <div className="grid gap-2">
-            <h2 className="text-subheading font-semibold">Profile information</h2>
-            <p className="text-dim">Update your name and email address</p>
+        <section className="card section">
+          <div className="grid content-start gap-1">
+            <h2 className="section-title">Profile information</h2>
+            <p className="description">Update your name and email address</p>
           </div>
 
-          <form className="grid gap-5" onSubmit={submit}>
+          <form className="form" onSubmit={submit}>
             <Field
               id="name"
               label="Name"
@@ -62,7 +60,7 @@ export default function Profile({ mustVerifyEmail, status, auth }: PageProps<'Se
 
             {mustVerifyEmail && auth.user?.email_verified_at === null && (
               <>
-                <p className="text-ash">
+                <p className="text-sm text-body">
                   Your email address is unverified.{' '}
                   <Link href={route('verification.send')} method="post" as="button" className="link">
                     Click here to re-send the verification email.
@@ -73,7 +71,7 @@ export default function Profile({ mustVerifyEmail, status, auth }: PageProps<'Se
               </>
             )}
 
-            <div className="flex items-center gap-5">
+            <div className="flex items-center gap-4">
               <button type="submit" className="btn" disabled={processing}>
                 Save
               </button>

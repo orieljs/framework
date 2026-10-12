@@ -33,6 +33,43 @@ Route.get('/counter', Counter)
 
 Embed a component in any view with `<Live component={Counter} />`. In the browser, components are driven by `@orieljs/live-client`.
 
+## Typed actions
+
+`this.$action(method, ...arguments)` writes an action for an `o:` directive, typed against the method:
+
+```tsx
+<button type="button" o:click={this.$action(this.revokeAdmin, user.id)}>
+  Revoke admin
+</button>
+```
+
+This renders `o:click="revokeAdmin(5)"`, and when `revokeAdmin(id: number)` takes a number,
+`this.$action(this.revokeAdmin, String(user.id))` is a type error. The arguments are written as JSON, so pass ids and
+plain values (strings, numbers, booleans, `null`, arrays and plain objects): a model arrives as its attributes and a
+date as its ISO string, so pass `post.id`, not `post`. The action contains double quotes, so use it as a TSX attribute
+value, which escapes them, not inside an HTML string you write by hand. Rendering throws when the method isn't one of
+the component's actions (a hook, or a `#private` or `@Locked` method). The types check what your pages send; a crafted
+request can still send anything, so an action checks what it is given, as a controller does.
+
+## Confirming an action
+
+`o:confirm` asks before an action runs, as Livewire's `wire:confirm`:
+
+```tsx
+<button type="button" class="btn btn-danger" o:click={`delete(${tag.id})`} o:confirm="Delete this tag?">
+  Delete
+</button>
+```
+
+The browser's confirm dialog shows the message (an empty `o:confirm` asks "Are you sure?", and `\n` is a line break),
+and the action runs only when it is accepted. `o:confirm-prompt="Type DELETE to confirm|DELETE"` (`o:confirm.prompt`
+in plain HTML) asks with a prompt instead, and runs the action only when the answer is exactly the text after the `|`.
+It works on any element with an `o:` action: `o:click`, `o:submit` on a form, `o:keydown-enter`, and the others. A
+dismissed dialog stops the event, so the actions of the elements around it don't run either. `o:confirm` guards the
+actions of the element it sits on: on a form, put it on the `<form>` with the `o:submit`. A button inside a form with
+its own `o:click` needs `type="button"` or `-prevent` (`o:click-prevent`), or the browser still submits the form when
+the dialog is dismissed.
+
 ## Pagination
 
 ```tsx
@@ -76,6 +113,24 @@ updates. The list is `live.persistent_middleware` in `config/live.ts`.
 
 A status an action flashes (`session().flash('status', 'Saved.')`) shows in that update's response only, unless the
 action redirects or navigates: then it is there on the next page. Component state is unaffected.
+
+## Status messages announced again
+
+Screen readers announce a status region (`role="status"`) when its text changes. When an action brings the same
+message again ("Saved" after a second save), the page doesn't change and nothing is announced. Add `o:announce` to the
+region and Live takes the message out and puts it back a moment later, so it is announced again:
+
+```tsx
+<p role="status" o:announce>
+  {this.#saved ? 'Saved' : ''}
+</p>
+```
+
+Only actions do this, and an `o:poll` that calls a method counts as one: an update that only syncs `o:model` values,
+refreshes or delivers an event leaves the region alone. Keep a status for one response (a `#private` field, or a
+flashed `status`), so that any other update clears it; a status kept in a public property is announced again by every
+action until it changes, which in a polled component is every tick. Keep an `o:announce` region to text: its children
+are taken out for 100 ms, so a button or input inside it would lose focus.
 
 ## Known limitations
 

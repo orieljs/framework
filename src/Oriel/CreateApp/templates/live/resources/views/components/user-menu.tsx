@@ -1,0 +1,43 @@
+import { Live, request, route } from '@orieljs/framework'
+import Logout from '../../../app/Live/Actions/Logout'
+import type { User } from '../../../app/Models/User'
+import { firstName, initials } from '../../js/names'
+import Icon from './icon'
+
+/** The top bar's user menu, a <details> disclosure: the avatar and first name; Profile, Settings and Log out. */
+export default function UserMenu() {
+  const user = request().user<User>()
+  if (user === undefined) return null
+
+  return (
+    <details class="menu" data-menu="user">
+      <summary class="menu-button">
+        <span class="avatar" aria-hidden="true">
+          {initials(user.name)}
+        </span>
+        <span class="max-sm:sr-only">{firstName(user.name)}</span>
+        <Icon name="chevron" />
+      </summary>
+      <div class="menu-panel">
+        <div class="menu-who">
+          <span class="avatar" aria-hidden="true">
+            {initials(user.name)}
+          </span>
+          <div class="min-w-0">
+            <span class="font-medium">{user.name}</span>
+            <span class="text-small text-muted">{user.email}</span>
+          </div>
+        </div>
+        <a class="menu-item" href={route('profile.edit', undefined, false)} o:navigate>
+          <Icon name="user" />
+          Profile
+        </a>
+        <a class="menu-item" href="/settings" o:navigate>
+          <Icon name="settings" />
+          Settings
+        </a>
+        <Live component={Logout} />
+      </div>
+    </details>
+  )
+}

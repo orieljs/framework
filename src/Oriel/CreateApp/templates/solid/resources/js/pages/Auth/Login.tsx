@@ -31,7 +31,7 @@ export default function Login(props: PageProps<'Auth/Login'>) {
     <AuthLayout title="Log in to your account" description="Enter your email and password below to log in" status={props.status}>
       <Head title="Log in" />
 
-      <form class="card grid gap-5" onSubmit={submit}>
+      <form class="grid gap-5" onSubmit={submit}>
         <div class="field">
           <label class="label" for="email">
             Email address
@@ -81,16 +81,16 @@ export default function Login(props: PageProps<'Auth/Login'>) {
           <InputError id="password-error" message={form.errors.password} />
         </div>
 
-        <div class="flex items-center gap-3">
+        <div class="flex items-center gap-2.5">
           <input
             id="remember"
             name="remember"
             type="checkbox"
-            class="accent-glow-violet"
+            class="checkbox"
             checked={form.data.remember}
             onChange={(event) => form.setData('remember', event.currentTarget.checked)}
           />
-          <label class="label" for="remember">
+          <label class="text-sm text-body" for="remember">
             Remember me
           </label>
         </div>
@@ -99,10 +99,10 @@ export default function Login(props: PageProps<'Auth/Login'>) {
           Log in
         </button>
 
-        <p class="text-center text-dim">
-          Don't have an account?{' '}
+        <p class="text-center text-sm text-muted">
+          New here?{' '}
           <Link class="link" href={route('register')}>
-            Sign up
+            Create an account
           </Link>
         </p>
       </form>

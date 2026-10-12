@@ -1,6 +1,5 @@
 <script lang="ts">
   import { route, useForm } from '@orieljs/inertia-svelte'
-  import AppHead from '@/components/AppHead.svelte'
   import HeadingSmall from '@/components/HeadingSmall.svelte'
   import InputError from '@/components/InputError.svelte'
   import AppLayout from '@/layouts/AppLayout.svelte'
@@ -35,14 +34,12 @@
   }
 </script>
 
-<AppHead title="Password settings" />
-
-<AppLayout>
+<AppLayout title="Password settings">
   <SettingsLayout>
-    <section class="card grid gap-5">
+    <section class="card section">
       <HeadingSmall title="Update password" description="Ensure your account is using a long, random password to stay secure" />
 
-      <form class="grid gap-5" onsubmit={updatePassword}>
+      <form class="form" onsubmit={updatePassword}>
         <div class="field">
           <label class="label" for="current_password">Current password</label>
           <input
@@ -93,9 +90,8 @@
           <InputError id="password_confirmation-error" message={form.errors.password_confirmation} />
         </div>
 
-        <div class="flex items-center gap-5">
+        <div class="flex items-center gap-4">
           <button type="submit" class="btn" disabled={form.processing}>Save password</button>
-
           <p role="status" class="status">{form.recentlySuccessful ? 'Saved' : ''}</p>
         </div>
       </form>

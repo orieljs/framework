@@ -175,7 +175,7 @@ describe('the input API', () => {
     const r = await request()
     expect([r.boolean('active'), r.boolean('off'), r.boolean('nope'), r.boolean('nope', true)]).toEqual([true, false, false, true])
     expect([r.integer('age'), r.integer('name'), r.integer('nope', 7)]).toEqual([42, 0, 7])
-    expect([r.string('nested.a'), r.string('nope', 'x')]).toEqual(['1', 'x'])
+    expect([r.string('nested.a').toString(), r.string('nope', 'x').toString()]).toEqual(['1', 'x'])
     expect(r.input('nope', 'fallback')).toBe('fallback')
   })
 

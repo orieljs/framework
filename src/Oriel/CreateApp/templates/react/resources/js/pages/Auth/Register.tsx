@@ -30,7 +30,7 @@ export default function Register() {
     <AuthLayout title="Create an account" description="Enter your details below to create your account">
       <Head title="Register" />
 
-      <form className="card grid gap-5" onSubmit={submit}>
+      <form className="grid gap-5" onSubmit={submit}>
         <Field
           id="name"
           label="Name"
@@ -88,8 +88,8 @@ export default function Register() {
           Create account
         </button>
 
-        <p className="text-center text-dim">
-          Already have an account? <TextLink href={route('login')}>Log in</TextLink>
+        <p className="text-center text-sm text-muted">
+          Already registered? <TextLink href={route('login')}>Log in</TextLink>
         </p>
       </form>
     </AuthLayout>

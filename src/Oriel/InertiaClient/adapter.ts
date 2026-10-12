@@ -21,8 +21,9 @@ export interface LinkProps {
   method?: Method
   data?: RequestPayload
   replace?: boolean
-  preserveScroll?: boolean
-  preserveState?: boolean
+  /** As Inertia's visits: a boolean, 'errors' (only when the response has errors) or a function of the new page. */
+  preserveScroll?: VisitOptions['preserveScroll']
+  preserveState?: VisitOptions['preserveState']
   only?: string[]
   except?: string[]
   headers?: Record<string, string>

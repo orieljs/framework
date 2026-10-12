@@ -1,3 +1,72 @@
 import { Live } from '@orieljs/live-client'
+import { applyAppearance, getAppearance, initializeAppearance, onAppearanceChange, setAppearance, type Appearance } from './appearance'
+import { setTestsRun, testsRun } from './checklist'
+import { initializeMenus } from './menus'
+
+initializeAppearance()
+initializeMenus()
+
+/** Every Light / Dark / System switch and preview on the page shows the current choice. */
+function showAppearance(appearance: Appearance): void {
+  for (const element of document.querySelectorAll<HTMLElement>('[data-appearance]')) {
+    const current = element.dataset.appearance === appearance
+    if (element.hasAttribute('aria-pressed')) element.setAttribute('aria-pressed', String(current))
+    else element.toggleAttribute('data-current', current)
+  }
+}
+
+/** The dashboard's manual tick ("Run the tests", kept in the browser) and the count it adds to. */
+function showChecklist(): void {
+  const box = document.querySelector<HTMLInputElement>('#step-tests')
+  if (box === null) return
+  box.checked = testsRun()
+  box.closest('.step')?.toggleAttribute('data-done', box.checked)
+  const steps = document.querySelectorAll('.step')
+  const done = document.querySelectorAll('.step[data-done]').length
+  const progress = document.querySelector<HTMLProgressElement>('.progress')
+  if (progress !== null) progress.value = done
+  const line = document.querySelector('[data-steps]')
+  if (line !== null) line.textContent = `${done} of ${steps.length} steps done. Each one ticks itself off.`
+}
+
+/**
+ * A command's Copy button: copies it, then says "Copied" for two seconds. Where the browser offers no clipboard
+ * (plain http) or refuses the write, it stays on "Copy".
+ */
+async function copy(button: HTMLElement): Promise<void> {
+  const copied = await navigator.clipboard?.writeText(button.dataset.copy ?? '').then(
+    () => true,
+    () => false,
+  )
+  if (copied !== true) return
+  const label = button.querySelector('.copy-label')
+  if (label === null) return
+  label.textContent = 'Copied'
+  setTimeout(() => (label.textContent = 'Copy'), 2000)
+}
+
+document.addEventListener('click', (event) => {
+  const target = event.target instanceof Element ? event.target : null
+  const choice = target?.closest<HTMLElement>('[data-appearance]')
+  if (choice) setAppearance(choice.dataset.appearance as Appearance)
+  const command = target?.closest<HTMLElement>('[data-copy]')
+  if (command) void copy(command)
+})
+
+document.addEventListener('change', (event) => {
+  if (!(event.target instanceof HTMLInputElement) || event.target.id !== 'step-tests') return
+  setTestsRun(event.target.checked)
+  showChecklist()
+})
+
+onAppearanceChange(showAppearance)
+// o:navigate swaps the page: show the browser's state on the new one (another tab may have changed the theme).
+window.addEventListener('live:navigated', () => {
+  applyAppearance(getAppearance())
+  showAppearance(getAppearance())
+  showChecklist()
+})
+showAppearance(getAppearance())
+showChecklist()
 
 Live.start()

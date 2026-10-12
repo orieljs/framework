@@ -1,8 +1,8 @@
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { Application, MailMessage, Notification, Queue, SendQueuedNotifications } from '@orieljs/framework'
-import { ConfigRepository, MailManager, type Notifiable, type Application as AppContract, type ShouldQueue } from '@orieljs/framework/contracts'
+import { Application, Mailable, MailMessage, Notification, Queue, SendQueuedMailable, SendQueuedNotifications } from '@orieljs/framework'
+import { ConfigRepository, MailManager, type Content, type Envelope, type Notifiable, type Application as AppContract, type ShouldQueue } from '@orieljs/framework/contracts'
 import { TestCase } from '@orieljs/framework/testing'
 import { afterEach, beforeEach, expect, test } from 'vitest'
 
@@ -57,5 +57,39 @@ test('a ShouldQueue notification lands on the queue: one SendQueuedNotifications
 
 test('on the sync queue the queued notification is delivered by its job', async () => {
   await Notification.route('mail', 'ann@example.com').notify(new NewComment())
+  expect(t.sent()).toHaveLength(1)
+})
+
+/** A queued mailable, as `make:mail` writes them. */
+class OrderShippedMail extends Mailable implements ShouldQueue {
+  readonly shouldQueue = true
+  override async envelope(): Promise<Envelope> {
+    return { subject: 'Your order shipped', to: ['ann@example.com'] }
+  }
+  override async content(): Promise<Content> {
+    return { htmlString: '<p>Shipped</p>' }
+  }
+}
+
+/** A queued notification whose toMail() returns that mailable. */
+class OrderShipped extends Notification implements ShouldQueue {
+  readonly shouldQueue = true
+  via(_notifiable: Notifiable): string[] {
+    return ['mail']
+  }
+  toMail(_notifiable: Notifiable): OrderShippedMail {
+    return new OrderShippedMail()
+  }
+}
+
+test('a queued notification whose toMail() returns a queued mailable: one job, one mail', async () => {
+  const queue = Queue.fake()
+  await Notification.route('mail', 'ann@example.com').notify(new OrderShipped())
+  queue.assertPushed(SendQueuedNotifications, 1)
+
+  // What the worker does with the job: the mail channel sends the mailable now rather than queueing it again.
+  await queue.pushed(SendQueuedNotifications)[0]!.handle()
+  queue.assertNotPushed(SendQueuedMailable)
+  queue.assertCount(1)
   expect(t.sent()).toHaveLength(1)
 })

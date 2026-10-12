@@ -47,13 +47,13 @@ export default class VerifyEmail extends Component {
             : undefined
         }
       >
-        <form class="card grid gap-5" o:submit="sendVerification">
+        <form class="grid gap-5" o:submit="sendVerification">
           <button type="submit" class="btn w-full">
             Resend verification email
           </button>
         </form>
 
-        <button type="button" class="btn btn-secondary mx-auto" o:click="logout">
+        <button type="button" class="btn btn-ghost mx-auto" o:click="logout">
           Log out
         </button>
       </AuthPage>

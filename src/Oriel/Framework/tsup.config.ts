@@ -8,7 +8,16 @@ export default defineConfig({
   // Inlines sibling declarations via each package's top-level `types` (./dist/index.d.ts).
   // customConditions is cleared for the declaration build only, so it reads those built .d.ts files
   // instead of resolving `oriel-source` (the JS build still bundles the component sources).
-  dts: { resolve: [/^@orieljs\//], compilerOptions: { customConditions: [] } },
+  // `paths` sends every @orieljs/* import through this package's own links, which TypeScript resolves to the real
+  // files, so each component's declarations are inlined once (one Collection class), not once per importing package.
+  // The contracts' declarations name Token through '@orieljs/framework/contracts': that is this package's entry.
+  dts: {
+    resolve: [/^@orieljs\//],
+    compilerOptions: {
+      customConditions: [],
+      paths: { '@orieljs/framework/contracts': ['./contracts.ts'], '@orieljs/*': ['./node_modules/@orieljs/*'] },
+    },
+  },
   noExternal: [/^@orieljs\//],
   clean: true,
   sourcemap: true,

@@ -19,7 +19,7 @@
 <AppHead title="Forgot password" />
 
 <AuthLayout title="Forgot password" description="Enter your email to receive a password reset link" {status}>
-  <form class="card grid gap-5" onsubmit={submit}>
+  <form class="grid gap-5" onsubmit={submit}>
     <div class="field">
       <label class="label" for="email">Email address</label>
       <!-- svelte-ignore a11y_autofocus -->
@@ -40,6 +40,6 @@
 
     <button type="submit" class="btn w-full" disabled={form.processing}>Email password reset link</button>
 
-    <p class="text-center text-dim">Or, return to <Link class="link" href={route('login')}>log in</Link></p>
+    <p class="text-center text-sm text-muted">Or, return to <Link class="link" href={route('login')}>log in</Link></p>
   </form>
 </AuthLayout>

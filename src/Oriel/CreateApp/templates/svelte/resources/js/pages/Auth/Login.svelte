@@ -23,7 +23,7 @@
 <AppHead title="Log in" />
 
 <AuthLayout title="Log in to your account" description="Enter your email and password below to log in" {status}>
-  <form class="card grid gap-5" onsubmit={submit}>
+  <form class="grid gap-5" onsubmit={submit}>
     <div class="field">
       <label class="label" for="email">Email address</label>
       <!-- svelte-ignore a11y_autofocus -->
@@ -65,13 +65,13 @@
       <InputError id="password-error" message={form.errors.password} />
     </div>
 
-    <div class="flex items-center gap-3">
-      <input id="remember" name="remember" type="checkbox" class="accent-glow-violet" bind:checked={form.remember} />
-      <label class="label" for="remember">Remember me</label>
+    <div class="flex items-center gap-2.5">
+      <input id="remember" name="remember" type="checkbox" class="checkbox" bind:checked={form.remember} />
+      <label class="text-sm text-body" for="remember">Remember me</label>
     </div>
 
     <button type="submit" class="btn w-full" disabled={form.processing}>Log in</button>
 
-    <p class="text-center text-dim">Don't have an account? <Link class="link" href={route('register')}>Sign up</Link></p>
+    <p class="text-center text-sm text-muted">New here? <Link class="link" href={route('register')}>Create an account</Link></p>
   </form>
 </AuthLayout>

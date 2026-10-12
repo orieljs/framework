@@ -7,10 +7,6 @@ interface EventReporter {
   error(message: string): void
 }
 
-function summaryOf(event: ScheduledEventContract): string {
-  return (event as ScheduledEventImpl).getSummary()
-}
-
 /**
  * The per-event error-isolating loop shared by schedule:run and schedule:work. One event throwing is reported and
  * never stops the rest. `now` is the moment the events were found due, passed on to each run.
@@ -23,7 +19,7 @@ function summaryOf(event: ScheduledEventContract): string {
 export async function runDueEvents(events: ScheduledEventContract[], io: EventReporter, now: Date): Promise<void> {
   const backgroundRuns: Promise<void>[] = []
   for (const event of events) {
-    io.info(`Running scheduled task: ${summaryOf(event)}`)
+    io.info(`Running scheduled task: ${event.getSummaryForDisplay()}`)
     const attempt = async () => {
       try {
         await (event as ScheduledEventImpl).run(now)

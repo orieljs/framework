@@ -11,4 +11,6 @@ Route.middleware('auth').group(() => {
 
   Route.get('settings/password', [PasswordController, 'edit']).name('password.edit')
   Route.put('settings/password', [PasswordController, 'update']).middleware('throttle:6,1').name('password.update')
+
+  Route.inertia('settings/appearance', 'Settings/Appearance').name('appearance.edit')
 })

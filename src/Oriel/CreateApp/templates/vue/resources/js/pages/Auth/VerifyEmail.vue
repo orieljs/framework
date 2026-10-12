@@ -19,10 +19,10 @@ const submit = () => {
   >
     <Head title="Email verification" />
 
-    <form class="card grid gap-5" @submit.prevent="submit">
+    <form class="grid gap-5" @submit.prevent="submit">
       <button type="submit" class="btn w-full" :disabled="form.processing">Resend verification email</button>
     </form>
 
-    <Link :href="route('logout')" method="post" as="button" class="btn btn-secondary mx-auto">Log out</Link>
+    <Link :href="route('logout')" method="post" as="button" class="btn btn-ghost mx-auto">Log out</Link>
   </AuthLayout>
 </template>

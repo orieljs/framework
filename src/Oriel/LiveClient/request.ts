@@ -1,3 +1,4 @@
+import { announceAgain, announcements } from './announce'
 import { scheduler, type Commit, type Component, type Effects } from './component'
 import { dispatchFrom } from './events'
 import { setLoading, syncModels } from './features'
@@ -109,13 +110,15 @@ async function send(commits: Commit[]): Promise<void> {
   }
 }
 
-/** Applies one component's response: snapshot, morph, models, return values, events, redirect. */
+/** Applies one component's response: snapshot, morph (and o:announce), models, return values, events, redirect. */
 function apply(commit: Commit, snapshot: string, effects: Effects): void {
   const { component } = commit
   component.receive(snapshot)
   if (effects.html !== undefined) {
+    const before = announcements(component)
     morph(component, effects.html)
     initialize(component.el)
+    announceAgain(component, before, commit)
   }
   syncModels(component)
   for (const [index, call] of commit.calls.entries()) call.resolve(effects.returns?.[index])

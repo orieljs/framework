@@ -18,7 +18,7 @@ const submit = () => {
   <AuthLayout title="Forgot password" description="Enter your email to receive a password reset link" :status="page.props.status">
     <Head title="Forgot password" />
 
-    <form class="card grid gap-5" @submit.prevent="submit">
+    <form class="grid gap-5" @submit.prevent="submit">
       <div class="field">
         <label class="label" for="email">Email address</label>
         <input
@@ -39,7 +39,7 @@ const submit = () => {
 
       <button type="submit" class="btn w-full" :disabled="form.processing">Email password reset link</button>
 
-      <p class="text-center text-dim">Or, return to <Link class="link" :href="route('login')">log in</Link></p>
+      <p class="text-center text-sm text-muted">Or, return to <Link class="link" :href="route('login')">log in</Link></p>
     </form>
   </AuthLayout>
 </template>

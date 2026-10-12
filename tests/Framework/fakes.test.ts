@@ -47,3 +47,10 @@ test('Live.test() is on the testing subpath and the main entry alike', async () 
   expect(testing.Testable).toBe(framework.Testable)
   expect(typeof testing.Live.test).toBe('function')
 })
+
+test('the testing subpath exports the time travel helpers', async () => {
+  const testing = await import('@orieljs/framework/testing')
+  for (const name of ['travelTo', 'travel', 'travelBack', 'freezeTime', 'freezeSecond', 'InteractsWithTime', 'Wormhole']) {
+    expect(testing).toHaveProperty(name)
+  }
+})

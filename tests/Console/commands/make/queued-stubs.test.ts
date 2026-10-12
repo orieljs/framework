@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Application } from '@orieljs/contracts'
 import { Container } from '@orieljs/container'
-import { BufferedConsoleOutput, Kernel, MakeMailCommand, MakeNotificationCommand, QueuedConsoleInput, type Command } from '@orieljs/console'
+import { BufferedConsoleOutput, Kernel, MakeListenerCommand, MakeMailCommand, MakeNotificationCommand, QueuedConsoleInput, type Command } from '@orieljs/console'
 import { afterEach, beforeEach, expect, test } from 'vitest'
 
 let base: string
@@ -66,6 +66,44 @@ export class OrderShipped extends Mailable implements ShouldQueue {
 
   override async content(): Promise<Content> {
     return { view: 'order-shipped' }
+  }
+}
+`,
+  )
+})
+
+test('make:listener --queued writes a queued listener: implements ShouldQueue with its marker', async () => {
+  expect(await generate(MakeListenerCommand, ['make:listener', 'SendShipmentNotification', '--event=OrderShipped', '--queued'], 'app/Listeners/SendShipmentNotification.ts')).toBe(
+    `import { OrderShipped } from '../Events/OrderShipped'
+import type { ShouldQueue } from '@orieljs/framework/contracts'
+
+export class SendShipmentNotification implements ShouldQueue {
+  static listensTo = OrderShipped
+
+  /** Run by the queue worker (node oriel queue:work): remove this line and \`implements ShouldQueue\` to run it right away. */
+  readonly shouldQueue = true
+
+  async handle(_event: OrderShipped): Promise<void> {
+    //
+  }
+}
+`,
+  )
+})
+
+test('make:listener --queued without --event writes a queued listener for discovery to name', async () => {
+  expect(await generate(MakeListenerCommand, ['make:listener', 'AuditLogin', '--queued'], 'app/Listeners/AuditLogin.ts')).toBe(
+    `import type { ShouldQueue } from '@orieljs/framework/contracts'
+
+export class AuditLogin implements ShouldQueue {
+  // Name the event class (or event name) this listener handles, so app/Listeners discovery registers it:
+  // static listensTo = OrderShipped
+
+  /** Run by the queue worker (node oriel queue:work): remove this line and \`implements ShouldQueue\` to run it right away. */
+  readonly shouldQueue = true
+
+  async handle(_event: unknown): Promise<void> {
+    //
   }
 }
 `,

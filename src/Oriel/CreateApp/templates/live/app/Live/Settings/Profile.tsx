@@ -63,13 +63,13 @@ export default class Profile extends Component {
 
     return (
       <SettingsLayout current="profile.edit">
-        <section class="card grid gap-5">
-          <div class="grid gap-2">
-            <h2 class="text-subheading font-semibold">Profile information</h2>
-            <p class="text-dim">Update your name and email address</p>
+        <section class="card section">
+          <div class="grid content-start gap-1">
+            <h2 class="section-title">Profile information</h2>
+            <p class="description">Update your name and email address</p>
           </div>
 
-          <form class="grid gap-5" o:submit="updateProfileInformation">
+          <form class="form" o:submit="updateProfileInformation">
             <Field id="name" label="Name" type="text" autocomplete="name" placeholder="Full name" required error={this.errors.first('name')} />
 
             <Field id="email" label="Email address" type="email" autocomplete="username" placeholder="Email address" required error={this.errors.first('email')} />
@@ -78,7 +78,7 @@ export default class Profile extends Component {
             <div class="contents">
               {user.hasVerifiedEmail() ? null : (
                 <>
-                  <p class="text-ash">
+                  <p class="text-sm text-body">
                     Your email address is unverified.{' '}
                     <button type="button" class="link" o:click-prevent="resendVerificationNotification">
                       Click here to re-send the verification email.
@@ -90,7 +90,7 @@ export default class Profile extends Component {
               )}
             </div>
 
-            <div class="flex items-center gap-5">
+            <div class="flex items-center gap-4">
               <button type="submit" class="btn">
                 Save
               </button>

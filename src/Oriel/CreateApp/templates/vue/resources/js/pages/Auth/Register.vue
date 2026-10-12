@@ -21,7 +21,7 @@ const submit = () => {
   <AuthLayout title="Create an account" description="Enter your details below to create your account">
     <Head title="Register" />
 
-    <form class="card grid gap-5" @submit.prevent="submit">
+    <form class="grid gap-5" @submit.prevent="submit">
       <div class="field">
         <label class="label" for="name">Name</label>
         <input
@@ -33,6 +33,7 @@ const submit = () => {
           autocomplete="name"
           placeholder="Full name"
           required
+          :disabled="form.processing"
           autofocus
           v-focus
           :aria-invalid="form.errors.name ? 'true' : undefined"
@@ -52,6 +53,7 @@ const submit = () => {
           autocomplete="email"
           placeholder="email@example.com"
           required
+          :disabled="form.processing"
           :aria-invalid="form.errors.email ? 'true' : undefined"
           :aria-describedby="form.errors.email ? 'email-error' : undefined"
         />
@@ -69,6 +71,7 @@ const submit = () => {
           autocomplete="new-password"
           placeholder="Password"
           required
+          :disabled="form.processing"
           :aria-invalid="form.errors.password ? 'true' : undefined"
           :aria-describedby="form.errors.password ? 'password-error' : undefined"
         />
@@ -86,6 +89,7 @@ const submit = () => {
           autocomplete="new-password"
           placeholder="Confirm password"
           required
+          :disabled="form.processing"
           :aria-invalid="form.errors.password_confirmation ? 'true' : undefined"
           :aria-describedby="form.errors.password_confirmation ? 'password_confirmation-error' : undefined"
         />
@@ -94,7 +98,7 @@ const submit = () => {
 
       <button type="submit" class="btn w-full" :disabled="form.processing">Create account</button>
 
-      <p class="text-center text-dim">Already have an account? <Link class="link" :href="route('login')">Log in</Link></p>
+      <p class="text-center text-sm text-muted">Already registered? <Link class="link" :href="route('login')">Log in</Link></p>
     </form>
   </AuthLayout>
 </template>

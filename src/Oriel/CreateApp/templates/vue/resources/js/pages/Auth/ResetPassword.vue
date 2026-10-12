@@ -23,7 +23,7 @@ const submit = () => {
   <AuthLayout title="Reset password" description="Please enter your new password below">
     <Head title="Reset password" />
 
-    <form class="card grid gap-5" @submit.prevent="submit">
+    <form class="grid gap-5" @submit.prevent="submit">
       <div class="field">
         <label class="label" for="email">Email</label>
         <input

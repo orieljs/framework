@@ -7,4 +7,5 @@ Route.middleware('auth').group(() => {
 
   Route.get('settings/profile', Profile).name('profile.edit')
   Route.get('settings/password', Password).name('password.edit')
+  Route.view('settings/appearance', 'settings.appearance').name('appearance.edit')
 })

@@ -47,7 +47,7 @@ test('boot() registers the mail and database channels, and an end-to-end Notific
   app.instance(DatabaseManagerToken, db)
   const sent: Mailable[] = []
   app.instance(MailManagerToken, {
-    send: async (mailable: Mailable) => {
+    sendNow: async (mailable: Mailable) => {
       sent.push(mailable)
       return { messageId: 'x', message: {} }
     },

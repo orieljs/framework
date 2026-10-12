@@ -13,8 +13,8 @@ test('password page is displayed', async () => {
   ;(await t.actingAs(user).get('/settings/password'))
     .assertOk()
     .assertSee('Update password')
-    .assertSee('<a class="nav-link" href="/settings/profile" aria-current="true" o:navigate>Settings</a>', false)
-    .assertSee('<a class="nav-link" href="/settings/password" aria-current="page" o:navigate>Password</a>', false)
+    .assertSee('<a class="nav-link" href="/settings/profile" aria-current="true" o:navigate>', false)
+    .assertSee('<a href="/settings/password" aria-current="page" o:navigate>Password</a>', false)
 })
 
 test('password can be updated', async () => {
@@ -52,6 +52,6 @@ test('the Password tab stays current after a Live update', async () => {
   await component.call('updatePassword')
 
   component
-    .assertSeeHtml('<a class="nav-link" href="/settings/password" aria-current="page" o:navigate>Password</a>')
-    .assertSeeHtml('<a class="nav-link" href="/settings/profile" o:navigate>Profile</a>')
+    .assertSeeHtml('<a href="/settings/password" aria-current="page" o:navigate>Password</a>')
+    .assertSeeHtml('<a href="/settings/profile" o:navigate>Profile</a>')
 })

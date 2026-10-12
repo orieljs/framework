@@ -1,4 +1,7 @@
+import type { SpawnOptions } from 'node:child_process'
+import { EventEmitter } from 'node:events'
 import { join } from 'node:path'
+import { PassThrough } from 'node:stream'
 import {
   CacheManager,
   ClassRegistry as ClassRegistryToken,
@@ -21,6 +24,7 @@ import {
   RESTART_CACHE_KEY,
   workerOptionsFrom,
   type QueueCommandContext,
+  type SpawnWorker,
 } from '@orieljs/queue'
 import { ClassRegistry } from '@orieljs/support'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
@@ -90,11 +94,23 @@ let db: FakeDatabaseManager
 let kernel: FakeKernel
 let manager: QueueManager
 let production = false
+let spawned: Array<{ command: string; args: string[]; cwd: string | URL | undefined }>
+
+/** queue:listen's processes: each prints the queue:work banner and a DONE line, then exits 0. */
+const spawn = ((command: string, args: string[], options: SpawnOptions) => {
+  spawned.push({ command, args, cwd: options.cwd })
+  const child = Object.assign(new EventEmitter(), { stdout: new PassThrough(), stderr: new PassThrough(), kill: () => true })
+  child.stdout.end('Processing jobs from the [default] queue.\n  2026-10-11 10:00:00 Greet 2ms DONE\n')
+  child.stderr.end('Explode: Error\n')
+  setImmediate(() => child.emit('close', 0, null))
+  return child
+}) as unknown as SpawnWorker
 
 beforeEach(() => {
   log.length = 0
   ran.length = 0
   production = false
+  spawned = []
   ;({ container } = makeContainer())
   db = new FakeDatabaseManager()
   container.instance(DatabaseManager, db)
@@ -112,8 +128,9 @@ beforeEach(() => {
   container.instance(QueueManagerToken, manager)
   kernel = new FakeKernel()
   const context: QueueCommandContext = {
-    app: { isProduction: () => production, appPath: (path = '') => join(fixtureApp, path) },
+    app: { isProduction: () => production, appPath: (path = '') => join(fixtureApp, path), basePath: () => fixtureApp },
     container,
+    spawn,
   }
   registerQueueCommands(kernel as unknown as ConsoleKernel, context)
   vi.spyOn(console, 'error').mockImplementation(() => {})
@@ -123,7 +140,7 @@ afterEach(() => {
 })
 
 test('registers Laravel\'s queue commands', () => {
-  expect([...kernel.commands.keys()]).toEqual(['queue:work', 'queue:restart', 'queue:failed', 'queue:retry', 'queue:forget', 'queue:flush', 'queue:clear'])
+  expect([...kernel.commands.keys()]).toEqual(['queue:work', 'queue:listen', 'queue:restart', 'queue:failed', 'queue:retry', 'queue:forget', 'queue:flush', 'queue:clear'])
   expect(kernel.commands.get('queue:work')!.signature).toContain('{--stop-when-empty : Stop when the queue is empty}')
   expect(kernel.commands.get('queue:retry')!.signature).toContain('{id?* : ')
 })
@@ -131,6 +148,7 @@ test('registers Laravel\'s queue commands', () => {
 test('gives every command Laravel\'s description', () => {
   expect(Object.fromEntries(kernel.descriptions)).toEqual({
     'queue:work': 'Start processing jobs on the queue as a daemon',
+    'queue:listen': 'Listen to a given queue',
     'queue:restart': 'Restart queue worker daemons after their current job',
     'queue:failed': 'List all of the failed queue jobs',
     'queue:retry': 'Retry a failed queue job',
@@ -229,12 +247,33 @@ describe('queue:work', () => {
     expect(await kernel.run('queue:work', { once: true, sleep: '0', memory: '0' })).toBe(1)
   })
 
-  test('workerOptionsFrom() maps the options, with Laravel\'s defaults', () => {
+  test('the default --memory leaves room for a Node app\'s heap: several jobs run, then exit 0', async () => {
+    // A Node app on tsx holds about 115 MB of V8 heap at idle and more once it has run a job; 160 MB stands for that.
+    const real = process.memoryUsage()
+    vi.spyOn(process, 'memoryUsage').mockReturnValue({ ...real, heapUsed: 160 * 1024 * 1024 })
+    for (const name of ['one', 'two', 'three']) await manager.push(new Greet(name))
+    expect(await kernel.run('queue:work', { 'stop-when-empty': true, sleep: '0' })).toBe(0)
+    expect(log).toEqual(['hello one', 'hello two', 'hello three'])
+  })
+
+  test('--memory=1 still stops the worker with exit 12 after its first job', async () => {
+    for (const name of ['one', 'two']) await manager.push(new Greet(name))
+    expect(await kernel.run('queue:work', { 'stop-when-empty': true, sleep: '0', memory: '1' })).toBe(12)
+    expect(log).toEqual(['hello one'])
+  })
+
+  test('--memory defaults to 512 and its help says what it measures', () => {
+    expect(kernel.commands.get('queue:work')!.signature).toContain(
+      '{--memory=512 : The memory limit in megabytes, measured as V8 heap in use (a Node app on tsx uses about 115 MB at idle)}',
+    )
+  })
+
+  test('workerOptionsFrom() maps the options, with Laravel\'s defaults except --memory', () => {
     const options: Record<string, unknown> = { tries: '3', backoff: '1,5', timeout: '0', 'stop-when-empty': true, 'max-jobs': '10' }
     expect(workerOptionsFrom((name) => options[name])).toEqual({
       name: 'default',
       backoff: '1,5',
-      memory: 128,
+      memory: 512,
       timeout: 0,
       sleep: 3,
       maxTries: 3,
@@ -243,6 +282,34 @@ describe('queue:work', () => {
       maxTime: 0,
       rest: 0,
     })
+  })
+})
+
+describe('queue:listen', () => {
+  test("runs one queue:work --once per job with the listener's options, and shows the banner once", async () => {
+    let pending = 2
+    vi.spyOn(manager.connection('database'), 'size').mockImplementation(async () => pending--)
+    const options = { 'stop-when-empty': true, sleep: '0', tries: '3', timeout: '120', memory: '256', backoff: '5' }
+    expect(await kernel.run('queue:listen', options)).toBe(0)
+    expect(spawned).toHaveLength(2)
+    expect(spawned.map((process) => process.cwd)).toEqual([fixtureApp, fixtureApp])
+    expect(spawned[0]!.args.slice(-10)).toEqual(['queue:work', 'database', '--once', '--name=default', '--queue=default', '--backoff=5', '--memory=256', '--sleep=0', '--tries=3', '--timeout=120'])
+    expect(kernel.output.filter((line) => line.includes('Processing jobs'))).toEqual(['INFO Processing jobs from the [default] queue.'])
+    expect(kernel.output.filter((line) => line.endsWith('DONE'))).toHaveLength(2)
+    expect(kernel.output).toContain('ERROR Explode: Error')
+  })
+
+  test('listens on the connection and queues given, as queue:work does', async () => {
+    vi.spyOn(manager.connection('sync'), 'size').mockResolvedValueOnce(1).mockResolvedValue(0)
+    expect(await kernel.run('queue:listen', { 'stop-when-empty': true, queue: 'high,low' }, { connection: 'sync' })).toBe(0)
+    expect(spawned[0]!.args.slice(-9, -7)).toEqual(['sync', '--once'])
+    expect(spawned[0]!.args).toContain('--queue=high,low')
+    expect(kernel.output[0]).toBe('INFO Processing jobs from the [high,low] queues.')
+  })
+
+  test('its options default as Laravel\'s, except --memory', () => {
+    const signature = kernel.commands.get('queue:listen')!.signature
+    for (const option of ['{--sleep=3 ', '{--tries=1 ', '{--timeout=60 ', '{--backoff=0 ', '{--rest=0 ', '{--memory=512 ', '{--stop-when-empty ']) expect(signature).toContain(option)
   })
 })
 

@@ -1,4 +1,5 @@
 export { Str } from './Str'
+export { Stringable } from './Stringable'
 export { Arr } from './Arr'
 export { ServiceProvider } from './ServiceProvider'
 export { facade, type Facade, type FacadeStatics } from './Facade'

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Head, route, useForm } from '@orieljs/inertia-vue'
+import { route, useForm } from '@orieljs/inertia-vue'
 import { ref } from 'vue'
 import HeadingSmall from '@/components/HeadingSmall.vue'
 import InputError from '@/components/InputError.vue'
@@ -35,14 +35,12 @@ const updatePassword = () => {
 </script>
 
 <template>
-  <AppLayout>
-    <Head title="Password settings" />
-
+  <AppLayout title="Password settings">
     <SettingsLayout>
-      <section class="card grid gap-5">
+      <section class="card section">
         <HeadingSmall title="Update password" description="Ensure your account is using a long, random password to stay secure" />
 
-        <form class="grid gap-5" @submit.prevent="updatePassword">
+        <form class="form" @submit.prevent="updatePassword">
           <div class="field">
             <label class="label" for="current_password">Current password</label>
             <input
@@ -93,7 +91,7 @@ const updatePassword = () => {
             <InputError id="password_confirmation-error" :message="form.errors.password_confirmation" />
           </div>
 
-          <div class="flex items-center gap-5">
+          <div class="flex items-center gap-4">
             <button type="submit" class="btn" :disabled="form.processing">Save password</button>
             <p role="status" class="status">{{ form.recentlySuccessful ? 'Saved' : '' }}</p>
           </div>

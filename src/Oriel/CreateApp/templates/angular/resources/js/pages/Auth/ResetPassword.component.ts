@@ -1,8 +1,8 @@
 import { afterNextRender, Component, type ElementRef, inject, input, viewChild } from '@angular/core'
-import { Title } from '@angular/platform-browser'
 import { route, useForm } from '@orieljs/inertia-angular'
 import { InputError } from '@/components/InputError.component'
 import { AuthLayout } from '@/layouts/AuthLayout.component'
+import { PageTitleService } from '@/services/page-title.service'
 
 interface ResetPasswordForm {
   password: string
@@ -15,7 +15,7 @@ interface ResetPasswordForm {
   host: { class: 'contents' },
   template: `
     <auth-layout [title]="'Reset password'" [description]="'Please enter your new password below'">
-      <form class="card grid gap-5" (submit)="submit($event)">
+      <form class="grid gap-5" (submit)="submit($event)">
         <div class="field">
           <label class="label" for="email">Email</label>
           <input
@@ -80,7 +80,7 @@ export default class ResetPassword {
   private readonly passwordInput = viewChild.required<ElementRef<HTMLInputElement>>('passwordInput')
 
   constructor() {
-    inject(Title).setTitle('Reset password')
+    inject(PageTitleService).set('Reset password')
     // autofocus applies on a document load only: focus the field after a visit from another page too.
     afterNextRender(() => this.passwordInput().nativeElement.focus())
   }

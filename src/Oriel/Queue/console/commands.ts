@@ -13,13 +13,16 @@ import {
 } from '@orieljs/contracts'
 import { Str } from '@orieljs/support'
 import { formatTimestamp } from '../failed/DatabaseFailedJobProvider'
+import { defaultListenerOptions, Listener, type ListenerOptions, type SpawnWorker } from '../Listener'
 import { optionalString, restoreJob, type QueueJobPayload } from '../payload'
 import { defaultWorkerOptions, RESTART_CACHE_KEY, Worker, type WorkerOptions } from '../Worker'
 import { discoverClasses, discoverJobs, WORKER_DISCOVERY_DIRECTORIES } from './discoverJobs'
 
 export interface QueueCommandContext {
-  app: Pick<Application, 'isProduction' | 'appPath'>
+  app: Pick<Application, 'isProduction' | 'appPath' | 'basePath'>
   container: Container
+  /** How queue:listen starts its processes (node:child_process's spawn by default). */
+  spawn?: SpawnWorker
 }
 
 const text = (value: unknown): string | undefined => optionalString(value) || undefined
@@ -36,6 +39,26 @@ const errorClass = (error: unknown): string =>
 function localTimestamp(date = new Date()): string {
   const pad = (n: number) => String(n).padStart(2, '0')
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`
+}
+
+/** The line queue:work and queue:listen start with. */
+export function processingMessage(queue: string): string {
+  return `Processing jobs from the [${queue}] ${Str.plural('queue', queue.split(',').length)}.`
+}
+
+/** Laravel's queue:listen options from the parsed command options. */
+export function listenerOptionsFrom(option: (name: string) => unknown): ListenerOptions {
+  const defaults = defaultListenerOptions()
+  return {
+    name: text(option('name')) ?? defaults.name,
+    backoff: text(option('backoff')) ?? defaults.backoff,
+    memory: number(option('memory'), defaults.memory),
+    timeout: number(option('timeout'), defaults.timeout),
+    sleep: number(option('sleep'), defaults.sleep),
+    maxTries: number(option('tries'), defaults.maxTries),
+    rest: number(option('rest'), defaults.rest),
+    stopWhenEmpty: option('stop-when-empty') === true,
+  }
 }
 
 /** Laravel's queue:work options from the parsed command options. */
@@ -79,7 +102,8 @@ export function registerQueueCommands(kernel: ConsoleKernel, context: QueueComma
       '{--queue= : The names of the queues to work} {--once : Only process the next job on the queue} ' +
       '{--stop-when-empty : Stop when the queue is empty} {--backoff=0 : Seconds to wait before retrying a job that failed} ' +
       '{--max-jobs=0 : The number of jobs to process before stopping} {--max-time=0 : The maximum number of seconds the worker should run} ' +
-      '{--memory=128 : The memory limit in megabytes} {--sleep=3 : Seconds to sleep when no job is available} ' +
+      '{--memory=512 : The memory limit in megabytes, measured as V8 heap in use (a Node app on tsx uses about 115 MB at idle)} ' +
+      '{--sleep=3 : Seconds to sleep when no job is available} ' +
       '{--rest=0 : Seconds to rest between jobs} {--timeout=60 : The number of seconds a child process can run} ' +
       '{--tries=1 : Number of times to attempt a job before logging it failed}',
     'Start processing jobs on the queue as a daemon',
@@ -98,11 +122,38 @@ export function registerQueueCommands(kernel: ConsoleKernel, context: QueueComma
         exception: (error, job) => out.error(`${job ? `${name(job)}: ` : ''}${errorClass(error)}`),
       })
       const options = workerOptionsFrom((option) => out.option(option))
-      out.info(`Processing jobs from the [${queue}] ${Str.plural('queue', queue.split(',').length)}.`)
+      out.info(processingMessage(queue))
       if (out.option('once') === true) {
         return worker.runNextJob(connection, queue, options)
       }
       return worker.daemon(connection, queue, options)
+    },
+  )
+
+  define(
+    'queue:listen {connection? : The name of connection} {--name=default : The name of the worker} ' +
+      '{--backoff=0 : The number of seconds to wait before retrying a job that encountered an uncaught exception} ' +
+      '{--memory=512 : The memory limit in megabytes, measured as V8 heap in use (a Node app on tsx uses about 115 MB at idle)} ' +
+      '{--queue= : The queue to listen on} {--sleep=3 : Number of seconds to sleep when no job is available} ' +
+      '{--rest=0 : Number of seconds to rest between jobs} {--timeout=60 : The number of seconds a child process can run} ' +
+      '{--tries=1 : Number of times to attempt a job before logging it failed} {--stop-when-empty : Stop when the queue is empty}',
+    'Listen to a given queue',
+    async (out) => {
+      const connection = text(out.argument('connection')) ?? defaultConnection()
+      const queue = text(out.option('queue')) ?? defaultQueue(connection)
+      const banner = processingMessage(queue)
+      out.info(banner)
+      const listener = new Listener(container.make(QueueManager), {
+        commandPath: context.app.basePath(),
+        spawn: context.spawn,
+        // Each `queue:work` starts with the same line as this command; it's shown once.
+        output: (type, line) => {
+          if (line === banner) return
+          if (type === 'out') out.line(line)
+          else out.error(line)
+        },
+      })
+      return listener.listen(connection, queue, listenerOptionsFrom((option) => out.option(option)))
     },
   )
 

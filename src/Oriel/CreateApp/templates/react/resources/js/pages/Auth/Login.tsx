@@ -28,7 +28,7 @@ export default function Login({ status, canResetPassword }: PageProps<'Auth/Logi
     <AuthLayout title="Log in to your account" description="Enter your email and password below to log in" status={status}>
       <Head title="Log in" />
 
-      <form className="card grid gap-5" onSubmit={submit}>
+      <form className="grid gap-5" onSubmit={submit}>
         <Field
           id="email"
           label="Email address"
@@ -61,16 +61,16 @@ export default function Login({ status, canResetPassword }: PageProps<'Auth/Logi
           error={errors.password}
         />
 
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2.5">
           <input
             id="remember"
             name="remember"
             type="checkbox"
-            className="accent-glow-violet"
+            className="checkbox"
             checked={data.remember}
             onChange={(event) => setData('remember', event.target.checked)}
           />
-          <label className="label" htmlFor="remember">
+          <label className="text-sm text-body" htmlFor="remember">
             Remember me
           </label>
         </div>
@@ -79,8 +79,8 @@ export default function Login({ status, canResetPassword }: PageProps<'Auth/Logi
           Log in
         </button>
 
-        <p className="text-center text-dim">
-          Don't have an account? <TextLink href={route('register')}>Sign up</TextLink>
+        <p className="text-center text-sm text-muted">
+          New here? <TextLink href={route('register')}>Create an account</TextLink>
         </p>
       </form>
     </AuthLayout>

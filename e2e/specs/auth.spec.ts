@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test'
-import { BUTTONS, HEADINGS, LABELS, LINKS, MAIL_SUBJECTS, MESSAGES, NAVS, PASSWORD, tabTitle, TITLES, URLS } from '../contract'
+import { BUTTONS, HEADINGS, LABELS, LINKS, MAIL_SUBJECTS, MENUS, MESSAGES, NAVS, PASSWORD, tabTitle, TITLES, URLS, USER } from '../contract'
 import { expect, test, type Kit } from '../support/fixtures'
 import { gotoAndCheckHydration } from '../support/hydration'
 import { mailLink, uniqueEmail } from '../support/mail'
@@ -55,7 +55,7 @@ async function expectSettingsTab(page: Page, tab: string): Promise<void> {
 }
 
 /** Registers a new user and ends on the Verify email page. */
-async function register(page: Page, email: string, name = 'Ada Example'): Promise<void> {
+async function register(page: Page, email: string, name: string = USER.name): Promise<void> {
   await open(page, URLS.register)
   await expect(heading(page, HEADINGS.register)).toBeVisible()
   await field(page, LABELS.name).fill(name)
@@ -91,7 +91,10 @@ async function logIn(page: Page, email: string, password: string): Promise<void>
   await button(page, BUTTONS.login).click()
 }
 
+/** Log out from the user menu (the signed-in pages) or the Verify email page's button. */
 async function logOut(page: Page): Promise<void> {
+  const menu = page.locator(MENUS.user)
+  if ((await menu.count()) > 0) await menu.locator('summary').click()
   await button(page, BUTTONS.logout).click()
   await expect(page).toHaveURL(URLS.home)
 }
@@ -130,7 +133,7 @@ test('register, verify the email address from the mail, and resend the link', as
   await button(page, BUTTONS.resendVerification).click()
   await expectAnnounced(page, MESSAGES.verificationLinkSent)
   await verify(page, kit, email)
-  await expect(page.getByText('Ada Example')).toBeVisible()
+  await expect(page.locator(MENUS.user).locator('summary')).toContainText(USER.firstName)
 })
 
 test('log out, a wrong password, then log in to the page that was asked for', async ({ page, kit }) => {
@@ -220,6 +223,11 @@ test('profile and password settings', async ({ page, kit }) => {
 test('delete the account: a wrong password is refused, the right one signs out for good', async ({ page, kit }) => {
   const email = await signUp(page, kit)
   await open(page, URLS.profile)
+  const asked: string[] = []
+  page.on('dialog', (dialog) => {
+    asked.push(dialog.message())
+    void dialog.accept()
+  })
   await expect(heading(page, HEADINGS.deleteAccount)).toBeVisible()
   await field(page, LABELS.password).fill('not-the-password')
   await button(page, BUTTONS.deleteAccount).click()
@@ -233,6 +241,8 @@ test('delete the account: a wrong password is refused, the right one signs out f
 
   await logIn(page, email, PASSWORD)
   await expect(page.getByText(MESSAGES.failed)).toBeVisible()
+  // Live asks before each delete (the wrong password's too, which then gets the error); the Inertia kits don't ask.
+  expect(asked).toEqual(kit.name === 'live' ? [MESSAGES.confirmDelete, MESSAGES.confirmDelete] : [])
 })
 
 test('the nav moves between Dashboard and Settings without reloading the document', async ({ page, kit }) => {
@@ -268,4 +278,141 @@ test('server-rendered pages are hydrated in place', async ({ page, kit }) => {
   const dashboard = await gotoAndCheckHydration(page, URLS.dashboard)
   expect(dashboard.total).toBeGreaterThan(0)
   expect(dashboard.kept).toBe(dashboard.total)
+})
+
+test('the user menu shows the user, and closes on Escape, on a click outside and after a choice', async ({ page, kit }) => {
+  const email = await signUp(page, kit)
+  const menu = page.locator(MENUS.user)
+  const summary = menu.locator('summary')
+
+  await summary.click()
+  await expect(menu.getByText(USER.name, { exact: true })).toBeVisible()
+  await expect(menu.getByText(email, { exact: true })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(menu).not.toHaveAttribute('open')
+  await expect(summary).toBeFocused()
+
+  await summary.click()
+  await heading(page, HEADINGS.dashboard).click()
+  await expect(menu).not.toHaveAttribute('open')
+
+  await summary.click()
+  await menu.getByRole('link', { name: LINKS.settings, exact: true }).click()
+  await expect(page).toHaveURL(URLS.profile)
+  await expect(menu).not.toHaveAttribute('open')
+
+  // Tabbing out of the open menu closes it too.
+  await summary.click()
+  await expect(menu).toHaveAttribute('open')
+  const focusInMenu = () => menu.evaluate((element) => element.contains(document.activeElement))
+  for (let presses = 0; presses < 10 && (await focusInMenu()); presses++) await page.keyboard.press('Tab')
+  expect(await focusInMenu(), 'focus left the menu').toBe(false)
+  await expect(menu).not.toHaveAttribute('open')
+})
+
+test('Settings → Appearance: Dark, Light and System, applied before the first paint', async ({ page, kit }) => {
+  await signUp(page, kit)
+  await nav(page, NAVS.main).getByRole('link', { name: LINKS.settings, exact: true }).click()
+  await expect(heading(page, HEADINGS.profile)).toBeVisible()
+  await nav(page, NAVS.settings).getByRole('link', { name: LINKS.appearanceTab, exact: true }).click()
+  await expect(page).toHaveURL(URLS.appearance)
+  await expect(heading(page, HEADINGS.appearance)).toBeVisible()
+  await expect(page).toHaveTitle(tabTitle(TITLES.appearance, kit.name))
+  await expectSettingsTab(page, LINKS.appearanceTab)
+  const html = page.locator('html')
+  const choice = (name: string) => page.getByRole('main').getByRole('button', { name, exact: true })
+  // New apps start on System.
+  await expect(choice(BUTTONS.system)).toHaveAttribute('aria-pressed', 'true')
+
+  await page.emulateMedia({ colorScheme: 'light' })
+  await choice(BUTTONS.dark).click()
+  await expect(html).toHaveClass(/(^| )dark( |$)/)
+  await expect(choice(BUTTONS.dark)).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByRole('button', { name: 'Dark theme' })).toHaveAttribute('aria-pressed', 'true')
+  expect((await page.context().cookies()).find((cookie) => cookie.name === 'appearance')?.value).toBe('dark')
+  // The server renders the choice: the document is dark before any script runs.
+  expect(await (await page.request.get(URLS.dashboard)).text()).toMatch(/<html[^>]* class="dark"/)
+  await page.reload({ waitUntil: 'networkidle' })
+  await expect(html).toHaveClass(/(^| )dark( |$)/)
+  await expect(choice(BUTTONS.dark)).toHaveAttribute('aria-pressed', 'true')
+
+  await choice(BUTTONS.light).click()
+  await expect(html).not.toHaveClass(/(^| )dark( |$)/)
+  await page.reload({ waitUntil: 'networkidle' })
+  await expect(html).not.toHaveClass(/(^| )dark( |$)/)
+
+  await choice(BUTTONS.system).click()
+  await expect(html).not.toHaveClass(/(^| )dark( |$)/)
+  await page.emulateMedia({ colorScheme: 'dark' })
+  await expect(html).toHaveClass(/(^| )dark( |$)/)
+  await page.reload({ waitUntil: 'networkidle' })
+  await expect(html).toHaveClass(/(^| )dark( |$)/)
+})
+
+test('the stored appearance shows from the first load, and a change in another tab follows', async ({ page, kit }) => {
+  await signUp(page, kit)
+  await page.emulateMedia({ colorScheme: 'light' })
+  const html = page.locator('html')
+  const choice = (on: Page, name: string) => on.getByRole('main').getByRole('button', { name, exact: true })
+  const icon = (on: Page, name: string) => on.getByRole('button', { name: `${name} theme`, exact: true })
+
+  // Without the cookie, the browser's stored choice is applied and every switch shows it.
+  await open(page, URLS.appearance)
+  await page.context().clearCookies({ name: 'appearance' })
+  await page.evaluate(() => localStorage.setItem('appearance', 'dark'))
+  await page.reload({ waitUntil: 'networkidle' })
+  await expect(html).toHaveClass(/(^| )dark( |$)/)
+  await expect(icon(page, BUTTONS.dark)).toHaveAttribute('aria-pressed', 'true')
+  await expect(choice(page, BUTTONS.dark)).toHaveAttribute('aria-pressed', 'true')
+
+  // A choice in one tab reaches the other's page and switches.
+  const other = await page.context().newPage()
+  await other.emulateMedia({ colorScheme: 'light' })
+  await open(other, URLS.appearance)
+  await expect(other.locator('html')).toHaveClass(/(^| )dark( |$)/)
+  await choice(page, BUTTONS.light).click()
+  await expect(other.locator('html')).not.toHaveClass(/(^| )dark( |$)/)
+  await expect(icon(other, BUTTONS.light)).toHaveAttribute('aria-pressed', 'true')
+  await expect(choice(other, BUTTONS.light)).toHaveAttribute('aria-pressed', 'true')
+  await other.close()
+})
+
+test('a Copy button with no clipboard (plain http) stays on Copy, with no error', async ({ page, kit }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(Navigator.prototype, 'clipboard', { get: () => undefined, configurable: true })
+  })
+  await signUp(page, kit)
+  const copy = page.getByRole('button', { name: /Copy$/ }).first()
+  await copy.click()
+  // Let the click's promise settle before the console guard looks.
+  await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 200)))
+  await expect(copy).toHaveText(/Copy$/)
+})
+
+test("the dashboard's checklist ticks itself, and keeps the manual tick", async ({ page, kit }) => {
+  await signUp(page, kit)
+  await expect(heading(page, HEADINGS.gettingStarted)).toBeVisible()
+  await expect(page.getByText(MESSAGES.steps(2))).toBeVisible()
+  const tests = page.getByLabel('Run the tests', { exact: true })
+  await expect(tests).not.toBeChecked()
+  await tests.check()
+  await expect(page.getByText(MESSAGES.steps(3))).toBeVisible()
+  await page.reload({ waitUntil: 'networkidle' })
+  await expect(page.getByLabel('Run the tests', { exact: true })).toBeChecked()
+  await expect(page.getByText(MESSAGES.steps(3))).toBeVisible()
+})
+
+test('on a phone the navigation folds into the menu, and no page is wider than the screen', async ({ page, kit }) => {
+  await signUp(page, kit)
+  await page.setViewportSize({ width: 390, height: 844 })
+  const width = () => page.evaluate(() => document.documentElement.scrollWidth)
+  expect(await width(), 'the dashboard at 390 px').toBeLessThanOrEqual(390)
+  await expect(nav(page, NAVS.main)).toBeHidden()
+  await page.locator(MENUS.navigation).locator('summary').click()
+  await nav(page, NAVS.main).getByRole('link', { name: LINKS.settings, exact: true }).click()
+  await expect(page).toHaveURL(URLS.profile)
+  await expect(page.locator(MENUS.navigation)).not.toHaveAttribute('open')
+  expect(await width(), 'the profile page at 390 px').toBeLessThanOrEqual(390)
+  await open(page, URLS.appearance)
+  expect(await width(), 'the appearance page at 390 px').toBeLessThanOrEqual(390)
 })

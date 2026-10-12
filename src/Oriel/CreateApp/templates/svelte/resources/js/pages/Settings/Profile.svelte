@@ -1,6 +1,5 @@
 <script lang="ts">
   import { Link, route, useForm, type PageProps } from '@orieljs/inertia-svelte'
-  import AppHead from '@/components/AppHead.svelte'
   import DeleteUser from '@/components/DeleteUser.svelte'
   import HeadingSmall from '@/components/HeadingSmall.svelte'
   import InputError from '@/components/InputError.svelte'
@@ -10,8 +9,8 @@
   let { mustVerifyEmail, status, auth }: PageProps<'Settings/Profile'> = $props()
 
   const form = useForm(() => ({
-    name: auth.user!.name,
-    email: auth.user!.email,
+    name: auth.user?.name ?? '',
+    email: auth.user?.email ?? '',
   }))
 
   function submit(event: SubmitEvent) {
@@ -22,14 +21,12 @@
   }
 </script>
 
-<AppHead title="Profile settings" />
-
-<AppLayout>
+<AppLayout title="Profile settings">
   <SettingsLayout>
-    <section class="card grid gap-5">
+    <section class="card section">
       <HeadingSmall title="Profile information" description="Update your name and email address" />
 
-      <form class="grid gap-5" onsubmit={submit}>
+      <form class="form" onsubmit={submit}>
         <div class="field">
           <label class="label" for="name">Name</label>
           <input
@@ -65,19 +62,16 @@
         </div>
 
         {#if mustVerifyEmail && auth.user?.email_verified_at === null}
-          <p class="text-ash">
+          <p class="text-sm text-body">
             Your email address is unverified.
-            <Link href={route('verification.send')} method="post" as="button" class="link">
-              Click here to re-send the verification email.
-            </Link>
+            <Link href={route('verification.send')} method="post" as="button" class="link">Click here to re-send the verification email.</Link>
           </p>
 
           <p role="status" class="status">{status === 'verification-link-sent' ? 'A new verification link has been sent to your email address.' : ''}</p>
         {/if}
 
-        <div class="flex items-center gap-5">
+        <div class="flex items-center gap-4">
           <button type="submit" class="btn" disabled={form.processing}>Save</button>
-
           <p role="status" class="status">{form.recentlySuccessful ? 'Saved' : ''}</p>
         </div>
       </form>

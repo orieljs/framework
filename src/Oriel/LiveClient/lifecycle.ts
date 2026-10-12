@@ -1,11 +1,12 @@
 import { closestComponent, Component, components } from './component'
+import { confirmAction } from './confirm'
 import { dispatch, listen } from './events'
 import { setLoading, setOffline, startPolls, syncModels } from './features'
 import { directivesOf, parseCall, type Directive } from './utils'
 
 const noop = (): void => undefined
 /** Directives that are not DOM events. */
-const RESERVED = new Set(['id', 'snapshot', 'effects', 'model', 'loading', 'target', 'poll', 'navigate', 'offline', 'key'])
+const RESERVED = new Set(['id', 'snapshot', 'effects', 'model', 'loading', 'target', 'poll', 'navigate', 'offline', 'key', 'confirm', 'announce'])
 /** Events that don't bubble: listened for in the capture phase. */
 const CAPTURED = new Set(['blur', 'focus', 'mouseenter', 'mouseleave', 'load', 'scroll'])
 /**
@@ -34,23 +35,34 @@ export function run(component: Component, expression: string): void {
 
 const keyName = (event: Event) => ((event as KeyboardEvent).key ?? '').toLowerCase().replace(/^arrow/, '').replace(/^ $/, 'space').replace(/^esc$/, 'escape')
 
-/** Runs `el`'s directive for `event` unless its modifiers rule the event out. Returns whether it ran. */
-function handle(el: Element, directive: Directive, event: Event): boolean {
+/**
+ * Runs `el`'s directive for `event` unless its modifiers rule the event out ('ignored'). Its o:confirm is asked last,
+ * after `-prevent` (so a form never submits natively): a refusal stops the event ('refused'). Live listens once on
+ * `document`, so that stops Live's own walk (the ancestors' actions and the `-document` and `-window` ones) and later
+ * document and window listeners; for a bubbling event, listeners on elements below the document have already run.
+ */
+function handle(el: Element, directive: Directive, event: Event): 'handled' | 'ignored' | 'refused' {
   const { modifiers } = directive
-  if (modifiers.includes('self') && event.target !== el) return false
+  if (modifiers.includes('self') && event.target !== el) return 'ignored'
   const keys = modifiers.filter((modifier) => !BEHAVIOUR.has(modifier) && !/^\d/.test(modifier))
-  if (keys.length > 0 && 'key' in event && !keys.includes(keyName(event))) return false
+  if (keys.length > 0 && 'key' in event && !keys.includes(keyName(event))) return 'ignored'
   if (modifiers.includes('once')) {
     const name = [directive.name, ...modifiers].join('.')
     let ran = used.get(el)
     if (ran === undefined) used.set(el, (ran = new Set()))
-    if (ran.has(name)) return false
+    if (ran.has(name)) return 'ignored'
     ran.add(name)
   }
   if (event.type === 'submit' || modifiers.includes('prevent')) event.preventDefault()
+  const confirmation = confirmAction(el)
+  if (confirmation === 'refuse') {
+    stopped.add(event)
+    event.stopImmediatePropagation()
+    return 'refused'
+  }
   const component = closestComponent(el)
-  if (component !== undefined) run(component, directive.value)
-  return true
+  if (component !== undefined && confirmation === 'run') run(component, directive.value)
+  return 'handled'
 }
 
 /** The `-window` or `-document` directives for `event`, wherever their element is. */
@@ -62,20 +74,23 @@ function handlePageWide(event: Event, scope: 'window' | 'document'): void {
       continue
     }
     for (const directive of directivesOf(el)) {
-      if (directive.name === event.type && directive.modifiers.includes(scope)) handle(el, directive, event)
+      if (directive.name === event.type && directive.modifiers.includes(scope) && handle(el, directive, event) === 'refused') return
     }
   }
 }
 
 /**
  * o:<event> directives (o:click, o:submit, o:keydown-enter, …): one delegated listener per event type. The target and
- * its ancestors run theirs first; a `-stop` one keeps the event from the rest, `-document` and `-window` included.
+ * its ancestors run theirs first; a `-stop` one, or one whose o:confirm is refused, keeps the event from the rest,
+ * `-document` and `-window` included.
  */
 function onEvent(event: Event): void {
   for (let el = event.target as Element | null; el !== null && typeof el.getAttribute === 'function'; el = el.parentElement) {
     for (const directive of directivesOf(el)) {
       if (directive.name !== event.type || isPageWide(directive)) continue
-      if (handle(el, directive, event) && directive.modifiers.includes('stop')) {
+      const outcome = handle(el, directive, event)
+      if (outcome === 'refused') return
+      if (outcome === 'handled' && directive.modifiers.includes('stop')) {
         stopped.add(event)
         return
       }

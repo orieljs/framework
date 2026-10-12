@@ -1,10 +1,10 @@
 import { Component, inject, input } from '@angular/core'
-import { Title } from '@angular/platform-browser'
 import { Link, route, useForm, usePage } from '@orieljs/inertia-angular'
 import { DeleteUser } from '@/components/DeleteUser.component'
 import { InputError } from '@/components/InputError.component'
 import { AppLayout } from '@/layouts/AppLayout.component'
 import { SettingsLayout } from '@/layouts/SettingsLayout.component'
+import { PageTitleService } from '@/services/page-title.service'
 
 interface ProfileForm {
   name: string
@@ -16,12 +16,12 @@ interface ProfileForm {
   imports: [DeleteUser, InputError, Link],
   host: { class: 'contents' },
   template: `
-    <section class="card grid gap-5">
-      <div class="grid gap-2">
-        <h2 class="text-subheading font-semibold">Profile information</h2>
-        <p class="text-dim">Update your name and email address</p>
+    <section class="card section">
+      <div class="grid content-start gap-1">
+        <h2 class="section-title">Profile information</h2>
+        <p class="description">Update your name and email address</p>
       </div>
-      <form class="grid gap-5" (submit)="submit($event)">
+      <form class="form" (submit)="submit($event)">
         <div class="field">
           <label class="label" for="name">Name</label>
           <input
@@ -59,13 +59,13 @@ interface ProfileForm {
           <input-error [id]="'email-error'" [message]="form.errors.email" />
         </div>
         @if (mustVerifyEmail() && page().props.auth.user?.email_verified_at === null) {
-          <p class="text-ash">
+          <p class="text-sm text-body">
             Your email address is unverified.
             <button oLink [href]="route('verification.send')" method="post" class="link">Click here to re-send the verification email.</button>
           </p>
           <p role="status" class="status">{{ status() === 'verification-link-sent' ? 'A new verification link has been sent to your email address.' : '' }}</p>
         }
-        <div class="flex items-center gap-5">
+        <div class="flex items-center gap-4">
           <button type="submit" class="btn" [disabled]="form.processing">Save</button>
           <p role="status" class="status">{{ form.recentlySuccessful ? 'Saved' : '' }}</p>
         </div>
@@ -88,7 +88,7 @@ export default class Profile {
   protected readonly route = route
 
   constructor() {
-    inject(Title).setTitle('Profile settings')
+    inject(PageTitleService).set('Profile settings')
   }
 
   protected submit(event: SubmitEvent): void {

@@ -1,13 +1,15 @@
 import { config, inertiaBody, inertiaHead, vite } from '@orieljs/framework'
 import type { InertiaPage } from '@orieljs/framework/contracts'
+import AppearanceScript, { appearanceClass } from './partials/appearance'
 
 /** The root view: the HTML around every Inertia page (HandleInertiaRequests' rootViewName). */
 export default function App({ page }: { page: InertiaPage }) {
   return (
-    <html lang="en">
+    <html lang="en" class={appearanceClass()}>
       <head>
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <AppearanceScript />
         {inertiaHead(page)}
         <title inertia>{String(config('app.name', 'Oriel'))}</title>
         <link rel="icon" href="/favicon.svg" type="image/svg+xml" />

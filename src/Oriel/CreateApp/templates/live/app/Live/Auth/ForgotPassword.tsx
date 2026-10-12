@@ -23,14 +23,14 @@ export default class ForgotPassword extends Component {
   render() {
     return (
       <AuthPage title="Forgot password" description="Enter your email to receive a password reset link" status={request().session().get<string | undefined>('status')}>
-        <form class="card grid gap-5" o:submit="sendPasswordResetLink">
+        <form class="grid gap-5" o:submit="sendPasswordResetLink">
           <Field id="email" label="Email address" type="email" autocomplete="email" placeholder="email@example.com" autofocus error={this.errors.first('email')} />
 
           <button type="submit" class="btn w-full">
             Email password reset link
           </button>
 
-          <p class="text-center text-dim">
+          <p class="text-center text-sm text-muted">
             Or, return to <TextLink href={route('login', undefined, false)}>log in</TextLink>
           </p>
         </form>

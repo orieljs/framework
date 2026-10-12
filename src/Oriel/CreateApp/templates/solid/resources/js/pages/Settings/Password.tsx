@@ -1,7 +1,7 @@
-import { Head, route, useForm } from '@orieljs/inertia-solid'
+import { route, useForm } from '@orieljs/inertia-solid'
 import HeadingSmall from '@/components/HeadingSmall'
 import InputError from '@/components/InputError'
-import AppLayout from '@/layouts/AppLayout'
+import AppLayout, { PageTitle } from '@/layouts/AppLayout'
 import SettingsLayout from '@/layouts/SettingsLayout'
 
 interface PasswordForm {
@@ -41,12 +41,12 @@ export default function Password() {
 
   return (
     <>
-      <Head title="Password settings" />
+      <PageTitle title="Password settings" />
 
-      <section class="card grid gap-5">
+      <section class="card section">
         <HeadingSmall title="Update password" description="Ensure your account is using a long, random password to stay secure" />
 
-        <form class="grid gap-5" onSubmit={updatePassword}>
+        <form class="form" onSubmit={updatePassword}>
           <div class="field">
             <label class="label" for="current_password">
               Current password
@@ -106,7 +106,7 @@ export default function Password() {
             <InputError id="password_confirmation-error" message={form.errors.password_confirmation} />
           </div>
 
-          <div class="flex items-center gap-5">
+          <div class="flex items-center gap-4">
             <button type="submit" class="btn" disabled={form.processing}>
               Save password
             </button>

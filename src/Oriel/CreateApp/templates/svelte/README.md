@@ -1,8 +1,9 @@
 # Oriel
 
 A new [Oriel](https://orieljs.vercel.app) application with the Svelte starter kit: registration, log in, email
-verification, password reset, and profile and password settings, as [Svelte 5](https://svelte.dev) pages served
-through [Inertia](https://inertiajs.com), rendered on the server, and styled with Tailwind CSS.
+verification, password reset, a dashboard and profile, password and appearance settings, in light and dark, as
+[Svelte 5](https://svelte.dev) pages served through [Inertia](https://inertiajs.com), rendered on the server, and
+styled with Tailwind CSS.
 
 ## Getting started
 
@@ -34,11 +35,15 @@ browser only, while `@inertiajs/vite` warms up (it says "SSR skipped").
 
 The Svelte code lives in `resources/js`:
 
-- `pages/`: one component per Inertia page (`Auth/Login.svelte`, `Dashboard.svelte`, `Settings/Profile.svelte`, ...).
-  A controller's `inertia('Settings/Profile', props)` renders `pages/Settings/Profile.svelte`, and
-  `PageProps<'Settings/Profile'>` types its props.
-- `layouts/`: `AuthLayout`, `AppLayout` (the signed-in nav) and `SettingsLayout`. Each page wraps itself in its layout.
-- `components/`: the pieces the pages share.
+- `pages/`: one component per Inertia page (`Auth/Login.svelte`, `Dashboard.svelte`, `Settings/Profile.svelte`,
+  `Settings/Appearance.svelte`, ...). A controller's `inertia('Settings/Profile', props)` renders
+  `pages/Settings/Profile.svelte`, and `PageProps<'Settings/Profile'>` types its props.
+- `layouts/`: `AuthLayout` (the sky and the card), `AppLayout` (the sidebar and the top bar) and `SettingsLayout`
+  (the settings tabs). Each page wraps itself in its layout.
+- `components/`: `Icon`, `Brand`, `NavLink`, `SidebarNav`, `UserMenu`, `AppearanceSwitch`, `CopyButton`, `AppHead`
+  (the page's title), `HeadingSmall`, `InputError` and `DeleteUser`.
+- `lib/appearance.svelte.ts`: `useAppearance()`, the Light / Dark / System setting as a rune, for the switches.
+- `appearance.ts`, `menus.ts`, `names.ts` and `checklist.ts`: the browser code every kit shares.
 - `app.ts` and `ssr.ts`: the browser and server entries.
 
 Use `<svelte:head>` for a page's `<title>`, and `route('profile.edit')` for URLs and `isCurrentRoute('dashboard')`

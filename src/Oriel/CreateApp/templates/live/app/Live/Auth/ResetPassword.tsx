@@ -64,7 +64,7 @@ export default class ResetPassword extends Component {
   render() {
     return (
       <AuthPage title="Reset password" description="Please enter your new password below">
-        <form class="card grid gap-5" o:submit="resetPassword">
+        <form class="grid gap-5" o:submit="resetPassword">
           <Field id="email" label="Email" type="email" autocomplete="email" readonly error={this.errors.first('email')} />
 
           <Field id="password" label="Password" type="password" autocomplete="new-password" placeholder="Password" autofocus error={this.errors.first('password')} />

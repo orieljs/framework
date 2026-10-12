@@ -7,6 +7,11 @@ export function escapeAttribute(value: string): string {
   return value.replace(/[&<>"']/g, (char) => ESCAPES[char]!)
 }
 
+/** The text of rendered HTML for assertSeeText(): every tag removed, attributes with it (PHP's strip_tags, roughly). */
+export function stripTags(html: string): string {
+  return html.replace(/<[^>]*>/g, '')
+}
+
 const VOID = new Set(['area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'source', 'track', 'wbr'])
 const RAW_TEXT = new Set(['script', 'style', 'textarea', 'title'])
 /** A closing tag, or an opening tag with its (quoted) attributes. */

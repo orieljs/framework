@@ -78,6 +78,13 @@ export async function generateModelTypes(context: DatabaseCommandContext): Promi
   return relative(context.app.basePath(), outputFile)
 }
 
+/** After migrate, migrate:fresh and migrate:refresh: regenerates the model types, for apps that keep them (types/). */
+async function writeModelTypes(context: DatabaseCommandContext, command: CommandContext): Promise<void> {
+  if (context.app.isProduction() || !existsSync(context.app.basePath('types'))) return
+  const written = await generateModelTypes(context)
+  if (written) command.line(`Model types written to ${written}.`)
+}
+
 /** Laravel's needsSeeding(): --seed, or a --seeder class on its own. */
 async function seedIfRequested(context: DatabaseCommandContext, command: CommandContext): Promise<void> {
   const seeder = text(command.option('seeder'))
@@ -92,11 +99,7 @@ export function registerMigrationCommands(kernel: ConsoleKernel, context: Databa
     if (!confirmToProceed(context, command)) return 1
     await migrator(context, command).run(migrationPaths(context, command), { step: command.option('step') === true })
     await seedIfRequested(context, command)
-    // Like the spec's "after oriel migrate": only for apps that keep generated types (a types/ directory).
-    if (!context.app.isProduction() && existsSync(context.app.basePath('types'))) {
-      const written = await generateModelTypes(context)
-      if (written) command.line(`Model types written to ${written}.`)
-    }
+    await writeModelTypes(context, command)
     return 0
   })
 
@@ -131,6 +134,7 @@ export function registerMigrationCommands(kernel: ConsoleKernel, context: Databa
     else await instance.reset(paths)
     await instance.run(paths)
     await seedIfRequested(context, command)
+    await writeModelTypes(context, command)
     return 0
   })
 
@@ -138,6 +142,7 @@ export function registerMigrationCommands(kernel: ConsoleKernel, context: Databa
     if (!confirmToProceed(context, command)) return 1
     await migrator(context, command).fresh(migrationPaths(context, command))
     await seedIfRequested(context, command)
+    await writeModelTypes(context, command)
     return 0
   })
 

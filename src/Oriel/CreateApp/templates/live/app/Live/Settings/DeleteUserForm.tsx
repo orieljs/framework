@@ -24,20 +24,22 @@ export default class DeleteUserForm extends Component {
 
   render() {
     return (
-      <section class="card grid gap-5">
-        <div class="grid gap-2">
-          <h2 class="text-subheading font-semibold">Delete account</h2>
-          <p class="text-dim">Delete your account and all of its resources</p>
+      <section class="card card-danger section">
+        <div class="grid content-start gap-1">
+          <h2 class="section-title">Delete account</h2>
+          <p class="description">Delete your account and all of its resources</p>
         </div>
 
-        <form class="grid gap-5" o:submit="deleteUser">
-          <p class="text-ash">Please proceed with caution, this cannot be undone.</p>
+        <form class="form" o:submit="deleteUser" o:confirm="Are you sure you want to delete your account?">
+          <p class="text-sm text-body">Please proceed with caution, this cannot be undone.</p>
 
           <Field id="password" label="Password" type="password" autocomplete="current-password" placeholder="Password" error={this.errors.first('password')} />
 
-          <button type="submit" class="btn btn-danger">
-            Delete account
-          </button>
+          <div>
+            <button type="submit" class="btn btn-danger">
+              Delete account
+            </button>
+          </div>
         </form>
       </section>
     )

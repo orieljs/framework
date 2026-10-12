@@ -1,7 +1,7 @@
 import { Component, inject, input } from '@angular/core'
-import { Title } from '@angular/platform-browser'
 import { Link, route, useForm } from '@orieljs/inertia-angular'
 import { AuthLayout } from '@/layouts/AuthLayout.component'
+import { PageTitleService } from '@/services/page-title.service'
 
 @Component({
   selector: 'verify-email-page',
@@ -13,10 +13,10 @@ import { AuthLayout } from '@/layouts/AuthLayout.component'
       [description]="'Please verify your email address by clicking on the link we just emailed to you.'"
       [status]="status() === 'verification-link-sent' ? 'A new verification link has been sent to the email address you provided during registration.' : undefined"
     >
-      <form class="card grid gap-5" (submit)="submit($event)">
+      <form class="grid gap-5" (submit)="submit($event)">
         <button type="submit" class="btn w-full" [disabled]="form.processing">Resend verification email</button>
       </form>
-      <button oLink [href]="route('logout')" method="post" class="btn btn-secondary mx-auto">Log out</button>
+      <button oLink [href]="route('logout')" method="post" class="btn btn-ghost mx-auto">Log out</button>
     </auth-layout>
   `,
 })
@@ -27,7 +27,7 @@ export default class VerifyEmail {
   protected readonly route = route
 
   constructor() {
-    inject(Title).setTitle('Email verification')
+    inject(PageTitleService).set('Email verification')
   }
 
   protected submit(event: SubmitEvent): void {

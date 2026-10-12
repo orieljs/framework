@@ -37,7 +37,7 @@ export default class Register extends Component {
   render() {
     return (
       <AuthPage title="Create an account" description="Enter your details below to create your account">
-        <form class="card grid gap-5" o:submit="register">
+        <form class="grid gap-5" o:submit="register">
           <Field id="name" label="Name" type="text" autocomplete="name" placeholder="Full name" required autofocus error={this.errors.first('name')} />
 
           <Field id="email" label="Email address" type="email" autocomplete="email" placeholder="email@example.com" required error={this.errors.first('email')} />
@@ -58,8 +58,8 @@ export default class Register extends Component {
             Create account
           </button>
 
-          <p class="text-center text-dim">
-            Already have an account? <TextLink href={route('login', undefined, false)}>Log in</TextLink>
+          <p class="text-center text-sm text-muted">
+            Already registered? <TextLink href={route('login', undefined, false)}>Log in</TextLink>
           </p>
         </form>
       </AuthPage>

@@ -5,6 +5,7 @@ import {
   BufferedConsoleOutput,
   Kernel,
   QueuedConsoleInput,
+  ScheduleClearCacheCommand,
   ScheduleImpl,
   ScheduleListCommand,
   ScheduleRunCommand,
@@ -13,10 +14,9 @@ import {
 import { describe, expect, test } from 'vitest'
 
 /** An in-memory lock store: a second get() on a name already held returns false, like a real cache lock. */
-function fakeCacheManager(): CacheManagerContract {
-  const held = new Set<string>()
+function fakeCacheManager(held = new Set<string>(), asked: string[] = []): CacheManagerContract {
   return {
-    lock: (name: string): Lock => ({
+    lock: (name: string): Lock => (asked.push(name), {
       get: async () => {
         if (held.has(name)) return false
         held.add(name)
@@ -172,6 +172,50 @@ describe('ScheduleRunCommand', () => {
     expect(await kernel.handle(['schedule:run'])).toBe(0)
     expect(ranForeground).toBe(true)
     expect(output.stderr).toContain('background boom')
+  })
+})
+
+describe('ScheduleClearCacheCommand', () => {
+  test('deletes the lock a stuck withoutOverlapping() event still holds, and names it', async () => {
+    const { app, kernel, output, schedule } = setup()
+    const held = new Set<string>()
+    app.instance(CacheManager, fakeCacheManager(held))
+    const stuck = schedule.command('posts:announce').everyMinute().withoutOverlapping(10)
+    schedule.command('posts:prune').daily().withoutOverlapping()
+    held.add(stuck.mutexName())
+    kernel.register(ScheduleClearCacheCommand)
+    expect(await kernel.handle(['schedule:clear-cache'])).toBe(0)
+    expect(output.stdout).toBe('Deleting mutex for [posts:announce]\n')
+    expect(held.size).toBe(0)
+  })
+
+  test('says so when no lock is held, and leaves events without withoutOverlapping() alone', async () => {
+    const { app, kernel, output, schedule } = setup()
+    const asked: string[] = []
+    app.instance(CacheManager, fakeCacheManager(new Set(), asked))
+    const guarded = schedule.command('posts:prune').withoutOverlapping()
+    schedule.command('posts:announce')
+    kernel.register(ScheduleClearCacheCommand)
+    expect(await kernel.handle(['schedule:clear-cache'])).toBe(0)
+    expect(output.stdout).toBe('No mutex files were found.\n')
+    expect(asked).toEqual([guarded.mutexName()])
+  })
+
+  test('names a closure event by its summary, and works without a cache store at all', async () => {
+    const { app, kernel, output, schedule } = setup()
+    const held = new Set<string>()
+    const digest = schedule.call(() => {}).name('send-digest').withoutOverlapping()
+    held.add(digest.mutexName())
+    kernel.register(ScheduleClearCacheCommand)
+    expect(await kernel.handle(['schedule:clear-cache'])).toBe(0)
+    expect(output.stdout).toBe('No mutex files were found.\n')
+    app.instance(CacheManager, fakeCacheManager(held))
+    expect(await kernel.handle(['schedule:clear-cache'])).toBe(0)
+    expect(output.stdout).toContain('Deleting mutex for [send-digest]\n')
+  })
+
+  test("has Laravel's description", () => {
+    expect(new ScheduleClearCacheCommand().description).toBe('Delete the cached mutex files created by scheduler')
   })
 })
 

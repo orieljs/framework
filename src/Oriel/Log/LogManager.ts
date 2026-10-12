@@ -9,6 +9,12 @@ import { StackLogger } from './StackLogger'
 type ChannelConfig = Record<string, unknown>
 type Driver = (config: ChannelConfig) => Logger
 
+/** A channel holding buffered entries (PinoLogger); the null and stack channels have nothing of their own. */
+interface Flushable {
+  flush(): Promise<void>
+}
+const isFlushable = (channel: Logger): channel is Logger & Flushable => typeof (channel as Partial<Flushable>).flush === 'function'
+
 interface LoggingConfig {
   default: string
   channels: Record<string, ChannelConfig>
@@ -58,6 +64,17 @@ export class LogManager implements LogManagerToken {
 
   stack(channels: string[]): Logger {
     return new StackLogger(channels.map((name) => this.channel(name)))
+  }
+
+  /**
+   * Writes out and closes every channel resolved so far, then forgets them, so the next entry opens its file again.
+   * pino writes asynchronously, so a console process awaits this before it exits (runConsoleAndExit does). Not in
+   * Laravel, whose handlers write synchronously.
+   */
+  async flush(): Promise<void> {
+    const channels = [...this.channels.values()]
+    this.channels.clear()
+    await Promise.all(channels.filter(isFlushable).map((channel) => channel.flush()))
   }
 
   log(logLevel: LogLevel, message: string, context?: Record<string, unknown>): void {

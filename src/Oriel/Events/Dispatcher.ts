@@ -43,6 +43,11 @@ export class Dispatcher implements EventDispatcher {
     this.listeners.delete(event)
   }
 
+  /** Laravel's getRawListeners(): each event's listeners as registered (closures, classes, [class, method]). A copy. */
+  getRawListeners(): Map<EventKey, Array<Registration<unknown>>> {
+    return new Map([...this.listeners].map(([event, list]) => [event, [...list]]))
+  }
+
   /** Introspection for the event:list command. Not part of the EventDispatcher contract. */
   registeredEvents(): Array<{ event: string; listeners: number }> {
     const rows: Array<{ event: string; listeners: number }> = []

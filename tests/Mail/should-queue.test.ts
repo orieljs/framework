@@ -58,3 +58,30 @@ test('on the sync queue the queued mailable is delivered by its job', async () =
   await Mail.to('ann@example.com').send(new OrderShipped())
   expect(t.sent()).toHaveLength(1)
 })
+
+/** The same mailable, addressed in its envelope (Mail.sendNow() has no PendingMail to give the recipient). */
+class OrderShippedToAnn extends OrderShipped {
+  override async envelope(): Promise<Envelope> {
+    return { subject: `Order ${this.orderId} shipped`, to: ['ann@example.com'] }
+  }
+}
+
+test('Mail.sendNow() sends a ShouldQueue mailable at once, and queues nothing', async () => {
+  const queue = Queue.fake()
+  const sent = await Mail.sendNow(new OrderShippedToAnn())
+  expect(sent?.message.to).toEqual([{ address: 'ann@example.com' }])
+  queue.assertNothingPushed()
+  expect(t.sent()).toHaveLength(1)
+})
+
+test('Mail.to().sendNow() and Mail.mailer().sendNow() send at once too', async () => {
+  const queue = Queue.fake()
+  await Mail.to('bo@example.com').cc('cy@example.com').sendNow(new OrderShipped())
+  await Mail.mailer('array').sendNow(new OrderShippedToAnn())
+  queue.assertNothingPushed()
+  expect(t.sent()).toHaveLength(2)
+  expect(t.sent()[0]).toMatchObject({
+    to: [{ address: 'bo@example.com' }],
+    cc: [{ address: 'cy@example.com' }],
+  })
+})

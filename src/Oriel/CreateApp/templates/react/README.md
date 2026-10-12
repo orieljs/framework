@@ -1,7 +1,7 @@
 # Oriel with React
 
 A new [Oriel](https://orieljs.vercel.app) application from the React starter kit: registration, login, email
-verification, password reset and profile settings. The pages are React 19 components served through Inertia
+verification, password reset, a dashboard and profile, password and appearance settings, in light and dark. The pages are React 19 components served through Inertia
 ([`@orieljs/inertia-react`](https://www.npmjs.com/package/@orieljs/inertia-react)), rendered on the server and styled
 with Tailwind CSS and the Oriel theme.
 
@@ -41,9 +41,10 @@ the password reset link are in there. Set the `MAIL_*` variables in `.env` to se
 
 | Path | What |
 |---|---|
-| `resources/js/pages/` | the pages: `Auth/Login`, `Auth/Register`, `Auth/ForgotPassword`, `Auth/ResetPassword`, `Auth/VerifyEmail`, `Dashboard`, `Settings/Profile`, `Settings/Password` |
-| `resources/js/layouts/` | `AuthLayout` (the guest pages), `AppLayout` (the signed-in nav), `SettingsLayout` (the settings tabs) |
-| `resources/js/components/` | `Field`, `InputError`, `Status`, `TextLink`, `NavLink`, `DeleteUser` |
+| `resources/js/pages/` | the pages: `Auth/Login`, `Auth/Register`, `Auth/ForgotPassword`, `Auth/ResetPassword`, `Auth/VerifyEmail`, `Dashboard`, `Settings/Profile`, `Settings/Password`, `Settings/Appearance` |
+| `resources/js/layouts/` | `AuthLayout` (the guest pages), `AppLayout` (the sidebar and the top bar), `SettingsLayout` (the settings tabs) |
+| `resources/js/components/` | `Field`, `InputError`, `Status`, `TextLink`, `NavLink`, `SidebarNav`, `UserMenu`, `AppearanceSwitch`, `Icon`, `Brand`, `CopyButton`, `DeleteUser` |
+| `resources/js/hooks/useAppearance.ts` | the Light / Dark / System setting (`resources/js/appearance.ts`, kept in the `appearance` cookie) |
 | `resources/js/app.tsx`, `resources/js/ssr.tsx` | the browser and server entries |
 | `resources/views/app.tsx` | the root view every page is rendered into |
 | `resources/css/app.css` | Tailwind and the Oriel theme |

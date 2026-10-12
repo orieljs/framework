@@ -2,7 +2,8 @@
 
 A new [Oriel](https://orieljs.vercel.app) application, built on
 [`@orieljs/framework`](https://www.npmjs.com/package/@orieljs/framework), with the Angular starter kit: registration,
-login, email verification, password reset and profile settings, as Inertia pages written in Angular.
+login, email verification, password reset, a dashboard and profile, password and appearance settings, in light and
+dark, as Inertia pages written in Angular.
 
 ## Getting started
 
@@ -26,11 +27,16 @@ sent. Set `MAIL_MAILER` (and the SMTP settings) in `.env` to send real mail.
 ## Where things are
 
 - `resources/js/pages/`: the Inertia pages, one standalone component per page (`Auth/Login.component.ts`,
-  `Dashboard.component.ts`, `Settings/Profile.component.ts`, …). A page receives its props as signal `input()`s and
-  reads the shared props (`auth.user`, `name`) with `usePage()`.
-- `resources/js/layouts/`: `AppLayout` (the nav) and `SettingsLayout` (the settings tabs), set on a page with
-  `static layout`, so they stay mounted between visits; `AuthLayout` wraps the auth pages' forms.
-- `resources/js/components/`: `InputError` and `DeleteUser`.
+  `Dashboard.component.ts`, `Settings/Appearance.component.ts`, …). A page receives its props as signal `input()`s,
+  reads the shared props (`auth.user`, `name`) with `usePage()` and sets its title with `PageTitleService`.
+- `resources/js/layouts/`: `AppLayout` (the sidebar and the top bar) and `SettingsLayout` (the settings tabs), set on
+  a page with `static layout`, so they stay mounted between visits; `AuthLayout` (the sky and the card) wraps the
+  auth pages' forms.
+- `resources/js/components/`: `Icon`, `Brand`, `NavLink`, `SidebarNav`, `UserMenu`, `AppearanceSwitch`,
+  `CopyButton`, `InputError` and `DeleteUser`.
+- `resources/js/services/`: `AppearanceService` (the Light / Dark / System setting as a signal) and
+  `PageTitleService` (the document's title and the breadcrumb).
+- `resources/js/appearance.ts`, `menus.ts`, `names.ts`, `checklist.ts`: the browser code every kit shares.
 - `resources/views/app.tsx`: the HTML page every Inertia response starts from.
 - `app/Http/Controllers/`, `routes/` and `tests/Feature/`: the server side of the pages.
 

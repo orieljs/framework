@@ -1,6 +1,8 @@
 import { LiveManager, UrlGenerator, ValidationFactory, type Class, type MessageBag, type Rules } from '@orieljs/contracts'
 import { inject } from '@orieljs/container'
+import { LiveError } from './errors'
 import { forgetComputed } from './metadata'
+import { isCallable } from './security'
 
 /** Marks Live component classes (Symbol.for, so two copies of the package agree). */
 export const COMPONENT: unique symbol = Symbol.for('oriel:live.component') as never
@@ -184,6 +186,24 @@ export abstract class Component {
   /** Keeps the current HTML: the response carries the new state but no `html` effect. */
   skipRender(): void {
     stateOf(this).skipRender = true
+  }
+
+  /**
+   * An action for an `o:` directive, typed against its method: `o:click={this.$action(this.delete, tag.id)}` writes
+   * `delete(5)`, and a string where `delete` takes a number is a type error. The arguments are written as JSON, the
+   * trailing `undefined` ones left out so the method's defaults apply. The method must be one of this component's
+   * actions (a public method of its class, not a hook and not @Locked); anything else throws while rendering.
+   */
+  $action<P extends unknown[]>(method: (...params: P) => unknown, ...params: NoInfer<P>): string {
+    const name = typeof method === 'function' ? method.name : ''
+    if (name === '' || (this as unknown as Record<string, unknown>)[name] !== method || !isCallable(this, name)) {
+      throw new LiveError(
+        `[${name === '' ? 'anonymous function' : name}] is not an action of [${this.getName() || this.constructor.name}]: pass one of its public methods, as in this.$action(this.save).`,
+      )
+    }
+    let count = params.length
+    while (count > 0 && params[count - 1] === undefined) count--
+    return count === 0 ? name : `${name}(${params.slice(0, count).map((param) => JSON.stringify(param) ?? 'null').join(', ')})`
   }
 
   /** A full-page component as a route action: Route.get('/counter', Counter). Route parameters go to mount(). */

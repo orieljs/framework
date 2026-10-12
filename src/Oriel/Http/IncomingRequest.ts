@@ -7,7 +7,7 @@ import {
   type UploadedFile,
 } from '@orieljs/contracts'
 import { currentContainer, inject } from '@orieljs/container'
-import { Arr, Str } from '@orieljs/support'
+import { Arr, Str, type Stringable } from '@orieljs/support'
 import { exceedsJsonDepth, readBody } from './body'
 import { HttpException } from './errors'
 import { clientAddress } from './clientAddress'
@@ -321,9 +321,15 @@ export class IncomingRequest implements HttpRequest {
     return !isBlank(Arr.get(this.all(), key))
   }
 
-  string(key: string, defaultValue = ''): string {
+  /** Laravel's string(): the input as a Stringable (the default when it is missing or null): request().string('q').trim(). */
+  string(key: string, defaultValue = ''): Stringable {
     const value = this.input<unknown>(key)
-    return value === undefined || value === null ? defaultValue : String(value)
+    return Str.of(value === undefined || value === null ? defaultValue : value)
+  }
+
+  /** Laravel's str(): string() under its short name. */
+  str(key: string, defaultValue = ''): Stringable {
+    return this.string(key, defaultValue)
   }
 
   /** PHP's FILTER_VALIDATE_BOOLEAN: '1', 'true', 'on', 'yes' (any case) and true are true. */

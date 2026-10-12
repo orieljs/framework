@@ -90,6 +90,9 @@ function methodOf(model: Model, name: string): AnyFunction | undefined {
   return typeof value === 'function' ? (value as AnyFunction) : undefined
 }
 
+/** The models whose toArray() is running: a model met again inside it (a chaperone() cycle) gives its attributes only. */
+const serializing = new WeakSet<Model>()
+
 /** Laravel's date serialization: ISO 8601 in UTC with microseconds (2026-01-02T03:04:05.000000Z). */
 export function serializeDate(date: Date): string {
   return date.toISOString().replace(/\.(\d{3})Z$/, '.$1000Z')
@@ -684,7 +687,7 @@ export class Model implements ModelInstance {
   /** Every cast, including the implied ones: the incrementing key (int) and the timestamp columns (datetime). */
   getCasts(): Record<string, CastDefinition> {
     const implied: Record<string, CastDefinition> = {}
-    if (this.incrementing) implied[this.getKeyName()] = this.keyType === 'int' ? 'int' : 'string'
+    if (this.getIncrementing()) implied[this.getKeyName()] = this.getKeyType() === 'int' ? 'int' : 'string'
     if (this.usesTimestamps()) {
       const created = this.getCreatedAtColumn()
       const updated = this.getUpdatedAtColumn()
@@ -835,6 +838,34 @@ export class Model implements ModelInstance {
     return this.incrementing
   }
 
+  /** Whether new rows get unique string ids before `creating` (HasUuids, HasUlids). */
+  usesUniqueIds(): boolean {
+    return false
+  }
+
+  /** The columns that get a unique id (HasUuids and HasUlids: the primary key). */
+  uniqueIds(): string[] {
+    return []
+  }
+
+  /** A new unique id (HasUuids: a version 7 UUID; HasUlids: a lower-case ULID). */
+  newUniqueId(): string | undefined {
+    return undefined
+  }
+
+  /** Whether a value has the shape of this model's unique ids (HasUuids: a UUID). Any value passes by default. */
+  isValidUniqueId(_value: unknown): boolean {
+    return true
+  }
+
+  /** Fills each empty unique id column with newUniqueId() (Laravel's setUniqueIds()). */
+  setUniqueIds(): void {
+    for (const column of this.uniqueIds()) {
+      const value = this.getAttribute(column)
+      if (value === undefined || value === null || value === '') this.setAttribute(column, this.newUniqueId())
+    }
+  }
+
   getKey(): unknown {
     return this.getAttribute(this.getKeyName())
   }
@@ -875,11 +906,13 @@ export class Model implements ModelInstance {
 
   /**
    * The model a route parameter value points at: where <field or route key> = value (global scopes apply, so a
-   * soft-deleted row isn't found). A non-numeric value for an integer primary key finds nothing without a query.
+   * soft-deleted row isn't found). A non-numeric value for an integer primary key, or a value that isn't a UUID
+   * (ULID) for a unique id column, finds nothing without a query.
    */
   async resolveRouteBinding(value: string, field?: string): Promise<this | undefined> {
     const column = field ?? this.getRouteKeyName()
-    if (column === this.getKeyName() && this.keyType === 'int' && !/^-?\d+$/.test(value)) return undefined
+    if (column === this.getKeyName() && this.getKeyType() === 'int' && !/^-?\d+$/.test(value)) return undefined
+    if (this.uniqueIds().includes(column) && !this.isValidUniqueId(value)) return undefined
     return this.resolveRouteBindingQuery(this.newQuery(), value, column).first()
   }
 
@@ -1139,6 +1172,7 @@ export class Model implements ModelInstance {
   }
 
   protected async performInsert(query: Builder<this>): Promise<boolean> {
+    if (this.usesUniqueIds()) this.setUniqueIds()
     if ((await this.fireModelEvent('creating')) === false) return false
     if (this.usesTimestamps()) this.updateTimestamps()
     const attributes = this.getAttributes()
@@ -1358,6 +1392,11 @@ export class Model implements ModelInstance {
     return instance
   }
 
+  /** Whether the model has a relation method called `name` (Laravel's isRelation()). */
+  isRelation(name: string): boolean {
+    return !(name in Model.prototype) && methodOf(this, name) !== undefined
+  }
+
   /** Calls the relation method `name` (post.comments()) and checks that it returns a relation. */
   getRelationInstance(name: string): Relation {
     if (name in Model.prototype) throw new RelationNotFoundError(this.constructor.name, name)
@@ -1476,9 +1515,18 @@ export class Model implements ModelInstance {
     return this
   }
 
-  /** Attributes (through accessors and casts, dates as ISO strings), appends and loaded relations, minus hidden ones. */
+  /**
+   * Attributes (through accessors and casts, dates as ISO strings), appends and loaded relations, minus hidden ones.
+   * A model met again while its own toArray() runs (a child chaperone() pointed back at it) gives its attributes only.
+   */
   toArray(): Row {
-    return { ...this.attributesToArray(), ...this.relationsToArray() }
+    if (serializing.has(this)) return this.attributesToArray()
+    serializing.add(this)
+    try {
+      return { ...this.attributesToArray(), ...this.relationsToArray() }
+    } finally {
+      serializing.delete(this)
+    }
   }
 
   toJSON(): Row {

@@ -61,7 +61,7 @@ export default class Login extends Component {
   render() {
     return (
       <AuthPage title="Log in to your account" description="Enter your email and password below to log in" status={request().session().get<string | undefined>('status')}>
-        <form class="card grid gap-5" o:submit="login">
+        <form class="grid gap-5" o:submit="login">
           <Field id="email" label="Email address" type="email" autocomplete="email" placeholder="email@example.com" required autofocus error={this.errors.first('email')} />
 
           <Field
@@ -81,9 +81,9 @@ export default class Login extends Component {
             }
           />
 
-          <div class="flex items-center gap-3">
-            <input id="remember" name="remember" type="checkbox" class="accent-glow-violet" o:model="remember" />
-            <label class="label" for="remember">
+          <div class="flex items-center gap-2.5">
+            <input id="remember" name="remember" type="checkbox" class="checkbox" o:model="remember" />
+            <label class="text-sm text-body" for="remember">
               Remember me
             </label>
           </div>
@@ -92,8 +92,8 @@ export default class Login extends Component {
             Log in
           </button>
 
-          <p class="text-center text-dim">
-            Don't have an account? <TextLink href={route('register', undefined, false)}>Sign up</TextLink>
+          <p class="text-center text-sm text-muted">
+            New here? <TextLink href={route('register', undefined, false)}>Create an account</TextLink>
           </p>
         </form>
       </AuthPage>

@@ -103,7 +103,7 @@ describe('QueueServiceProvider', () => {
       },
     }
     await makeApp({}, (app) => app.instance(ConsoleKernel, kernel as unknown as ConsoleKernel))
-    expect(names).toEqual(['queue:work', 'queue:restart', 'queue:failed', 'queue:retry', 'queue:forget', 'queue:flush', 'queue:clear'])
+    expect(names).toEqual(['queue:work', 'queue:listen', 'queue:restart', 'queue:failed', 'queue:retry', 'queue:forget', 'queue:flush', 'queue:clear'])
     await expect(makeApp()).resolves.toBeInstanceOf(Application)
   })
 

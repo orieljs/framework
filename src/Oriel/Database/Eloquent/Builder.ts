@@ -411,13 +411,21 @@ export class Builder<M extends Model = Model> extends QueryBuilder<M> {
     return new Collection(rows.map((row) => this.model.newInstance().setRawAttributes({ [key]: row[key] }).getAttribute<V>(key)))
   }
 
+  /** Whether `id` can't be one of the model's unique ids (not a UUID for HasUuids): it matches no row. */
+  protected isMalformedKey(id: unknown): boolean {
+    return this.model.uniqueIds().includes(this.model.getKeyName()) && !this.model.isValidUniqueId(id)
+  }
+
+  /** A malformed unique id (HasUuids, HasUlids) finds nothing without a query, as route model binding does. */
   override async find(id: unknown): Promise<M | undefined> {
+    if (this.isMalformedKey(id)) return undefined
     return this.clone().whereKey(id).first()
   }
 
   async findMany(ids: readonly unknown[]): Promise<Collection<M>> {
-    if (!ids.length) return new Collection<M>()
-    return this.clone().whereKey([...ids]).get()
+    const keys = ids.filter((id) => !this.isMalformedKey(id))
+    if (!keys.length) return new Collection<M>()
+    return this.clone().whereKey(keys).get()
   }
 
   /** find(), or ModelNotFoundError (a 404). With an array, every id must exist. */

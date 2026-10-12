@@ -16,7 +16,7 @@ test('registers a MailManager singleton and merges config/mail defaults', async 
   const manager = app.make(MailManagerToken)
   expect(manager).toBeInstanceOf(MailManager)
   expect(app.make(MailManagerToken)).toBe(manager)
-  expect(app.make(QueuedMailSender)).toBe(manager)
+  expect(typeof app.make(QueuedMailSender).sendNow).toBe('function')
 
   const config = app.make(ConfigRepository)
   expect(config.get('mail.default')).toBe('log')

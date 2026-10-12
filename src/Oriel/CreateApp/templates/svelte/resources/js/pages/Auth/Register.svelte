@@ -22,7 +22,7 @@
 <AppHead title="Register" />
 
 <AuthLayout title="Create an account" description="Enter your details below to create your account">
-  <form class="card grid gap-5" onsubmit={submit}>
+  <form class="grid gap-5" onsubmit={submit}>
     <div class="field">
       <label class="label" for="name">Name</label>
       <!-- svelte-ignore a11y_autofocus -->
@@ -35,6 +35,7 @@
         placeholder="Full name"
         required
         autofocus
+        disabled={form.processing}
         bind:value={form.name}
         aria-invalid={form.errors.name ? 'true' : undefined}
         aria-describedby={form.errors.name ? 'name-error' : undefined}
@@ -52,6 +53,7 @@
         autocomplete="email"
         placeholder="email@example.com"
         required
+        disabled={form.processing}
         bind:value={form.email}
         aria-invalid={form.errors.email ? 'true' : undefined}
         aria-describedby={form.errors.email ? 'email-error' : undefined}
@@ -69,6 +71,7 @@
         autocomplete="new-password"
         placeholder="Password"
         required
+        disabled={form.processing}
         bind:value={form.password}
         aria-invalid={form.errors.password ? 'true' : undefined}
         aria-describedby={form.errors.password ? 'password-error' : undefined}
@@ -86,6 +89,7 @@
         autocomplete="new-password"
         placeholder="Confirm password"
         required
+        disabled={form.processing}
         bind:value={form.password_confirmation}
         aria-invalid={form.errors.password_confirmation ? 'true' : undefined}
         aria-describedby={form.errors.password_confirmation ? 'password_confirmation-error' : undefined}
@@ -95,6 +99,6 @@
 
     <button type="submit" class="btn w-full" disabled={form.processing}>Create account</button>
 
-    <p class="text-center text-dim">Already have an account? <Link class="link" href={route('login')}>Log in</Link></p>
+    <p class="text-center text-sm text-muted">Already registered? <Link class="link" href={route('login')}>Log in</Link></p>
   </form>
 </AuthLayout>

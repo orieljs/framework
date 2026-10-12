@@ -1,5 +1,6 @@
 import { config, inertiaBody, inertiaHead, vite, viteReactRefresh } from '@orieljs/framework'
 import type { InertiaPage } from '@orieljs/framework/contracts'
+import AppearanceScript, { appearanceClass } from './partials/appearance'
 
 /**
  * The root view of every Inertia page (HandleInertiaRequests' rootViewName). The server-rendered head comes first, so
@@ -7,10 +8,11 @@ import type { InertiaPage } from '@orieljs/framework/contracts'
  */
 export default function App({ page }: { page: InertiaPage }) {
   return (
-    <html lang="en">
+    <html lang="en" class={appearanceClass()}>
       <head>
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <AppearanceScript />
         {inertiaHead(page)}
         <title inertia>{String(config('app.name', 'Oriel'))}</title>
         <link rel="icon" href="/favicon.svg" type="image/svg+xml" />

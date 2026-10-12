@@ -1,5 +1,7 @@
 import { randomBytes, randomUUID } from 'node:crypto'
 import pluralize from 'pluralize'
+import { toAscii } from './ascii'
+import { Stringable } from './Stringable'
 
 const words = (value: string): string[] =>
   value
@@ -9,10 +11,33 @@ const words = (value: string): string[] =>
     .filter(Boolean)
 
 const ALPHANUM = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789'
+/** Crockford's base 32, the ULID alphabet (no I, L, O or U). */
+const CROCKFORD = '0123456789ABCDEFGHJKMNPQRSTVWXYZ'
+const UUID = /^[\da-fA-F]{8}-[\da-fA-F]{4}-[\da-fA-F]{4}-[\da-fA-F]{4}-[\da-fA-F]{12}$/
+const ULID = /^[0-7][0-9A-HJKMNP-TV-Z]{25}$/i
 const escapeRegex = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+/** Escapes characters for use inside a regular expression's [character class]. */
+const escapeClass = (s: string) => s.replace(/[\\\]^-]/g, '\\$&')
+/** PHP's trim($value, $characters): strips any of the characters from both ends. */
+const trimCharacters = (value: string, characters: string): string => {
+  const set = new Set(characters)
+  let start = 0
+  let end = value.length
+  while (start < end && set.has(value[start]!)) start++
+  while (end > start && set.has(value[end - 1]!)) end--
+  return value.slice(start, end)
+}
+/** The time in milliseconds for a 48-bit id field (UUID v7, ULID); Symfony refuses one it cannot hold too. */
+const timestamp48 = (time: Date): number => {
+  const ms = time.getTime()
+  if (!(ms >= 0 && ms <= 2 ** 48 - 1)) throw new TypeError('The timestamp must be between 1970-01-01 and 10889-08-02.')
+  return ms
+}
 const anyOf = (needles: string | string[]) => (Array.isArray(needles) ? needles : [needles]).filter((n) => n !== '')
 
 export const Str = {
+  /** Laravel's Str::of(): the value as a Stringable, for chaining: Str.of(title).trim().slug(). */
+  of: (value: unknown = ''): Stringable => new Stringable(value === null || value === undefined ? '' : String(value)),
   ucfirst: (v: string) => v.charAt(0).toUpperCase() + v.slice(1),
   lcfirst: (v: string) => v.charAt(0).toLowerCase() + v.slice(1),
   studly: (v: string) => words(v).map((w) => Str.ucfirst(w.toLowerCase())).join(''),
@@ -20,13 +45,21 @@ export const Str = {
   snake: (v: string, delimiter = '_') => words(v).map((w) => w.toLowerCase()).join(delimiter),
   kebab: (v: string) => Str.snake(v, '-'),
   title: (v: string) => v.toLowerCase().replace(/(^|\s)\S/g, (m) => m.toUpperCase()),
-  slug: (v: string, separator = '-') =>
-    v
-      .normalize('NFKD')
-      .replace(/[̀-ͯ]/g, '')
-      .toLowerCase()
-      .replace(/[^a-z\d]+/g, separator)
-      .replace(new RegExp(`^${escapeRegex(separator)}+|${escapeRegex(separator)}+$`, 'g'), ''),
+  /** Laravel's Str::ascii(): the value in plain ASCII ('Café' → 'Cafe', 'Ελληνικά' → 'Ellinika'), as for English. */
+  ascii: (v: string): string => toAscii(v),
+  /**
+   * Laravel's Str::slug(): transliterated to ASCII first (unless `language` is null), '@' read as 'at', then lower-cased
+   * letters and digits joined by the separator: 'Café crème' → 'cafe-creme'. What has no ASCII form is dropped.
+   */
+  slug: (title: string, separator = '-', language: 'en' | null = 'en', dictionary: Readonly<Record<string, string>> = { '@': 'at' }): string => {
+    let value = language === null ? title : toAscii(title)
+    const flip = separator === '-' ? '_' : '-'
+    value = value.replace(new RegExp(`[${escapeClass(flip)}]+`, 'gu'), separator)
+    for (const [key, word] of Object.entries(dictionary)) value = value.replaceAll(key, `${separator}${word}${separator}`)
+    value = value.toLowerCase().replace(new RegExp(`[^${escapeClass(separator)}\\p{L}\\p{N}\\s]+`, 'gu'), '')
+    value = value.replace(new RegExp(`[${escapeClass(separator)}\\s]+`, 'gu'), separator)
+    return trimCharacters(value, separator)
+  },
   plural: (v: string, count = 2) => pluralize(v, count),
   singular: (v: string) => pluralize.singular(v),
   random: (length = 16) => {
@@ -39,6 +72,35 @@ export const Str = {
     return out
   },
   uuid: () => randomUUID(),
+  /**
+   * A version 7 UUID (RFC 9562): the time in milliseconds first, so ids from later milliseconds sort after earlier ones
+   * (within one millisecond the order is random). Throws a TypeError for a time before 1970, after 10889 or invalid.
+   */
+  uuid7: (time: Date = new Date()): string => {
+    const ms = timestamp48(time)
+    const bytes = randomBytes(16)
+    bytes.writeUIntBE(ms, 0, 6)
+    bytes[6] = 0x70 | (bytes[6]! & 0x0f)
+    bytes[8] = 0x80 | (bytes[8]! & 0x3f)
+    const hex = bytes.toString('hex')
+    return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`
+  },
+  /**
+   * A ULID: 26 upper-case Crockford characters, ten for the time in milliseconds and sixteen random, so ids from later
+   * milliseconds sort after earlier ones. Throws a TypeError for a time before 1970, after 10889 or invalid.
+   */
+  ulid: (time: Date = new Date()): string => {
+    let out = ''
+    for (let ms = timestamp48(time), i = 0; i < 10; i++, ms = Math.floor(ms / 32)) out = CROCKFORD[ms % 32]! + out
+    let random = BigInt(`0x${randomBytes(10).toString('hex')}`)
+    let tail = ''
+    for (let i = 0; i < 16; i++, random >>= 5n) tail = CROCKFORD[Number(random & 31n)]! + tail
+    return out + tail
+  },
+  /** Laravel's Str::isUuid(): five groups of hex digits, any version. */
+  isUuid: (value: unknown): value is string => typeof value === 'string' && UUID.test(value),
+  /** Laravel's Str::isUlid(): 26 Crockford characters in either case, the first at most 7. */
+  isUlid: (value: unknown): value is string => typeof value === 'string' && ULID.test(value),
   /** Wildcard match: `*` matches anything; everything else is literal. */
   is: (pattern: string, value: string) =>
     pattern === value || new RegExp(`^${pattern.split('*').map(escapeRegex).join('.*')}$`, 's').test(value),

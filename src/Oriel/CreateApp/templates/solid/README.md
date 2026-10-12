@@ -1,7 +1,7 @@
 # Oriel with Solid
 
 A new [Oriel](https://orieljs.vercel.app) application with the Solid starter kit: sign-up, log-in, email
-verification, password reset, a dashboard and profile and password settings, as
+verification, password reset, a dashboard and profile, password and appearance settings, in light and dark, as
 [Inertia](https://inertiajs.com) pages written in [Solid](https://www.solidjs.com) and rendered on the server.
 
 ## Getting started
@@ -42,11 +42,14 @@ to render in the browser only.
 
 - `resources/js/pages`: one Solid component per Inertia page (`Auth/Login.tsx`, `Dashboard.tsx`,
   `Settings/Profile.tsx`, …). The controllers in `app/Http/Controllers` render them with `inertia('<name>', props)`.
-- `resources/js/layouts`: `AuthLayout` wraps the auth pages; `AppLayout` (the nav) and `SettingsLayout` (the
-  settings tabs) are persistent layouts, set with `Page.layout = AppLayout` or `[AppLayout, SettingsLayout]`, so they
-  stay mounted while you move between pages.
-- `resources/js/components`: `NavLink` (a link marked `aria-current="page"` on its route), `InputError`,
-  `HeadingSmall` and the `DeleteUser` section.
+- `resources/js/layouts`: `AuthLayout` wraps the auth pages; `AppLayout` (the sidebar and the top bar) and
+  `SettingsLayout` (the settings tabs) are persistent layouts, set with `Page.layout = AppLayout` or
+  `[AppLayout, SettingsLayout]`, so they stay mounted while you move between pages. A page inside `AppLayout` names
+  itself with `<PageTitle title="…" />`: the document's title and the breadcrumb.
+- `resources/js/components`: `NavLink` (a link marked `aria-current="page"` on its route, or `aria-current="true"`
+  within its section, as Settings is on the settings pages), `SidebarNav`, `UserMenu`, `AppearanceSwitch`, `Icon`,
+  `Brand`, `CopyButton`, `InputError`, `HeadingSmall` and the `DeleteUser` section.
+  `lib/appearance.ts` holds the Light / Dark / System setting as a signal (`useAppearance()`).
 - `resources/css/app.css`: Tailwind CSS v4 with Oriel's theme and the component classes the pages use (`btn`,
   `card`, `field`, `input`, …). The pages use only these classes and the theme's utilities, with no `style`
   attributes.

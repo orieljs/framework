@@ -24,7 +24,7 @@
 <AppHead title="Reset password" />
 
 <AuthLayout title="Reset password" description="Please enter your new password below">
-  <form class="card grid gap-5" onsubmit={submit}>
+  <form class="grid gap-5" onsubmit={submit}>
     <div class="field">
       <label class="label" for="email">Email</label>
       <input

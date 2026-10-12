@@ -19,14 +19,14 @@ export default function DeleteUser() {
   }
 
   return (
-    <section className="card grid gap-5">
-      <div className="grid gap-2">
-        <h2 className="text-subheading font-semibold">Delete account</h2>
-        <p className="text-dim">Delete your account and all of its resources</p>
+    <section className="card card-danger section">
+      <div className="grid content-start gap-1">
+        <h2 className="section-title">Delete account</h2>
+        <p className="description">Delete your account and all of its resources</p>
       </div>
 
-      <form className="grid gap-5" onSubmit={deleteUser}>
-        <p className="text-ash">Please proceed with caution, this cannot be undone.</p>
+      <form className="form" onSubmit={deleteUser}>
+        <p className="text-sm text-body">Please proceed with caution, this cannot be undone.</p>
 
         <Field
           ref={passwordInput}
@@ -40,9 +40,11 @@ export default function DeleteUser() {
           error={errors.password}
         />
 
-        <button type="submit" className="btn btn-danger" disabled={processing}>
-          Delete account
-        </button>
+        <div>
+          <button type="submit" className="btn btn-danger" disabled={processing}>
+            Delete account
+          </button>
+        </div>
       </form>
     </section>
   )

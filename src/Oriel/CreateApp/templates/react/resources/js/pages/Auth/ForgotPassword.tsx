@@ -18,7 +18,7 @@ export default function ForgotPassword({ status }: PageProps<'Auth/ForgotPasswor
     <AuthLayout title="Forgot password" description="Enter your email to receive a password reset link" status={status}>
       <Head title="Forgot password" />
 
-      <form className="card grid gap-5" onSubmit={submit}>
+      <form className="grid gap-5" onSubmit={submit}>
         <Field
           id="email"
           label="Email address"
@@ -35,7 +35,7 @@ export default function ForgotPassword({ status }: PageProps<'Auth/ForgotPasswor
           Email password reset link
         </button>
 
-        <p className="text-center text-dim">
+        <p className="text-center text-sm text-muted">
           Or, return to <TextLink href={route('login')}>log in</TextLink>
         </p>
       </form>

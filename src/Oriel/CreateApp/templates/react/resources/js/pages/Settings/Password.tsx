@@ -1,4 +1,4 @@
-import { Head, route, useForm } from '@orieljs/inertia-react'
+import { route, useForm } from '@orieljs/inertia-react'
 import { useRef, type FormEvent } from 'react'
 import Field from '@/components/Field'
 import Status from '@/components/Status'
@@ -41,17 +41,15 @@ export default function Password() {
   }
 
   return (
-    <AppLayout>
-      <Head title="Password settings" />
-
+    <AppLayout title="Password settings">
       <SettingsLayout>
-        <section className="card grid gap-5">
-          <div className="grid gap-2">
-            <h2 className="text-subheading font-semibold">Update password</h2>
-            <p className="text-dim">Ensure your account is using a long, random password to stay secure</p>
+        <section className="card section">
+          <div className="grid content-start gap-1">
+            <h2 className="section-title">Update password</h2>
+            <p className="description">Ensure your account is using a long, random password to stay secure</p>
           </div>
 
-          <form className="grid gap-5" onSubmit={updatePassword}>
+          <form className="form" onSubmit={updatePassword}>
             <Field
               ref={currentPasswordInput}
               id="current_password"
@@ -87,7 +85,7 @@ export default function Password() {
               error={errors.password_confirmation}
             />
 
-            <div className="flex items-center gap-5">
+            <div className="flex items-center gap-4">
               <button type="submit" className="btn" disabled={processing}>
                 Save password
               </button>

@@ -15,6 +15,11 @@ import {
 
 const optionalBoolean = (value: unknown): boolean | undefined => (value === undefined || value === null ? undefined : booleanAttribute(value))
 
+/** preserveScroll / preserveState as Inertia takes them: a boolean (a bare attribute is true), 'errors' or a function of the page. */
+type PreserveOption = NonNullable<VisitOptions['preserveScroll']>
+const preserveOption = (value: unknown): PreserveOption | undefined =>
+  typeof value === 'function' || value === 'errors' ? (value as PreserveOption) : optionalBoolean(value)
+
 /**
  * Inertia's Link as a directive: `<a oLink [href]="route('posts.index')">`, `<button oLink [href]="…" method="delete">`.
  * A plain left click visits through the router instead of loading the page; the inputs mirror LinkProps. Non-GET
@@ -38,9 +43,9 @@ export class Link implements OnInit, OnDestroy {
   readonly method = input<Method>('get')
   readonly data = input<RequestPayload>({})
   readonly replace = input(false, { transform: booleanAttribute })
-  readonly preserveScroll = input(false, { transform: booleanAttribute })
+  readonly preserveScroll = input<PreserveOption, unknown>(false, { transform: (value) => preserveOption(value) ?? false })
   /** Default: true for non-GET visits, false for GET (like the official Link). */
-  readonly preserveState = input<boolean | undefined, unknown>(undefined, { transform: optionalBoolean })
+  readonly preserveState = input<PreserveOption | undefined, unknown>(undefined, { transform: preserveOption })
   readonly only = input<string[]>([])
   readonly except = input<string[]>([])
   readonly headers = input<Record<string, string>>({})

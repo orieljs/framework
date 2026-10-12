@@ -17,7 +17,7 @@ export class HasOne<R extends Model, P extends Model = Model> extends HasOneOrMa
   match(models: P[], results: R[], relation: string): P[] {
     const dictionary = this.buildDictionary(results)
     for (const model of models) {
-      model.setRelation(relation, dictionary.get(String(model.getAttribute(this.localKey)))?.[0] ?? null)
+      model.setRelation(relation, this.applyInverseRelationToModel(dictionary.get(String(model.getAttribute(this.localKey)))?.[0] ?? null, model))
     }
     return models
   }

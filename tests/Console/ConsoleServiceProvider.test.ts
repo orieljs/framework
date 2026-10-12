@@ -41,6 +41,7 @@ describe('ConsoleServiceProvider (real Application)', () => {
       'schedule:run',
       'schedule:work',
       'schedule:list',
+      'schedule:clear-cache',
       'make:controller',
       'make:model',
       'make:middleware',

@@ -58,8 +58,8 @@ const cases: Array<{ name: string; Command: new () => Command; argv: string[]; f
     name: 'command',
     Command: MakeCommandCommand,
     argv: ['make:command', 'SendEmails', '--command=emails:send'],
-    file: 'app/Console/Commands/SendEmailsCommand.ts',
-    contains: [`import { Command } from '@orieljs/framework'`, `signature = 'emails:send'`],
+    file: 'app/Console/Commands/SendEmails.ts',
+    contains: [`import { Command } from '@orieljs/framework'`, 'class SendEmails extends Command', `signature = 'emails:send'`],
   },
   {
     name: 'event',
@@ -219,8 +219,20 @@ describe('make:command', () => {
     const kernel = new Kernel(app, { output: new BufferedConsoleOutput(), input: new QueuedConsoleInput() })
     kernel.register(MakeCommandCommand)
     expect(await kernel.handle(['make:command', 'SendEmails'])).toBe(0)
-    const content = readFileSync(join(base, 'app/Console/Commands/SendEmailsCommand.ts'), 'utf8')
+    const content = readFileSync(join(base, 'app/Console/Commands/SendEmails.ts'), 'utf8')
     expect(content).toContain(`signature = 'app:send-emails'`)
+  })
+
+  test("the class is named as given, with no Command suffix added or removed (Laravel's make:command)", async () => {
+    const kernel = new Kernel(app, { output: new BufferedConsoleOutput(), input: new QueuedConsoleInput() })
+    kernel.register(MakeCommandCommand)
+    expect(await kernel.handle(['make:command', 'Admin/PruneUsers'])).toBe(0)
+    expect(await kernel.handle(['make:command', 'ImportFeedCommand'])).toBe(0)
+    expect(readFileSync(join(base, 'app/Console/Commands/Admin/PruneUsers.ts'), 'utf8')).toContain(`class PruneUsers extends Command`)
+    const suffixed = readFileSync(join(base, 'app/Console/Commands/ImportFeedCommand.ts'), 'utf8')
+    expect(suffixed).toContain('class ImportFeedCommand extends Command')
+    expect(suffixed).toContain(`signature = 'app:import-feed-command'`)
+    expect(existsSync(join(base, 'app/Console/Commands/PruneUsersCommand.ts'))).toBe(false)
   })
 })
 

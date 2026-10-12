@@ -133,6 +133,37 @@ export const LISTENER_STUB_PLAIN = `export class {{ class }} {
 }
 `
 
+/** make:listener --queued: ShouldQueue's marker, so the event's dispatch queues the listener (Laravel's queued stub). */
+export const LISTENER_STUB_QUEUED = `import { {{ event }} } from '{{ eventImport }}'
+import type { ShouldQueue } from '@orieljs/framework/contracts'
+
+export class {{ class }} implements ShouldQueue {
+  static listensTo = {{ event }}
+
+  /** Run by the queue worker (node oriel queue:work): remove this line and \`implements ShouldQueue\` to run it right away. */
+  readonly shouldQueue = true
+
+  async handle(_event: {{ event }}): Promise<void> {
+    //
+  }
+}
+`
+
+export const LISTENER_STUB_QUEUED_PLAIN = `import type { ShouldQueue } from '@orieljs/framework/contracts'
+
+export class {{ class }} implements ShouldQueue {
+  // Name the event class (or event name) this listener handles, so app/Listeners discovery registers it:
+  // static listensTo = OrderShipped
+
+  /** Run by the queue worker (node oriel queue:work): remove this line and \`implements ShouldQueue\` to run it right away. */
+  readonly shouldQueue = true
+
+  async handle(_event: unknown): Promise<void> {
+    //
+  }
+}
+`
+
 /** Queueable carries Bus's shouldQueue marker, so dispatch() queues the job (Laravel's ShouldQueue job). */
 export const JOB_STUB = `import { Queueable } from '@orieljs/framework'
 

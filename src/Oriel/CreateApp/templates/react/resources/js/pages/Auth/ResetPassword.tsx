@@ -29,7 +29,7 @@ export default function ResetPassword({ token, email }: PageProps<'Auth/ResetPas
     <AuthLayout title="Reset password" description="Please enter your new password below">
       <Head title="Reset password" />
 
-      <form className="card grid gap-5" onSubmit={submit}>
+      <form className="grid gap-5" onSubmit={submit}>
         <Field
           id="email"
           label="Email"

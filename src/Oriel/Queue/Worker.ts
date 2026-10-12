@@ -16,7 +16,11 @@ export interface WorkerOptions {
   name: string
   /** Seconds to wait before retrying a failed job: one number or a per-attempt list. */
   backoff: number | number[] | string
-  /** MB of V8 heap after which the worker stops (exit 12). 0 disables the check. */
+  /**
+   * MB of V8 heap in use (`process.memoryUsage().heapUsed`) after which the worker stops (exit 12). 0 disables the
+   * check. Defaults to 512, not Laravel's 128: that figure is PHP's, and a Node app on tsx already holds about 115 MB
+   * of heap at idle, so 128 stopped a worker after its first job.
+   */
   memory: number
   /** Max seconds a job may run. 0 disables it. A job's own `timeout` wins. */
   timeout: number
@@ -36,7 +40,7 @@ export interface WorkerOptions {
 export const defaultWorkerOptions = (): WorkerOptions => ({
   name: 'default',
   backoff: 0,
-  memory: 128,
+  memory: 512,
   timeout: 60,
   sleep: 3,
   maxTries: 1,

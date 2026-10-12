@@ -149,6 +149,38 @@ export class RouteDefinition implements Route {
     return this
   }
 
+  /** Laravel's whereAlpha(): ASCII letters only. One parameter name or several. */
+  whereAlpha(parameters: string | readonly string[]): this {
+    return this.#assign(parameters, '[a-zA-Z]+')
+  }
+
+  /** Laravel's whereAlphaNumeric(): ASCII letters and digits. */
+  whereAlphaNumeric(parameters: string | readonly string[]): this {
+    return this.#assign(parameters, '[a-zA-Z0-9]+')
+  }
+
+  /** Laravel's whereNumber(): digits only. */
+  whereNumber(parameters: string | readonly string[]): this {
+    return this.#assign(parameters, '[0-9]+')
+  }
+
+  /** Laravel's whereUlid(): 26 Crockford base-32 characters, the first at most 7. */
+  whereUlid(parameters: string | readonly string[]): this {
+    return this.#assign(parameters, '[0-7][0-9a-hjkmnp-tv-zA-HJKMNP-TV-Z]{25}')
+  }
+
+  /** Laravel's whereUuid(): five groups of hex digits (8-4-4-4-12), any version. */
+  whereUuid(parameters: string | readonly string[]): this {
+    return this.#assign(parameters, '[\\da-fA-F]{8}-[\\da-fA-F]{4}-[\\da-fA-F]{4}-[\\da-fA-F]{4}-[\\da-fA-F]{12}')
+  }
+
+  /** Laravel's whereIn(): one of the values. Unlike Laravel, each value is matched literally (`c++` is not a pattern). */
+  whereIn(parameters: string | readonly string[], values: ReadonlyArray<string | number>): this {
+    const first = typeof parameters === 'string' ? parameters : parameters[0]
+    if (values.length === 0 && first !== undefined) throw new Error(`Routing requirement for "${first}" cannot be empty.`)
+    return this.#assign(parameters, values.map((value) => escapeRegex(String(value))).join('|'))
+  }
+
   gatherMiddleware(): MiddlewareReference[] {
     return [...this.#middleware]
   }
@@ -187,6 +219,11 @@ export class RouteDefinition implements Route {
   rank(): number[] {
     if (this.uri === '/') return []
     return this.uri.split('/').map((segment) => (WHOLE_OPTIONAL.test(segment) ? 2 : segment.includes('{') ? 1 : 0))
+  }
+
+  #assign(parameters: string | readonly string[], pattern: string): this {
+    const names: readonly string[] = typeof parameters === 'string' ? [parameters] : parameters
+    return this.where(Object.fromEntries(names.map((name) => [name, pattern])))
   }
 
   #regex(patterns: Readonly<Record<string, string>>, version: number): RegExp {

@@ -14,13 +14,12 @@ import { FailoverTransport } from './transports/FailoverTransport'
 import { LogTransport } from './transports/LogTransport'
 import { SmtpTransport, type SmtpConfig } from './transports/SmtpTransport'
 import { UnknownMailerError, UnknownMailTransportError } from './errors'
-import { MailerImpl, type RecipientOverrides } from './Mailer'
+import { MailerImpl } from './Mailer'
 import { SendQueuedMailable } from './Jobs/SendQueuedMailable'
-import type { QueuedMailSender } from './QueuedMailSender'
 
 type TransportFactory = (config: Record<string, unknown>) => MailTransport
 
-export class MailManager implements MailManagerContract, QueuedMailSender {
+export class MailManager implements MailManagerContract {
   private readonly mailers = new Map<string, MailerImpl>()
   private readonly drivers = new Map<string, TransportFactory>([
     ['array', () => new ArrayTransport()],
@@ -86,9 +85,9 @@ export class MailManager implements MailManagerContract, QueuedMailSender {
     await this.mailer().queue(mailable)
   }
 
-  /** QueuedMailSender: always delivers immediately (see QueuedMailSender.ts for why this must bypass send()). */
-  async sendNow(mailerName: string | undefined, mailable: Mailable, overrides?: RecipientOverrides): Promise<SentMessage> {
-    return this.mailer(mailerName).sendNow(mailable, overrides)
+  /** Sends through the default mailer at once, even when the mailable is queueable (Laravel's Mail::sendNow()). */
+  async sendNow(mailable: Mailable): Promise<SentMessage> {
+    return this.mailer().sendNow(mailable)
   }
 
   extend(transport: string, factory: TransportFactory): void {

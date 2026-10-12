@@ -41,13 +41,13 @@ export default class Password extends Component {
   render() {
     return (
       <SettingsLayout current="password.edit">
-        <section class="card grid gap-5">
-          <div class="grid gap-2">
-            <h2 class="text-subheading font-semibold">Update password</h2>
-            <p class="text-dim">Ensure your account is using a long, random password to stay secure</p>
+        <section class="card section">
+          <div class="grid content-start gap-1">
+            <h2 class="section-title">Update password</h2>
+            <p class="description">Ensure your account is using a long, random password to stay secure</p>
           </div>
 
-          <form class="grid gap-5" o:submit="updatePassword">
+          <form class="form" o:submit="updatePassword">
             <Field
               id="current_password"
               label="Current password"
@@ -68,7 +68,7 @@ export default class Password extends Component {
               error={this.errors.first('password_confirmation')}
             />
 
-            <div class="flex items-center gap-5">
+            <div class="flex items-center gap-4">
               <button type="submit" class="btn">
                 Save password
               </button>

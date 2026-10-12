@@ -1,8 +1,8 @@
 import { afterNextRender, Component, type ElementRef, inject, input, viewChild } from '@angular/core'
-import { Title } from '@angular/platform-browser'
 import { Link, route, useForm } from '@orieljs/inertia-angular'
 import { InputError } from '@/components/InputError.component'
 import { AuthLayout } from '@/layouts/AuthLayout.component'
+import { PageTitleService } from '@/services/page-title.service'
 
 interface ForgotPasswordForm {
   email: string
@@ -14,7 +14,7 @@ interface ForgotPasswordForm {
   host: { class: 'contents' },
   template: `
     <auth-layout [title]="'Forgot password'" [description]="'Enter your email to receive a password reset link'" [status]="status()">
-      <form class="card grid gap-5" (submit)="submit($event)">
+      <form class="grid gap-5" (submit)="submit($event)">
         <div class="field">
           <label class="label" for="email">Email address</label>
           <input
@@ -34,7 +34,7 @@ interface ForgotPasswordForm {
           <input-error [id]="'email-error'" [message]="form.errors.email" />
         </div>
         <button type="submit" class="btn w-full" [disabled]="form.processing">Email password reset link</button>
-        <p class="text-center text-dim">Or, return to <a oLink class="link" [href]="route('login')">log in</a></p>
+        <p class="text-center text-sm text-muted">Or, return to <a oLink class="link" [href]="route('login')">log in</a></p>
       </form>
     </auth-layout>
   `,
@@ -48,7 +48,7 @@ export default class ForgotPassword {
   private readonly emailInput = viewChild.required<ElementRef<HTMLInputElement>>('emailInput')
 
   constructor() {
-    inject(Title).setTitle('Forgot password')
+    inject(PageTitleService).set('Forgot password')
     // autofocus applies on a document load only: focus the field after a visit from another page too.
     afterNextRender(() => this.emailInput().nativeElement.focus())
   }

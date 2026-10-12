@@ -1,5 +1,6 @@
 import { inertiaBody, inertiaHead, vite } from '@orieljs/framework'
 import type { InertiaPage } from '@orieljs/framework/contracts'
+import AppearanceScript, { appearanceClass } from './partials/appearance'
 
 /**
  * The root view of every Inertia page: the stylesheet and the Svelte entry, then the server-rendered page. Each page
@@ -7,10 +8,11 @@ import type { InertiaPage } from '@orieljs/framework/contracts'
  */
 export default function App({ page }: { page: InertiaPage }) {
   return (
-    <html lang="en">
+    <html lang="en" class={appearanceClass()}>
       <head>
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <AppearanceScript />
         <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
         {vite(['resources/css/app.css', 'resources/js/app.ts'])}
         {inertiaHead(page)}

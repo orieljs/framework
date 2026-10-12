@@ -1,5 +1,6 @@
 import { dirname } from 'node:path'
-import { Application } from '@orieljs/framework'
+import { Application, EncryptCookies } from '@orieljs/framework'
+import { HandleAppearance } from '../app/Http/Middleware/HandleAppearance'
 import { HandleInertiaRequests } from '../app/Http/Middleware/HandleInertiaRequests'
 import providers from './providers'
 
@@ -11,7 +12,11 @@ export function createApplication(): Promise<Application> {
       console: 'routes/console.ts',
       health: '/up',
     })
-    .withMiddleware((middleware) => middleware.web({ append: [HandleInertiaRequests] }))
+    .withMiddleware((middleware) => {
+      // The browser writes the appearance cookie (resources/js/appearance.ts), so it is read as it is.
+      EncryptCookies.except('appearance')
+      middleware.web({ append: [HandleAppearance, HandleInertiaRequests] })
+    })
     .withProviders(providers)
     .create()
 }

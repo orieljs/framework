@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Head, Link, route, useForm, usePage } from '@orieljs/inertia-vue'
+import { Link, route, useForm, usePage } from '@orieljs/inertia-vue'
 import DeleteUser from '@/components/DeleteUser.vue'
 import HeadingSmall from '@/components/HeadingSmall.vue'
 import InputError from '@/components/InputError.vue'
@@ -22,14 +22,12 @@ const submit = () => {
 </script>
 
 <template>
-  <AppLayout>
-    <Head title="Profile settings" />
-
+  <AppLayout title="Profile settings">
     <SettingsLayout>
-      <section class="card grid gap-5">
+      <section class="card section">
         <HeadingSmall title="Profile information" description="Update your name and email address" />
 
-        <form class="grid gap-5" @submit.prevent="submit">
+        <form class="form" @submit.prevent="submit">
           <div class="field">
             <label class="label" for="name">Name</label>
             <input
@@ -65,12 +63,12 @@ const submit = () => {
           </div>
 
           <template v-if="page.props.mustVerifyEmail && page.props.auth.user?.email_verified_at === null">
-            <p class="text-ash">Your email address is unverified. <Link :href="route('verification.send')" method="post" as="button" class="link">Click here to re-send the verification email.</Link></p>
+            <p class="text-sm text-body">Your email address is unverified. <Link :href="route('verification.send')" method="post" as="button" class="link">Click here to re-send the verification email.</Link></p>
 
             <p role="status" class="status">{{ page.props.status === 'verification-link-sent' ? 'A new verification link has been sent to your email address.' : '' }}</p>
           </template>
 
-          <div class="flex items-center gap-5">
+          <div class="flex items-center gap-4">
             <button type="submit" class="btn" :disabled="form.processing">Save</button>
             <p role="status" class="status">{{ form.recentlySuccessful ? 'Saved' : '' }}</p>
           </div>

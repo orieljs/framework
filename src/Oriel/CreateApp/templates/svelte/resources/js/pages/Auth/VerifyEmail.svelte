@@ -20,9 +20,9 @@
   description="Please verify your email address by clicking on the link we just emailed to you."
   status={status === 'verification-link-sent' ? 'A new verification link has been sent to the email address you provided during registration.' : undefined}
 >
-  <form class="card grid gap-5" onsubmit={submit}>
+  <form class="grid gap-5" onsubmit={submit}>
     <button type="submit" class="btn w-full" disabled={form.processing}>Resend verification email</button>
   </form>
 
-  <Link href={route('logout')} method="post" as="button" class="btn btn-secondary mx-auto">Log out</Link>
+  <Link href={route('logout')} method="post" as="button" class="btn btn-ghost mx-auto">Log out</Link>
 </AuthLayout>

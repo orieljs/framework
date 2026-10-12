@@ -17,7 +17,8 @@ export class HasMany<R extends Model, P extends Model = Model> extends HasOneOrM
   match(models: P[], results: R[], relation: string): P[] {
     const dictionary = this.buildDictionary(results)
     for (const model of models) {
-      model.setRelation(relation, new Collection(dictionary.get(String(model.getAttribute(this.localKey))) ?? []))
+      const children = this.applyInverseRelationToMany(dictionary.get(String(model.getAttribute(this.localKey))) ?? [], model)
+      model.setRelation(relation, new Collection(children))
     }
     return models
   }

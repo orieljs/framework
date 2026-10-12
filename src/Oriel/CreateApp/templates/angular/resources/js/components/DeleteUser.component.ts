@@ -6,19 +6,19 @@ interface DeleteUserForm {
   password: string
 }
 
-/** The profile page's last section: deleting the account, confirmed with the password. */
+/** The profile page's last section: deleting the account, confirmed with the current password. */
 @Component({
   selector: 'delete-user',
   imports: [InputError],
   host: { class: 'contents' },
   template: `
-    <section class="card grid gap-5">
-      <div class="grid gap-2">
-        <h2 class="text-subheading font-semibold">Delete account</h2>
-        <p class="text-dim">Delete your account and all of its resources</p>
+    <section class="card card-danger section">
+      <div class="grid content-start gap-1">
+        <h2 class="section-title">Delete account</h2>
+        <p class="description">Delete your account and all of its resources</p>
       </div>
-      <form class="grid gap-5" (submit)="submit($event)">
-        <p class="text-ash">Please proceed with caution, this cannot be undone.</p>
+      <form class="form" (submit)="submit($event)">
+        <p class="text-sm text-body">Please proceed with caution, this cannot be undone.</p>
         <div class="field">
           <label class="label" for="password">Password</label>
           <input
@@ -36,7 +36,9 @@ interface DeleteUserForm {
           />
           <input-error [id]="'password-error'" [message]="form.errors.password" />
         </div>
-        <button type="submit" class="btn btn-danger" [disabled]="form.processing">Delete account</button>
+        <div>
+          <button type="submit" class="btn btn-danger" [disabled]="form.processing">Delete account</button>
+        </div>
       </form>
     </section>
   `,

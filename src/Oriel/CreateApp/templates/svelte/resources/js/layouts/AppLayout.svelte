@@ -1,20 +1,44 @@
 <script lang="ts">
-  import { isCurrentRoute, Link, page, route } from '@orieljs/inertia-svelte'
+  import { page, route } from '@orieljs/inertia-svelte'
   import type { Snippet } from 'svelte'
+  import AppHead from '@/components/AppHead.svelte'
+  import AppearanceSwitch from '@/components/AppearanceSwitch.svelte'
+  import Brand from '@/components/Brand.svelte'
+  import Icon from '@/components/Icon.svelte'
+  import SidebarNav from '@/components/SidebarNav.svelte'
+  import UserMenu from '@/components/UserMenu.svelte'
 
-  let { children }: { children: Snippet } = $props()
+  // The signed-in pages' frame: the sidebar (brand, navigation), the top bar (the phone's menu, the breadcrumb, the
+  // Light / Dark / System switch, the user menu), then the page. title is the document's title and the breadcrumb.
+  let { title, children }: { title: string; children: Snippet } = $props()
 </script>
 
-<header>
-  <nav aria-label="Main" class="mx-auto flex w-full max-w-page items-center gap-5 px-5 py-5">
-    <Link href={route('dashboard')} class="nav-link" aria-current={isCurrentRoute('dashboard') ? 'page' : undefined}>Dashboard</Link>
-    <Link href={route('profile.edit')} class="nav-link" aria-current={isCurrentRoute('profile.edit', 'password.edit') ? 'true' : undefined}>
-      Settings
-    </Link>
-    <span class="ml-auto text-dim">{page.props.auth.user?.name}</span>
-    <Link href={route('logout')} method="post" as="button" class="btn btn-secondary">Log out</Link>
-  </nav>
-</header>
-<main class="mx-auto w-full max-w-page px-5 py-20">
-  {@render children()}
-</main>
+<AppHead {title} />
+
+<div class="shell">
+  <aside class="sidebar">
+    <Brand href={route('dashboard')} />
+    <SidebarNav />
+  </aside>
+  <div class="shell-main">
+    <header class="topbar">
+      <details class="menu lg:hidden" data-menu="navigation">
+        <summary class="btn btn-quiet btn-icon"><Icon name="menu" /><span class="sr-only">Menu</span></summary>
+        <div class="menu-panel menu-panel-start">
+          <SidebarNav />
+        </div>
+      </details>
+      <nav aria-label="Breadcrumb" class="crumbs">
+        <ol>
+          <li><a href={route('dashboard')}>{page.props.name}</a></li>
+          <li>{title}</li>
+        </ol>
+      </nav>
+      <AppearanceSwitch icons />
+      <UserMenu />
+    </header>
+    <main class="page">
+      {@render children()}
+    </main>
+  </div>
+</div>
