@@ -1,6 +1,6 @@
 {
   "name": "@orieljs/live",
-  "version": "0.1.0-alpha.5",
+  "version": "0.1.0-alpha.6",
   "description": "Livewire-style server components for Oriel: TSX rendering, signed snapshots, actions, events and Live.test().",
   "type": "module",
   "license": "Apache-2.0",
