@@ -13,7 +13,7 @@ export default class ContactForm extends Component {
   }
 
   async save(): Promise<void> {
-    const data = await this.validate<{ name: string }>({ name: 'required|min:3' })
+    const data = await this.validate({ name: 'required|string|min:3' })
     this.saved = data.name
     this.reset('name')
   }

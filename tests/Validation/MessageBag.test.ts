@@ -1,3 +1,5 @@
+import { ErrorBag } from '@orieljs/live'
+import { SessionMessageBag } from '@orieljs/session'
 import { MessageBagImpl } from '@orieljs/validation'
 import { beforeEach, describe, expect, test } from 'vitest'
 
@@ -49,5 +51,27 @@ describe('add', () => {
     const snapshot = bag.toObject()
     bag.add('a', 'a2')
     expect(snapshot).toEqual({ a: ['a1'] })
+  })
+})
+
+describe('add() on every MessageBag', () => {
+  test("a session's bag takes a message without changing the flashed errors", () => {
+    const flashed = { title: ['The title field is required.'] }
+    const errors = new SessionMessageBag(flashed)
+    errors.add('title', 'The title is taken.')
+    errors.add('body', 'The body field is required.')
+    expect(errors.get('title')).toEqual(['The title field is required.', 'The title is taken.'])
+    expect(errors.first('body')).toBe('The body field is required.')
+    expect(errors.count()).toBe(3)
+    expect(flashed).toEqual({ title: ['The title field is required.'] })
+  })
+
+  test("a Live component's ErrorBag adds to the component's errors, as addError() does", () => {
+    const messages: Record<string, string[]> = { title: ['The title field is required.'] }
+    const errors = new ErrorBag(messages)
+    errors.add('title', 'The title is taken.')
+    errors.add('body', 'The body field is required.')
+    expect(errors.get('title')).toEqual(['The title field is required.', 'The title is taken.'])
+    expect(messages).toEqual({ title: ['The title field is required.', 'The title is taken.'], body: ['The body field is required.'] })
   })
 })

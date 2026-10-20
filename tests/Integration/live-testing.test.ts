@@ -29,8 +29,8 @@ class Login extends Component {
 class Profile extends Component {
   name = ''
 
-  mount() {
-    this.name = request().user<{ name: string }>()?.name ?? 'guest'
+  async mount() {
+    this.name = (await request().user<{ name: string }>())?.name ?? 'guest'
   }
 
   async logout() {
@@ -41,6 +41,26 @@ class Profile extends Component {
     return `<p>${this.name}</p>`
   }
 }
+
+/** The Live kit's Log out: Auth.logout(), then a new, empty session. */
+class Logout extends Component {
+  async logout() {
+    await Auth.logout()
+    await request().session().invalidate()
+    request().session().regenerateToken()
+  }
+
+  render() {
+    return '<button></button>'
+  }
+}
+
+test('Live.test(): what withSession() put in, an action that empties the session removes for the next request too', async () => {
+  t.actingAs(await t.user()).withSession({ cart: [1] })
+  const logout = await Live.test(Logout)
+  await logout.call('logout')
+  ;(await t.get('/session-cart')).assertJson({ cart: null })
+})
 
 test('Live.test(): a login made by an action carries on to the next request', async () => {
   await t.user({ email: 'ann@example.com' })

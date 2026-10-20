@@ -27,6 +27,10 @@ export class SessionServiceProvider extends ServiceProvider {
       'session',
     )
     this.app.singleton(SessionManager, (container) => new SessionManager(container))
+    // At the end of the process: close the redis connection, if the manager opened one.
+    this.app.onShutdown(async () => {
+      if (this.app.resolved(SessionManager)) await this.app.make(SessionManager).disconnect()
+    })
     this.app.scoped(Session, (container) => container.make(SessionManager).build(container))
   }
 

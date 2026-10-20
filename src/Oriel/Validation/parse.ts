@@ -12,6 +12,17 @@ export interface RuleContext {
   data: Record<string, unknown>
   /** Every named rule attached to this field (for size-type resolution: numeric/array/file/string). */
   ruleNames: string[]
+  /** The rule key as written, e.g. "items.*.email" (distinct reads every row of it). */
+  pattern?: string
+  /**
+   * What the rules keep for one validation pass, such as every row a wildcard names: each pass starts with an empty
+   * one, so nothing outlives the data it was read from. Absent when a rule runs on its own.
+   */
+  cache?: Map<string, unknown>
+  /** The parameters of rule `name` on `field` (a concrete path), or undefined when that field has no such rule. */
+  getRule?(field: string, name: string): string[] | undefined
+  /** How a message names `field`: its custom attribute, else the humanized key. */
+  displayName?(field: string): string
 }
 
 export interface BuiltinRule {
@@ -26,6 +37,11 @@ export interface BuiltinRule {
   message?: string
   /** Runs even when the value is missing, blank, or null under nullable (the required* family, and accepted); a failure stops the field. */
   implicit?: boolean
+  /**
+   * An exclude rule (`exclude`, `exclude_if`, …): it always runs, and when validate() returns false the field and its
+   * children are skipped from then on and left out of the validated data, with no message.
+   */
+  excludes?: boolean
 }
 
 export type ParsedRule =
@@ -42,22 +58,42 @@ function splitOnce(value: string, separator: string): [string, string | undefine
   return index === -1 ? [value, undefined] : [value.slice(0, index), value.slice(index + 1)]
 }
 
-export function parseRuleSpec(spec: string | ReadonlyArray<string | ValidationRule>): ParsedRule[] {
+/**
+ * A rule object that stands for string rules (Rule.requiredIf(), Rule.when(), Rule.array(), …), as Laravel's
+ * ValidationRuleParser reads them: the rules expandRules() returns, given the data, take its place.
+ */
+export interface ExpandingRule extends ValidationRule {
+  expandRules(data: Record<string, unknown>): string | ReadonlyArray<string | ValidationRule>
+}
+
+function isExpandingRule(item: unknown): item is ExpandingRule {
+  return typeof item === 'object' && item !== null && typeof (item as Partial<ExpandingRule>).expandRules === 'function'
+}
+
+export function parseRuleSpec(spec: string | ReadonlyArray<string | ValidationRule>, data: Record<string, unknown> = {}): ParsedRule[] {
   const items = typeof spec === 'string' ? spec.split('|') : spec
   return items
     .filter((item) => item !== '')
-    .map((item): ParsedRule => {
-      if (typeof item !== 'string') return { kind: 'object', rule: item }
+    .flatMap((item): ParsedRule[] => {
+      if (isExpandingRule(item)) return parseRuleSpec(item.expandRules(data), data)
+      if (typeof item !== 'string') return [{ kind: 'object', rule: item }]
       const [name, raw] = splitOnce(item, ':')
-      return { kind: 'named', name, parameters: raw === undefined ? [] : splitParameters(name, raw) }
+      return [{ kind: 'named', name, parameters: raw === undefined ? [] : splitParameters(name, raw) }]
     })
 }
 
-/** Laravel's definition of "empty" for the required family: null, undefined, '' and []. false and 0 are NOT empty. */
+/**
+ * Laravel's definition of "empty" for the required family (validateRequired()): null, undefined, text that is blank
+ * once trimmed, an empty array and an empty plain object (a JSON object is a PHP array). false and 0 are NOT empty.
+ */
 export function isEmptyValue(value: unknown): boolean {
   if (value === null || value === undefined) return true
-  if (typeof value === 'string') return value === ''
+  if (typeof value === 'string') return value.trim() === ''
   if (Array.isArray(value)) return value.length === 0
+  if (typeof value === 'object') {
+    const proto: unknown = Object.getPrototypeOf(value)
+    return (proto === Object.prototype || proto === null) && Object.keys(value).length === 0
+  }
   return false
 }
 
@@ -86,8 +122,8 @@ export const UNSAFE_KEYS: ReadonlySet<string> = new Set(['__proto__', 'prototype
 /**
  * Expands a `*`-wildcard rule pattern (e.g. "items.*.name") into every concrete path present in `data`
  * (e.g. ["items.0.name", "items.1.name"]). A pattern with no `*` is returned unchanged. A `*` segment whose
- * container is missing, not an array and not a plain object expands to nothing for that branch (Review Focus #4:
- * every reported error is keyed by a concrete path, never the literal pattern). Object keys in UNSAFE_KEYS are
+ * container is missing, not an array and not a plain object expands to nothing for that branch, so every reported
+ * error is keyed by a concrete path, never the literal pattern. Object keys in UNSAFE_KEYS are
  * treated as absent, so a JSON body like {"items":{"__proto__":{...}}} never yields a path through the prototype.
  */
 export function expandWildcardKeys(pattern: string, data: Record<string, unknown>): string[] {

@@ -15,7 +15,7 @@ export default class Logout extends Component {
   async logout(): Promise<void> {
     await Logout.run()
 
-    // A full page load: the welcome page is a plain view with its own styles.
+    // A full page load, not o:navigate: the page at / need not be a Live page.
     this.redirect('/')
   }
 

@@ -387,6 +387,29 @@ test('a Copy button with no clipboard (plain http) stays on Copy, with no error'
   // Let the click's promise settle before the console guard looks.
   await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 200)))
   await expect(copy).toHaveText(/Copy$/)
+  await expect(copy.locator('xpath=following-sibling::*[1]')).toBeEmpty()
+})
+
+test('a Copy button copies its command, says Copied for two seconds and announces it', async ({ page, kit }) => {
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write'])
+  await signUp(page, kit)
+  const command = (await page.getByRole('button', { name: /Copy$/ }).first().locator('code').textContent())!
+  // Found by its command: its name ends in Copied for a while.
+  const copy = page.getByRole('button', { name: command })
+  // The polite live region right after the button, in the page (and empty) before anything is copied.
+  const region = copy.locator('xpath=following-sibling::*[1]')
+  await expect(region).toHaveAttribute('aria-live', 'polite')
+  await expect(region).toBeEmpty()
+  await region.evaluate((element) => ((element as unknown as { __orielRegion: boolean }).__orielRegion = true))
+
+  await copy.click()
+  await expect(copy).toHaveText(new RegExp(`${MESSAGES.copied}$`))
+  await expect(region).toHaveText(MESSAGES.copied)
+  expect(await region.evaluate((element) => (element as unknown as { __orielRegion?: boolean }).__orielRegion), 'the region was in place before its message').toBe(true)
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(command)
+
+  await expect(copy).toHaveText(/Copy$/, { timeout: 4000 })
+  await expect(region).toBeEmpty()
 })
 
 test("the dashboard's checklist ticks itself, and keeps the manual tick", async ({ page, kit }) => {

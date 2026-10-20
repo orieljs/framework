@@ -25,3 +25,33 @@ export function verifyChecksum(key: Uint8Array, payload: { data: unknown; memo: 
   const actual = Buffer.from(given, 'utf8')
   return expected.length === actual.length && timingSafeEqual(expected, actual)
 }
+
+/** The HMAC of a signed value: its purpose and its payload, so a value signed for one use can't stand in for another. */
+function signatureOf(key: Uint8Array, purpose: string, payload: string): string {
+  return createHmac('sha256', key).update(`${purpose}|${payload}`).digest('base64url')
+}
+
+/**
+ * `value` as a token the browser can hold and send back: base64url(JSON), a dot, and its HMAC-SHA256 keyed by
+ * APP_KEY for `purpose`. verifiedValue() gives the value back only when the token is untouched.
+ */
+export function signValue(key: Uint8Array, purpose: string, value: unknown): string {
+  const payload = Buffer.from(JSON.stringify(value), 'utf8').toString('base64url')
+  return `${payload}.${signatureOf(key, purpose, payload)}`
+}
+
+/** The value of a token signValue() made for `purpose`, or undefined when it is anything else. */
+export function verifiedValue(key: Uint8Array, purpose: string, token: unknown): unknown {
+  if (typeof token !== 'string') return undefined
+  const dot = token.lastIndexOf('.')
+  if (dot <= 0) return undefined
+  const payload = token.slice(0, dot)
+  const expected = Buffer.from(signatureOf(key, purpose, payload), 'utf8')
+  const given = Buffer.from(token.slice(dot + 1), 'utf8')
+  if (expected.length !== given.length || !timingSafeEqual(expected, given)) return undefined
+  try {
+    return JSON.parse(Buffer.from(payload, 'base64url').toString('utf8')) as unknown
+  } catch {
+    return undefined
+  }
+}

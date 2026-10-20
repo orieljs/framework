@@ -22,18 +22,24 @@ Pick a stack, or answer the prompt:
 | `--api` | API only (JSON and personal access tokens) |
 
 Every browser kit comes with registration, login, email verification, password reset and profile settings. The
-installer installs the dependencies with the package manager that runs it (or `--pm`), sets the app key, migrates
-the SQLite database, builds the assets and initializes a git repository. With npm, pass the options after `--`:
+installer installs the dependencies with the package manager that runs it (or `--pm`): npm, pnpm, Yarn 1, Yarn 4 or
+Bun. It then sets the app key, migrates the SQLite database, builds the assets and initializes a git repository. With
+npm, pass the options after `--`:
 
 ```bash
 npm create oriel-app@latest blog -- --inertia=vue --no-git
 ```
 
-`--help` lists every option.
+`--help` lists every option. At the end the installer prints what to run while you work: with npm, `cd blog`,
+`npm run dev` (the browser kits), then `node oriel serve --watch`, which restarts the server when the app changes.
+A Bun app runs `bun oriel`, and `--no-install` puts the install, key, migrate and build commands first.
+
+Documentation: https://orieljs.vercel.app/docs/installation
 
 Status: early alpha. APIs will change.
 
 ## License
 
-Apache-2.0. The Oriel name and logo are covered by
-[TRADEMARKS.md](https://github.com/orieljs/framework/blob/main/TRADEMARKS.md), not by the license.
+Oriel is open-source software licensed under the Apache License 2.0 (Apache-2.0; see `LICENSE` and `NOTICE`). The Oriel name and logo are trademarks; see `TRADEMARKS.md`.
+
+Website: https://orieljs.vercel.app

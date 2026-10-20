@@ -110,6 +110,14 @@ describe('the steps', () => {
     expect(bun.calls).toEqual(['bun install', 'bun oriel key:generate', 'bun oriel migrate --force'])
   })
 
+  test('yarn: the first install writes the lockfile, which Yarn 2+ refuses under CI unless told (Yarn 1 ignores the flag)', async () => {
+    for (const version of ['1.22.22', '4.18.1']) {
+      const yarn = recorder()
+      await createApp(options({ install: true, pm: { name: 'yarn', version } }), yarn.run, report)
+      expect(yarn.calls).toEqual(['yarn install --no-immutable', 'node oriel key:generate', 'node oriel migrate --force'])
+    }
+  })
+
   test('a kit with a build script is built after migrating', async () => {
     const o = options({ install: true })
     const kit = join(kitsDir, 'api/package.json')
@@ -204,7 +212,7 @@ describe('the README', () => {
     for (const name of ['pnpm', 'npm', 'bun'] as const) {
       const o = options({ kit: 'api', pm: { name } })
       await createApp(o, recorder().run, report)
-      commands[name] = readFileSync(join(o.dir, 'README.md'), 'utf8').split('\n').filter((line) => / (start|test) /.test(line)).map((line) => line.split('  ')[0]!)
+      commands[name] = readFileSync(join(o.dir, 'README.md'), 'utf8').split('\n').filter((line) => /^\S+( run)? (start|test)$/.test(line))
     }
     expect(commands).toEqual({ pnpm: ['pnpm start', 'pnpm test'], npm: ['npm run start', 'npm run test'], bun: ['bun run start', 'bun run test'] })
   })
@@ -213,24 +221,24 @@ describe('the README', () => {
 describe('next steps', () => {
   test('installed: cd, the dev server for browser kits, serve', () => {
     expect(nextSteps({ dir: '/work/blog', pm: { name: 'pnpm' }, install: true, build: true }, '/work')).toEqual([
-      'cd blog', 'pnpm dev   # in a second terminal, while you work', 'node oriel serve',
+      'cd blog', 'pnpm dev', 'node oriel serve --watch',
     ])
-    expect(nextSteps({ dir: '/work/api', pm: { name: 'bun' }, install: true, build: false }, '/work')).toEqual(['cd api', 'bun oriel serve'])
-  })
-
-  test('an SSR kit: start the SSR server before serving, with --runtime=bun for Bun apps', () => {
-    expect(nextSteps({ dir: '/work/blog', pm: { name: 'pnpm' }, install: true, build: true, ssr: true }, '/work')).toEqual([
-      'cd blog', 'pnpm dev   # in a second terminal, while you work', 'node oriel inertia:start-ssr   # in production, after a build: server-side rendering', 'node oriel serve',
-    ])
-    expect(nextSteps({ dir: '/work/blog', pm: { name: 'bun' }, install: true, build: true, ssr: true }, '/work')).toEqual([
-      'cd blog', 'bun run dev   # in a second terminal, while you work', 'bun oriel inertia:start-ssr --runtime=bun   # in production, after a build: server-side rendering', 'bun oriel serve',
-    ])
+    expect(nextSteps({ dir: '/work/api', pm: { name: 'bun' }, install: true, build: false }, '/work')).toEqual(['cd api', 'bun oriel serve --watch'])
   })
 
   test('not installed: install, key:generate, migrate (and build) first', () => {
     expect(nextSteps({ dir: '/work/my app', pm: { name: 'npm' }, install: false, build: true }, '/work')).toEqual([
-      'cd "my app"', 'npm install', 'node oriel key:generate', 'node oriel migrate', 'npm run build', 'npm run dev   # in a second terminal, while you work', 'node oriel serve',
+      'cd "my app"', 'npm install', 'node oriel key:generate', 'node oriel migrate', 'npm run build', 'npm run dev', 'node oriel serve --watch',
     ])
-    expect(nextSteps({ dir: '/work', pm: { name: 'npm' }, install: true, build: false }, '/work')).toEqual(['node oriel serve'])
+    expect(nextSteps({ dir: '/work', pm: { name: 'npm' }, install: true, build: false }, '/work')).toEqual(['node oriel serve --watch'])
+  })
+
+  test('every step is a plain command that pastes into any shell (no # comment: an interactive zsh passes it on as arguments)', () => {
+    for (const name of ['pnpm', 'npm', 'yarn', 'bun'] as const) {
+      for (const install of [true, false]) {
+        const steps = nextSteps({ dir: '/work/blog', pm: { name }, install, build: true }, '/work')
+        for (const step of steps) expect(step, step).not.toContain('#')
+      }
+    }
   })
 })

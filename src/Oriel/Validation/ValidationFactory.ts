@@ -6,12 +6,12 @@ import { ValidatorImpl } from './Validator'
 export class ValidationFactoryImpl implements ValidationFactory {
   private readonly extended: Record<string, BuiltinRule> = {}
 
-  make(
+  make<const R extends Rules>(
     data: Record<string, unknown>,
-    rules: Rules,
+    rules: R,
     messages: Record<string, string> = {},
     attributes: Record<string, string> = {},
-  ): ValidatorImpl {
+  ): ValidatorImpl<R> {
     return new ValidatorImpl(data, rules, messages, attributes, { ...builtinRules, ...this.extended })
   }
 

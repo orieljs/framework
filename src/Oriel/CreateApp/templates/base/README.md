@@ -18,5 +18,7 @@ Then open http://localhost:8000. With Bun, use `bun oriel` instead of `node orie
 
 ## Tests
 
+`node oriel test` runs the suite, and `pnpm test:bun` runs the same suite on Bun:
+
     node oriel test
-    pnpm test:bun    # the same suite on Bun
+    pnpm test:bun

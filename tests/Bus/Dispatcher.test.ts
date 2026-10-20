@@ -16,8 +16,10 @@ import {
   isUnique,
   QueueUnavailableError,
   SHOULD_QUEUE,
+  UNIQUE,
   UniqueJobsNeedCacheError,
   UniqueLock,
+  type UniqueSpec,
 } from '@orieljs/bus'
 import { DatabaseBatchRepository, DatabaseFailedJobProvider, QueueManager } from '@orieljs/queue'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
@@ -231,6 +233,56 @@ describe('unique jobs', () => {
   })
 })
 
+describe('a wrapper job carries the uniqueness of the class it wraps (queued mail, notifications, listeners)', () => {
+  /** What Mail, Notifications and Events build: a job with no unique members of its own. */
+  class Wrapper {
+    connection = 'database'
+    constructor(public label: string) {}
+    handle() {
+      log.push(this.label)
+    }
+  }
+  const wrapped = (label: string, spec: UniqueSpec) => {
+    const job = new Wrapper(label)
+    ;(job as unknown as Record<symbol, unknown>)[Symbol.for('oriel:bus.unique')] = spec
+    return job
+  }
+
+  test('the shared Symbol.for key, read by isUnique() and the lock key, which names the wrapped class', () => {
+    expect(UNIQUE).toBe(Symbol.for('oriel:bus.unique'))
+    expect(isUnique(new Wrapper('plain'))).toBe(false)
+    expect(isUnique(wrapped('mail', { name: 'OrderShipped', id: '7' }))).toBe(true)
+    expect(UniqueLock.key(wrapped('mail', { name: 'OrderShipped', id: '7' }))).toBe('oriel_unique_job:OrderShipped:7')
+  })
+
+  test('a second dispatch with the same spec is dropped while the first is pending; another id is queued', async () => {
+    expect(await bus.dispatch(wrapped('first', { name: 'OrderShipped', id: '7' }))).toBe('1')
+    expect(await bus.dispatch(wrapped('again', { name: 'OrderShipped', id: '7' }))).toBeUndefined()
+    expect(await bus.dispatch(wrapped('other', { name: 'OrderShipped', id: '8' }))).toBe('2')
+    expect(await bus.dispatch(wrapped('other class', { name: 'InvoicePaid', id: '7' }))).toBe('3')
+    expect(db.rows('jobs')).toHaveLength(3)
+  })
+
+  test('the spec never reaches the payload; the lock does, and the worker releases it once the job ran', async () => {
+    await bus.dispatch(wrapped('first', { name: 'OrderShipped', id: '7', untilProcessing: true }))
+    const payload = JSON.parse(String(db.rows('jobs')[0]!.payload)) as { data: Record<string, unknown>; uniqueLock: unknown }
+    expect(payload.data).toEqual({ connection: 'database', label: 'first' })
+    expect(payload.uniqueLock).toEqual({ key: 'oriel_unique_job:OrderShipped:7', untilProcessing: true })
+    await ((await manager.connection('database').pop()) as unknown as { fire(): Promise<void> }).fire()
+    expect(log).toEqual(['first'])
+    expect(await bus.dispatch(wrapped('after', { name: 'OrderShipped', id: '7' }))).toBe('2')
+  })
+
+  test('for and via come from the spec: the lock expires after `for` seconds, in the `via` store', async () => {
+    await bus.dispatch(wrapped('brief', { name: 'OrderShipped', id: '1', for: 60, via: 'redis' }))
+    expect((cache.store('redis') as FakeCache).locks.has('oriel_unique_job:OrderShipped:1')).toBe(true)
+    expect(cache.locks.size).toBe(0)
+    expect(await bus.dispatch(wrapped('blocked', { name: 'OrderShipped', id: '1', for: 60, via: 'redis' }))).toBeUndefined()
+    now += 61_000
+    expect(await bus.dispatch(wrapped('expired', { name: 'OrderShipped', id: '1', for: 60, via: 'redis' }))).toBe('2')
+  })
+})
+
 describe('dispatchAfterResponse()', () => {
   test('defers jobs until flushAfterResponse(), then runs them in order', async () => {
     bus.dispatchAfterResponse(new Plain('one'))
@@ -305,6 +357,14 @@ describe('batches', () => {
     expect(JSON.parse(String(db.rows('jobs')[0]!.payload)).batchId).toBe(batch.id)
     expect(batch).toMatchObject({ totalJobs: 1, pendingJobs: 1 })
     expect(JSON.parse(String(db.rows('job_batches')[0]!.options))).toMatchObject({ allowFailures: true, connection: 'database', queue: 'batches' })
+  })
+
+  test('a batched job with a delay is queued with it, as Laravel\'s bulk(); the others are available at once', async () => {
+    const seconds = () => Math.floor(now / 1000)
+    const later = Object.assign(new Label('later'), { delay: 90 })
+    const sooner = Object.assign(new Label('sooner'), { delay: 30 })
+    await bus.batch([new Label('now'), later, sooner]).onConnection('database').dispatch()
+    expect(db.rows('jobs').map((row) => row.available_at)).toEqual([seconds(), seconds() + 90, seconds() + 30])
   })
 
   test('an empty batch is finished at once', async () => {

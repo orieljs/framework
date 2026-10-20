@@ -7,11 +7,12 @@
 //            [--installer=create-oriel-app|@orieljs/create]
 //
 // --packs uses tarballs packed earlier (CI); otherwise scripts/pack-local.mjs builds and packs the workspace.
-// --work is where the apps go (default .e2e-work). Ports come from e2e/kits.json. --installer=@orieljs/create
-// generates the apps through `npm create @orieljs`'s bin, which runs the create-oriel-app installed beside it.
+// --work is where the apps go (default .e2e-work; with --pm=yarn, a folder outside the repository). Ports come from
+// e2e/kits.json. --installer=@orieljs/create generates the apps through `npm create @orieljs`'s bin, which runs the
+// create-oriel-app installed beside it.
 import { execFileSync, spawn } from 'node:child_process'
 import { existsSync, mkdirSync, openSync, readdirSync, readFileSync, rmSync } from 'node:fs'
-import { join, resolve } from 'node:path'
+import { join, relative, resolve } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 
 const root = join(import.meta.dirname, '..')
@@ -38,6 +39,10 @@ if (!['node', 'bun'].includes(runtime)) fail('--runtime is node or bun.')
 if (!['pnpm', 'npm', 'bun', 'yarn'].includes(pm)) fail('--pm is pnpm, npm, bun or yarn.')
 if (!(jobs >= 1 && jobs <= 4)) fail('--jobs is 1 to 4.')
 if (!['create-oriel-app', '@orieljs/create'].includes(installerName)) fail('--installer is create-oriel-app or @orieljs/create.')
+// Yarn through corepack reads the nearest packageManager field: inside this repository, pnpm's.
+if (pm === 'yarn' && !relative(root, work).startsWith('..')) {
+  fail('--pm=yarn needs --work outside this repository: corepack would read its packageManager field (pnpm) and refuse to run yarn.')
+}
 
 // 1. The packs: built and packed here, or given (CI downloads them).
 const packs = options.packs ? resolve(root, options.packs) : join(root, '.oriel-packs')

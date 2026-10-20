@@ -1,5 +1,4 @@
 import { __, Auth, event, FormRequest, Lockout, RateLimiter, request, ValidationException } from '@orieljs/framework'
-import type { Rules } from '@orieljs/framework/contracts'
 
 export class LoginRequest extends FormRequest {
   /** Determine if the user is authorized to make this request. */
@@ -8,11 +7,11 @@ export class LoginRequest extends FormRequest {
   }
 
   /** Get the validation rules that apply to the request. */
-  rules(): Rules {
+  rules() {
     return {
       email: ['required', 'string', 'email'],
       password: ['required', 'string'],
-    }
+    } as const
   }
 
   /** Attempt to authenticate the request's credentials. */

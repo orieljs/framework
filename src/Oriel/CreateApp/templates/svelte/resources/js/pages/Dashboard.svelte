@@ -33,7 +33,7 @@
       {/if}
     </div>
     {#if gettingStarted}
-      <a class="btn btn-quiet" href="https://github.com/orieljs/framework#readme">Read the docs<Icon name="external" /></a>
+      <a class="btn btn-quiet" href="https://orieljs.vercel.app/docs">Read the docs<Icon name="external" /></a>
     {/if}
   </div>
 

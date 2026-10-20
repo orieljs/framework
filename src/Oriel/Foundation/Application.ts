@@ -16,6 +16,9 @@ import { Vite } from './Vite'
 
 type LifecycleCallback = (app: ApplicationContract) => void | Promise<void>
 
+/** How long shutdown() waits for its callbacks before giving up, so a hung close never keeps the process alive. */
+const SHUTDOWN_TIMEOUT_MS = 10_000
+
 export class Application extends Container implements ApplicationContract {
   readonly version = '0.1.0-alpha.6'
 
@@ -23,6 +26,8 @@ export class Application extends Container implements ApplicationContract {
   private readonly bootingCallbacks: LifecycleCallback[] = []
   private readonly bootedCallbacks: LifecycleCallback[] = []
   private readonly terminatingCallbacks: Array<() => void | Promise<void>> = []
+  private readonly shutdownCallbacks: Array<() => void | Promise<void>> = []
+  private shutdownPromise: Promise<void> | undefined
   private bootPromise: Promise<void> | undefined
   private hasBooted = false
   private inConsole = false
@@ -118,6 +123,48 @@ export class Application extends Container implements ApplicationContract {
 
   async terminate(): Promise<void> {
     for (const callback of this.terminatingCallbacks) await callback()
+  }
+
+  /**
+   * A callback for the end of the process (the CLI after its command, the server on SIGTERM): close DB pools, Redis
+   * clients and log files. Not in Laravel, whose PHP processes end with each request.
+   */
+  onShutdown(callback: () => void | Promise<void>): void {
+    this.shutdownCallbacks.push(callback)
+  }
+
+  /**
+   * Runs the shutdown callbacks once (a second call returns the same promise), newest first: an app's own callbacks
+   * run before the framework closes what they use, then the framework's in the reverse of its providers' order (the
+   * queue, database and cache connections close, then the log is written, then the session store closes). A failing
+   * callback is printed with console.error (the log may be closed already) and the others still run; after 10 seconds
+   * the rest are given up on, so the process can still exit. Never rejects.
+   */
+  shutdown(): Promise<void> {
+    return (this.shutdownPromise ??= this.runShutdown())
+  }
+
+  private async runShutdown(): Promise<void> {
+    if (this.shutdownCallbacks.length === 0) return
+    const callbacks = [...this.shutdownCallbacks].reverse()
+    const run = (async () => {
+      for (const callback of callbacks) {
+        try {
+          await callback()
+        } catch (error) {
+          console.error(error)
+        }
+      }
+      return 'done' as const
+    })()
+    let timer: ReturnType<typeof setTimeout> | undefined
+    // Not unref'd: if a callback hangs on a promise and nothing else is left, the process must still reach its exit.
+    const deadline = new Promise<'timeout'>((resolve) => (timer = setTimeout(() => resolve('timeout'), SHUTDOWN_TIMEOUT_MS)))
+    const outcome = await Promise.race([run, deadline])
+    clearTimeout(timer)
+    if (outcome === 'timeout') {
+      console.error(`The shutdown callbacks did not finish within ${SHUTDOWN_TIMEOUT_MS / 1000} seconds; carrying on with the exit.`)
+    }
   }
 
   private async runBoot(): Promise<void> {

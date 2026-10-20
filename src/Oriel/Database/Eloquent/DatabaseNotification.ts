@@ -1,7 +1,7 @@
 import type { DatabaseNotification as DatabaseNotificationContract } from '@orieljs/contracts'
-import { Collection } from '@orieljs/collections'
 import type { Builder } from './Builder'
 import type { CastDefinition } from './casts'
+import { EloquentCollection } from './Collection'
 import { HasUuids } from './HasUniqueStringIds'
 import { Model } from './Model'
 import { MorphMany } from './Relations/MorphMany'
@@ -62,6 +62,11 @@ export class DatabaseNotification extends HasUuids(Model) implements DatabaseNot
     return !this.read()
   }
 
+  /** Queries of notifications return a DatabaseNotificationCollection (markAsRead() on all of them). */
+  override newCollection<T extends Model>(this: T, models: T[] = []): EloquentCollection<T> {
+    return new DatabaseNotificationCollection(models as unknown as DatabaseNotification[]) as unknown as EloquentCollection<T>
+  }
+
   /** `query.read()`: only read notifications. */
   static scopeRead(query: Builder<DatabaseNotification>): Builder<DatabaseNotification> {
     return query.whereNotNull('read_at')
@@ -74,7 +79,7 @@ export class DatabaseNotification extends HasUuids(Model) implements DatabaseNot
 }
 
 /** Laravel's DatabaseNotificationCollection: what `await user.notifications().get()` returns. */
-export class DatabaseNotificationCollection extends Collection<DatabaseNotification> {
+export class DatabaseNotificationCollection extends EloquentCollection<DatabaseNotification> {
   /** Marks every notification as read (one save each, as in Laravel). */
   async markAsRead(): Promise<void> {
     for (const notification of this.all()) await notification.markAsRead()

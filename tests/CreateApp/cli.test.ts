@@ -48,6 +48,10 @@ test('the package root is the create-oriel-app folder', () => {
   expect(JSON.parse(readFileSync(join(packageRoot(), 'package.json'), 'utf8')).name).toBe('create-oriel-app')
 })
 
+test('Yarn 2+ unpacks the installer (yarn create), so its kits are real folders it can copy, not files in a zip', () => {
+  expect(JSON.parse(readFileSync(join(root, 'src/Oriel/CreateApp/package.json'), 'utf8')).preferUnplugged).toBe(true)
+})
+
 test('--help and --version print and exit 0', async () => {
   expect(await run(['--help'])).toEqual({ code: 0, out: HELP })
   const { version } = JSON.parse(readFileSync(join(root, 'src/Oriel/CreateApp/package.json'), 'utf8'))
@@ -78,6 +82,15 @@ test('--api --no-install --no-git writes the app and prints the next steps', asy
   expect(out).toContain('npm install')
   expect(out).toContain('node oriel key:generate')
   expect(out).toContain('Your api app is ready.')
+})
+
+test('an SSR kit prints only the commands you run while working, without the SSR server', async () => {
+  const { code, out } = await run(['ssr-shop', '--inertia=react', '--no-install', '--no-git'])
+  expect(code).toBe(0)
+  expect(JSON.parse(readFileSync(join(scratch, 'ssr-shop/package.json'), 'utf8')).scripts.build).toContain('--ssr')
+  expect(out).toContain('npm run dev')
+  expect(out).toContain('node oriel serve --watch')
+  expect(out).not.toContain('inertia:start-ssr')
 })
 
 test('--yes is React, with install (key, migrate) and git; a failing step exits 1 and names the command', async () => {

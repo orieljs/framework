@@ -33,7 +33,7 @@ jobs:
           retention-days: 7
   kit:
     needs: pack
-    name: ${{ matrix.kit }} · ${{ matrix.runtime }} · node ${{ matrix.node }} · ${{ matrix.pm }}${{ matrix.installer != 'create-oriel-app' && format(' · {0}', matrix.installer) || '' }}
+    name: ${{ matrix.kit }} · ${{ matrix.runtime }} · node ${{ matrix.node }} · ${{ matrix.pm }}${{ matrix.yarn && format(' {0}', matrix.yarn) || '' }}${{ matrix.installer != 'create-oriel-app' && format(' · {0}', matrix.installer) || '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
@@ -52,6 +52,13 @@ jobs:
           - { kit: react, runtime: node, node: 24, pm: pnpm, installer: '@orieljs/create' }
           # Angular with npm: the installer's override lets @angular/build take the app's vitest.
           - { kit: angular, runtime: node, node: 24, pm: npm, installer: create-oriel-app }
+          # Yarn 1 as the runner has it, and Yarn 4 through corepack (the node_modules linker, packageManager).
+          - { kit: react, runtime: node, node: 24, pm: yarn, installer: create-oriel-app }
+          - { kit: react, runtime: node, node: 24, pm: yarn, yarn: '4.18.1', installer: create-oriel-app }
+          - { kit: angular, runtime: node, node: 24, pm: yarn, yarn: '4.18.1', installer: create-oriel-app }
+          # Bun as the package manager: the app's scripts run `bun oriel`.
+          - { kit: react, runtime: bun, node: 24, pm: bun, installer: create-oriel-app }
+          - { kit: angular, runtime: bun, node: 24, pm: bun, installer: create-oriel-app }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -65,6 +72,13 @@ jobs:
           cache: pnpm
       - uses: oven-sh/setup-bun@v2
         if: matrix.runtime == 'bun'
+      # Only yarn's shim: pnpm stays the one pnpm/action-setup installed. Run outside the checkout, whose
+      # packageManager field names pnpm, so corepack lets yarn run.
+      - run: corepack enable yarn && corepack prepare yarn@${{ matrix.yarn }} --activate && yarn --version
+        if: matrix.yarn
+        working-directory: ${{ runner.temp }}
+        env:
+          COREPACK_ENABLE_DOWNLOAD_PROMPT: '0'
       - run: pnpm install --frozen-lockfile
         env:
           PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
@@ -84,7 +98,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
-          name: e2e-${{ matrix.kit }}-${{ matrix.runtime }}-node${{ matrix.node }}-${{ matrix.pm }}${{ matrix.installer != 'create-oriel-app' && '-create' || '' }}
+          name: e2e-${{ matrix.kit }}-${{ matrix.runtime }}-node${{ matrix.node }}-${{ matrix.pm }}${{ matrix.yarn && format('-{0}', matrix.yarn) || '' }}${{ matrix.installer != 'create-oriel-app' && '-create' || '' }}
           path: |
             e2e/playwright-report
             e2e/test-results

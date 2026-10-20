@@ -5,7 +5,7 @@ export default class CreatePost extends Component {
   title = ''
 
   async save(): Promise<void> {
-    const { title } = await this.validate<{ title: string }>({ title: 'required|min:3' })
+    const { title } = await this.validate({ title: 'required|string|min:3' })
     this.dispatch('post-created', { title })
     this.reset('title')
   }

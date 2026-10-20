@@ -10,7 +10,7 @@ export class RegisteredUserController extends Controller {
 
   /** Handle an incoming registration request. */
   async store() {
-    const data = await request().validate<{ name: string; email: string; password: string }>({
+    const data = await request().validate({
       name: 'required|string|max:255',
       email: 'required|string|lowercase|email|max:255|unique:users',
       password: ['required', 'confirmed', Rule.password()],

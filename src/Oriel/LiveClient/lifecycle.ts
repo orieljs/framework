@@ -2,13 +2,19 @@ import { closestComponent, Component, components } from './component'
 import { confirmAction } from './confirm'
 import { dispatch, listen } from './events'
 import { setLoading, setOffline, startPolls, syncModels } from './features'
+import { startLazy } from './lazy'
 import { directivesOf, parseCall, type Directive } from './utils'
 
 const noop = (): void => undefined
 /** Directives that are not DOM events. */
-const RESERVED = new Set(['id', 'snapshot', 'effects', 'model', 'loading', 'target', 'poll', 'navigate', 'offline', 'key', 'confirm', 'announce'])
+const RESERVED = new Set(['id', 'snapshot', 'effects', 'model', 'loading', 'target', 'poll', 'navigate', 'offline', 'key', 'confirm', 'announce', 'lazy'])
 /** Events that don't bubble: listened for in the capture phase. */
-const CAPTURED = new Set(['blur', 'focus', 'mouseenter', 'mouseleave', 'load', 'scroll'])
+const CAPTURED = new Set([
+  'blur', 'focus', 'mouseenter', 'mouseleave', 'pointerenter', 'pointerleave', 'load', 'scroll', 'scrollend',
+  'play', 'pause', 'playing', 'ended', 'timeupdate', 'volumechange', 'ratechange', 'durationchange', 'loadstart',
+  'loadeddata', 'loadedmetadata', 'canplay', 'canplaythrough', 'seeking', 'seeked', 'waiting', 'stalled', 'suspend',
+  'emptied', 'progress', 'abort', 'error', 'resize', 'toggle', 'beforetoggle', 'close', 'cancel', 'cuechange', 'invalid',
+])
 /**
  * Modifiers that aren't key names (Livewire's). Listening is delegated (one listener per event type on document, and on
  * window for `-window`), so `passive` and `capture` are accepted but change nothing.
@@ -40,25 +46,26 @@ const keyName = (event: Event) => ((event as KeyboardEvent).key ?? '').toLowerCa
  * after `-prevent` (so a form never submits natively): a refusal stops the event ('refused'). Live listens once on
  * `document`, so that stops Live's own walk (the ancestors' actions and the `-document` and `-window` ones) and later
  * document and window listeners; for a bubbling event, listeners on elements below the document have already run.
+ * A `-once` directive is used up when its action runs: a dismissed o:confirm asks again on the next event.
  */
 function handle(el: Element, directive: Directive, event: Event): 'handled' | 'ignored' | 'refused' {
   const { modifiers } = directive
   if (modifiers.includes('self') && event.target !== el) return 'ignored'
   const keys = modifiers.filter((modifier) => !BEHAVIOUR.has(modifier) && !/^\d/.test(modifier))
   if (keys.length > 0 && 'key' in event && !keys.includes(keyName(event))) return 'ignored'
-  if (modifiers.includes('once')) {
-    const name = [directive.name, ...modifiers].join('.')
-    let ran = used.get(el)
-    if (ran === undefined) used.set(el, (ran = new Set()))
-    if (ran.has(name)) return 'ignored'
-    ran.add(name)
-  }
+  const once = modifiers.includes('once') ? [directive.name, ...modifiers].join('.') : undefined
+  if (once !== undefined && used.get(el)?.has(once) === true) return 'ignored'
   if (event.type === 'submit' || modifiers.includes('prevent')) event.preventDefault()
   const confirmation = confirmAction(el)
   if (confirmation === 'refuse') {
     stopped.add(event)
     event.stopImmediatePropagation()
     return 'refused'
+  }
+  if (once !== undefined && confirmation === 'run') {
+    let ran = used.get(el)
+    if (ran === undefined) used.set(el, (ran = new Set()))
+    ran.add(once)
   }
   const component = closestComponent(el)
   if (component !== undefined && confirmation === 'run') run(component, directive.value)
@@ -132,8 +139,8 @@ export function cleanup(): void {
 }
 
 /**
- * Starts every component under `root` that isn't running yet, binds the event types its directives use, and puts
- * loading, poll, model and offline elements in their initial state.
+ * Starts every component under `root` that isn't running yet (a lazy one loads when it shows), binds the event types
+ * its directives use, and puts loading, poll, model and offline elements in their initial state.
  */
 export function initialize(root: Element): void {
   for (const el of [root, ...Array.from(root.querySelectorAll('*'))]) {
@@ -152,6 +159,7 @@ export function initialize(root: Element): void {
     const component = new Component(el)
     components.set(component.id, component)
     listen(component)
+    startLazy(component)
   }
   for (const component of components.values()) {
     if (!root.contains(component.el) && !component.el.contains(root)) continue

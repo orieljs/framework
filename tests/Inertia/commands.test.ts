@@ -43,8 +43,10 @@ describe('route:types', () => {
   test('except_routes: [] puts the Live endpoint back in the browser table', async () => {
     const file = join(output, 'routes.ts')
     t.app.make(ConfigRepository).set('inertia.types.except_routes', [])
-    await t.artisan('route:types', { '--output': file, '--server': join(output, 'server.d.ts') }).expectsOutputToContain('Route types for 2 named routes').assertExitCode(0)
+    await t.artisan('route:types', { '--output': file, '--server': join(output, 'server.d.ts') }).expectsOutputToContain('Route types for 4 named routes').assertExitCode(0)
     expect(readFileSync(file, 'utf8')).toContain("'live.update': { uri: 'oriel/live/update', methods: ['POST'] },")
+    expect(readFileSync(file, 'utf8')).toContain("'live.upload-file': { uri: 'oriel/live/upload-file', methods: ['POST'] },")
+    expect(readFileSync(file, 'utf8')).toContain("'live.preview-file': { uri: 'oriel/live/preview-file/{filename}', methods: ['GET', 'HEAD'] },")
   })
 
   test('routeTable() skips unnamed routes and the except patterns', () => {

@@ -2,7 +2,8 @@ import { sql, type RawBuilder } from 'kysely'
 import type { Connection } from '../Connection'
 import { LogicError } from '../errors'
 import { Blueprint } from './Blueprint'
-import { SchemaGrammar, type ColumnInfo } from './Grammar'
+import { isTableRebuild, SchemaGrammar, SqliteSchemaGrammar, type ColumnInfo, type ForeignKeyInfo, type IndexInfo } from './Grammar'
+import { rebuildSqliteTable } from './SqliteTableRebuild'
 
 /**
  * Laravel's Schema builder for one connection: Schema.create('posts', (t) => { t.id(); t.string('title') }).
@@ -53,9 +54,15 @@ export class SchemaBuilder {
     await this.run([this.grammar.compileRename(from, to)])
   }
 
-  /** Runs a blueprint's statements. Also useful to inspect the DDL: grammar.compile(blueprint). */
+  /**
+   * Runs a blueprint's statements in order (inspect them with grammar.compile(blueprint)). On SQLite, a change to the
+   * keys of an existing table rebuilds it from its live definition at its place in that order.
+   */
   async build(blueprint: Blueprint): Promise<void> {
-    await this.run(this.grammar.compile(blueprint))
+    for (const step of this.grammar.compileSteps(blueprint)) {
+      if (isTableRebuild(step)) await rebuildSqliteTable(this.db, this.grammar as SqliteSchemaGrammar, step)
+      else await this.db.execute(step)
+    }
   }
 
   /** The table names of the connection's database (or current schema on Postgres). */
@@ -85,6 +92,37 @@ export class SchemaBuilder {
   async hasColumns(table: string, columns: string[]): Promise<boolean> {
     const existing = (await this.getColumnListing(table)).map((name) => name.toLowerCase())
     return columns.every((column) => existing.includes(column.toLowerCase()))
+  }
+
+  /** The table's indexes, its primary key included (Laravel's getIndexes()). */
+  async getIndexes(table: string): Promise<IndexInfo[]> {
+    const rows = (await this.db.execute<Record<string, unknown>>(this.grammar.compileIndexes(table))).rows
+    return this.grammar.normalizeIndexes(rows)
+  }
+
+  async getIndexListing(table: string): Promise<string[]> {
+    return (await this.getIndexes(table)).map((index) => index.name)
+  }
+
+  /**
+   * Whether the table has an index with this name, or on exactly these columns (in order). `type` narrows it:
+   * 'primary', 'unique', or an index method such as 'btree'.
+   */
+  async hasIndex(table: string, index: string | string[], type?: string): Promise<boolean> {
+    const wanted = type?.toLowerCase()
+    return (await this.getIndexes(table)).some((value) => {
+      const typeMatches = wanted === undefined || (wanted === 'primary' && value.primary) || (wanted === 'unique' && value.unique) || wanted === value.type
+      const indexMatches = typeof index === 'string'
+        ? value.name === index
+        : value.columns.length === index.length && value.columns.every((column, i) => column === index[i])
+      return indexMatches && typeMatches
+    })
+  }
+
+  /** The table's foreign keys (Laravel's getForeignKeys()). */
+  async getForeignKeys(table: string): Promise<ForeignKeyInfo[]> {
+    const rows = (await this.db.execute<Record<string, unknown>>(this.grammar.compileForeignKeys(table))).rows
+    return this.grammar.normalizeForeignKeys(rows)
   }
 
   async enableForeignKeyConstraints(): Promise<void> {

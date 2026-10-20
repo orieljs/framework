@@ -28,6 +28,7 @@ import {
   Kernel,
   minimalPage,
   statusFor,
+  statusText,
   summarizeValidation,
 } from '@orieljs/http'
 import { PipelineServiceProvider } from '@orieljs/pipeline'
@@ -243,8 +244,18 @@ describe('HTML pages', () => {
     app.instance(ViewFactory, views([]).factory)
     const minimal = await get('/teapot')
     expect([minimal.status, minimal.headers.get('content-type'), await minimal.text()]).toEqual([
-      418, 'text/html; charset=utf-8', minimalPage(418, 'Error'),
+      418, 'text/html; charset=utf-8', minimalPage(418, "I'm a teapot"),
     ])
+  })
+
+  test("statusText(): Laravel's own wording, Symfony's for the other 4xx and 5xx statuses, else Error or Server Error", () => {
+    expect([statusText(500), statusText(419), statusText(413), statusText(422)]).toEqual([
+      'Server Error', 'Page Expired', 'Content Too Large', 'Unprocessable Content',
+    ])
+    expect([statusText(418), statusText(451), statusText(501)]).toEqual([
+      "I'm a teapot", 'Unavailable For Legal Reasons', 'Not Implemented',
+    ])
+    expect([statusText(499), statusText(599)]).toEqual(['Error', 'Server Error'])
   })
 
   test('403 pages show the abort message; other pages show the status text', async () => {
@@ -303,6 +314,17 @@ describe('custom rendering', () => {
     expect([(await get('/custom')).status, (await get('/self')).status, (await get('/carry')).status]).toEqual([409, 402, 201])
     expect(seen).toEqual(['custom', 'self', 'carry'])
     expect(consoleError).toHaveBeenCalledTimes(2)
+  })
+
+  test("an error's headers are added to a rendered response whose headers can't change (a fetch() response)", async () => {
+    const { app, router, get } = await setup()
+    const immutable = { toResponse: () => Response.redirect('http://app.test/login', 302) }
+    app.instance(Redirector, { to: () => immutable, guest: () => immutable, back: () => immutable } as unknown as Redirector)
+    router.get('/expired', () => {
+      throw oriel('Authentication', 'Unauthenticated.', { headers: { 'x-reason': 'expired' } })
+    })
+    const response = await get('/expired')
+    expect([response.status, response.headers.get('location'), response.headers.get('x-reason')]).toEqual([302, 'http://app.test/login', 'expired'])
   })
 
   test('render() also accepts the raw Request', async () => {

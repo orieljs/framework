@@ -46,7 +46,7 @@ describe('unique:table,column,except,idColumn', () => {
     expect(db.wheres[0]![0]).toBe('user.email')
   })
 
-  test('Review Focus #2: except excludes the current record (e.g. saving your own unchanged email)', async () => {
+  test('except excludes the current record (e.g. saving your own unchanged email)', async () => {
     boot({ users: [{ id: 1, email: 'ann@example.com' }] })
     const ok = await builtinRules.unique!.validate(
       ctx({ value: 'ann@example.com', parameters: ['users', 'email', '1', 'id'] }),

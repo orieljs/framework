@@ -1,14 +1,18 @@
 import type { MessageBag } from '@orieljs/contracts'
 
 /**
- * A read-only MessageBag over one bag of the flashed validation errors. Http flashes
+ * A MessageBag over one bag of the flashed validation errors (add() changes this bag, not the session). Http flashes
  * `errors: { [bag]: { field: string[] } }`; views read them with `errors().first('email')`.
  */
 export class SessionMessageBag implements MessageBag {
   readonly #messages: Record<string, string[]>
 
   constructor(messages: Record<string, string[]> = {}) {
-    this.#messages = messages
+    this.#messages = { ...messages }
+  }
+
+  add(key: string, message: string): void {
+    this.#messages[key] = [...this.get(key), message]
   }
 
   has(key: string): boolean {

@@ -1,0 +1,19 @@
+Oriel: http://localhost
+
+# Hello!
+
+You are receiving this email because we received a password reset request for your account.
+
+Reset Password: https://example.com/reset/abc?email=a%40b.c
+
+This password reset link will expire in 60 minutes.
+
+If you did not request a password reset, no further action is required.
+
+Regards,
+Oriel
+
+If you're having trouble clicking the "Reset Password" button, copy and paste the URL below
+into your web browser: [https://example.com/reset/abc?email=a%40b.c](https://example.com/reset/abc?email=a%40b.c)
+
+© 2026 Oriel. All rights reserved.

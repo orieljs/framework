@@ -18,9 +18,9 @@ export class EmailVerificationRequest {
     return {}
   }
 
-  authorize(): boolean {
+  async authorize(): Promise<boolean> {
     const request = inject(HttpRequest)
-    const user = request.user<VerifyingUser>()
+    const user = await request.user<VerifyingUser>()
     if (user === undefined || user === null) return false
     const key = typeof user.getKey === 'function' ? user.getKey() : user.getAuthIdentifier()
     const hash = createHash('sha1').update(user.getEmailForVerification()).digest('hex')
@@ -33,7 +33,7 @@ export class EmailVerificationRequest {
 
   /** Marks the signed-in user's email as verified and fires Verified, unless it already was. */
   async fulfill(): Promise<void> {
-    const user = inject(HttpRequest).user<VerifyingUser>()
+    const user = await inject(HttpRequest).user<VerifyingUser>()
     if (user === undefined || user === null || user.hasVerifiedEmail()) return
     await user.markEmailAsVerified()
     const container = currentContainer()

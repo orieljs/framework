@@ -3,6 +3,7 @@ import { Collection } from '@orieljs/collections'
 import type { Builder as QueryBuilder, ColumnRef } from '../../Query/Builder'
 import { formatDateTime } from '../../Query/values'
 import { Builder } from '../Builder'
+import type { EloquentCollection } from '../Collection'
 import { Pivot, type Model } from '../Model'
 import type { Column } from '../types'
 import { Relation } from './Relation'
@@ -20,7 +21,7 @@ export interface SyncChanges {
  * Many-to-many through a pivot table: post.tags() → belongsToMany(Tag) over post_tag (post_id, tag_id).
  * Each related model carries its pivot row as `tag.pivot` (withPivot() adds columns, withTimestamps() the timestamps).
  */
-export class BelongsToMany<R extends Model, P extends Model = Model> extends Relation<R, P, Collection<R>> {
+export class BelongsToMany<R extends Model, P extends Model = Model> extends Relation<R, P, EloquentCollection<R>> {
   protected pivotColumns: string[] = []
   protected pivotTimestamps: [string, string] | undefined
 
@@ -97,13 +98,13 @@ export class BelongsToMany<R extends Model, P extends Model = Model> extends Rel
     return models
   }
 
-  async getResults(): Promise<Collection<R>> {
+  async getResults(): Promise<EloquentCollection<R>> {
     const key = this.getParentKey()
-    return key === null || key === undefined ? new Collection<R>() : this.get()
+    return key === null || key === undefined ? this.getRelated().newCollection<R>() : this.get()
   }
 
   initRelation(models: P[], relation: string): P[] {
-    for (const model of models) model.setRelation(relation, new Collection<R>())
+    for (const model of models) model.setRelation(relation, this.getRelated().newCollection<R>())
     return models
   }
 
@@ -115,7 +116,7 @@ export class BelongsToMany<R extends Model, P extends Model = Model> extends Rel
       if (group) group.push(result)
       else dictionary.set(key, [result])
     }
-    for (const model of models) model.setRelation(relation, new Collection(dictionary.get(String(model.getAttribute(this.parentKey))) ?? []))
+    for (const model of models) model.setRelation(relation, this.getRelated().newCollection(dictionary.get(String(model.getAttribute(this.parentKey))) ?? []))
     return models
   }
 

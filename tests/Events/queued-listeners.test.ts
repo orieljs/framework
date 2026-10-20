@@ -225,3 +225,47 @@ describe('queued listeners (Review Focus #3)', () => {
     })
   })
 })
+
+describe('a unique queued listener (Laravel 13\'s ShouldBeUnique listeners)', () => {
+  const UNIQUE = Symbol.for('oriel:bus.unique')
+  class OrderShipped {
+    constructor(public readonly orderId: number) {}
+  }
+
+  test('uniqueId(event) and the other members, read off the listener at dispatch, travel as the job\'s spec', async () => {
+    class SendShipmentNotification {
+      readonly shouldQueue = true
+      uniqueFor = 3600
+      uniqueId(event: OrderShipped) {
+        return event.orderId
+      }
+      uniqueVia() {
+        return 'redis'
+      }
+      handle(_event: OrderShipped) {}
+    }
+    dispatcher.listen(OrderShipped, SendShipmentNotification)
+    await dispatcher.dispatch(new OrderShipped(7))
+    const job = bus.dispatched[0] as unknown as Record<symbol, unknown>
+    expect(job[UNIQUE]).toEqual({ name: 'SendShipmentNotification', id: '7', for: 3600, via: 'redis' })
+    expect(Object.keys(job)).not.toContain('uniqueId')
+  })
+
+  test('a static uniqueId() counts too; a listener with no unique member carries no spec', async () => {
+    class Once {
+      static uniqueId() {
+        return 'once'
+      }
+      handle() {}
+    }
+    class Plain {
+      readonly shouldQueue = true
+      handle() {}
+    }
+    dispatcher.listen(OrderShipped, Once)
+    dispatcher.listen(OrderShipped, Plain)
+    await dispatcher.dispatch(new OrderShipped(1))
+    expect((bus.dispatched[0] as unknown as Record<symbol, unknown>)[UNIQUE]).toEqual({ name: 'Once', id: 'once' })
+    expect((bus.dispatched[1] as unknown as Record<symbol, unknown>)[UNIQUE]).toBeUndefined()
+  })
+})

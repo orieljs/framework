@@ -63,9 +63,109 @@ export class {{ class }} extends Controller {
 }
 `
 
+/**
+ * make:controller --model (Laravel's controller.model.stub): the resource actions take the model, which route model
+ * binding resolves from the parameter's name. With --requests, store() and update() validate with the generated
+ * form requests ({{ requestImports }}, {{ storeValidated }} and {{ updateValidated }} are empty without it).
+ */
+export const CONTROLLER_STUB_MODEL = `import type { {{ model }} } from '{{ modelImport }}'
+{{ requestImports }}import { Controller } from '{{ controllerImport }}'
+
+export class {{ class }} extends Controller {
+  /** Display a listing of the resource. */
+  async index() {
+    //
+  }
+
+  /** Show the form for creating a new resource. */
+  async create() {
+    //
+  }
+
+  /** Store a newly created resource in storage. */
+  async store() {
+{{ storeValidated }}    //
+  }
+
+  /** Display the specified resource. */
+  async show({{ modelVariable }}: {{ model }}) {
+    //
+  }
+
+  /** Show the form for editing the specified resource. */
+  async edit({{ modelVariable }}: {{ model }}) {
+    //
+  }
+
+  /** Update the specified resource in storage. */
+  async update({{ modelVariable }}: {{ model }}) {
+{{ updateValidated }}    //
+  }
+
+  /** Remove the specified resource from storage. */
+  async destroy({{ modelVariable }}: {{ model }}) {
+    //
+  }
+}
+`
+
+/** make:controller --model --api (Laravel's controller.model.api.stub): no create() or edit(). */
+export const CONTROLLER_STUB_MODEL_API = `import type { {{ model }} } from '{{ modelImport }}'
+{{ requestImports }}import { Controller } from '{{ controllerImport }}'
+
+export class {{ class }} extends Controller {
+  /** Display a listing of the resource. */
+  async index() {
+    //
+  }
+
+  /** Store a newly created resource in storage. */
+  async store() {
+{{ storeValidated }}    //
+  }
+
+  /** Display the specified resource. */
+  async show({{ modelVariable }}: {{ model }}) {
+    //
+  }
+
+  /** Update the specified resource in storage. */
+  async update({{ modelVariable }}: {{ model }}) {
+{{ updateValidated }}    //
+  }
+
+  /** Remove the specified resource from storage. */
+  async destroy({{ modelVariable }}: {{ model }}) {
+    //
+  }
+}
+`
+
+/** make:controller --invokable (Laravel's controller.invokable.stub): route it with Route.get('/x', {{ class }}). */
+export const CONTROLLER_STUB_INVOKABLE = `import { Controller } from '{{ controllerImport }}'
+
+export class {{ class }} extends Controller {
+  /** Handle the incoming request. */
+  async __invoke() {
+    //
+  }
+}
+`
+
 export const MODEL_STUB = `import { Model } from '@orieljs/framework'
 
 export class {{ class }} extends Model {
+  protected override fillable: string[] = []
+}
+`
+
+/** make:model -f (or -a): the model declares its factory's type, as Laravel's `use HasFactory` with its @use tag. */
+export const MODEL_STUB_FACTORY = `import { Model, type HasFactory } from '@orieljs/framework'
+import type {{ factory }} from '{{ factoryImport }}'
+
+export class {{ class }} extends Model {
+  declare static factory: HasFactory<{{ factory }}>
+
   protected override fillable: string[] = []
 }
 `
@@ -79,7 +179,10 @@ export class {{ class }} implements Middleware {
 }
 `
 
-/** FormRequest.rules() is abstract; authorize() overrides its concrete default, so only it keeps `override`. */
+/**
+ * FormRequest.rules() is abstract; authorize() overrides its concrete default, so only it keeps `override`. rules()
+ * has no return type and returns its rules `as const`, so validate() can type the data from them.
+ */
 export const REQUEST_STUB = `import { FormRequest } from '@orieljs/framework'
 
 export class {{ class }} extends FormRequest {
@@ -87,8 +190,9 @@ export class {{ class }} extends FormRequest {
     return true
   }
 
-  rules(): Record<string, string> {
-    return {}
+  /** Get the validation rules that apply to the request. */
+  rules() {
+    return {} as const
   }
 }
 `
@@ -202,8 +306,19 @@ export class {{ class }} extends Mailable implements ShouldQueue {
 }
 `
 
+/** The view make:mail writes for its mailable (Laravel's view.stub): a TSX component rendered by the View layer. */
+export const MAIL_VIEW_STUB = `/** The {{ class }} mail's HTML. The mailable's \`with\` data arrives as props. */
+export default function {{ class }}() {
+  return (
+    <div>
+      <p>The body of your message.</p>
+    </div>
+  )
+}
+`
+
 /** make:notification writes a queued notification (ShouldQueue's marker), like make:mail. */
-export const NOTIFICATION_STUB = `import { MailMessage, Notification } from '@orieljs/framework'
+export const NOTIFICATION_STUB = `import { MailMessage, Notification, url } from '@orieljs/framework'
 import type { Notifiable, ShouldQueue } from '@orieljs/framework/contracts'
 
 export class {{ class }} extends Notification implements ShouldQueue {
@@ -217,12 +332,55 @@ export class {{ class }} extends Notification implements ShouldQueue {
   toMail(_notifiable: Notifiable): MailMessage {
     return new MailMessage()
       .line('The introduction to the notification.')
-      .action('Notification Action', '/')
+      .action('Notification Action', url('/'))
       .line('Thank you for using our application!')
   }
 
   toArray(_notifiable: Notifiable): Record<string, unknown> {
     return {}
+  }
+}
+`
+
+/**
+ * make:policy --model (Laravel's policy.stub): every ability of a resource, typed with the app's User and the model,
+ * denying until it is written. {{ imports }} is one line when the model is the User model itself.
+ */
+export const POLICY_STUB_MODEL = `{{ imports }}
+export class {{ class }} {
+  /** Determine whether the user can view any models. */
+  viewAny(_user: User): boolean {
+    return false
+  }
+
+  /** Determine whether the user can view the model. */
+  view(_user: User, _{{ modelVariable }}: {{ model }}): boolean {
+    return false
+  }
+
+  /** Determine whether the user can create models. */
+  create(_user: User): boolean {
+    return false
+  }
+
+  /** Determine whether the user can update the model. */
+  update(_user: User, _{{ modelVariable }}: {{ model }}): boolean {
+    return false
+  }
+
+  /** Determine whether the user can delete the model. */
+  delete(_user: User, _{{ modelVariable }}: {{ model }}): boolean {
+    return false
+  }
+
+  /** Determine whether the user can restore the model. */
+  restore(_user: User, _{{ modelVariable }}: {{ model }}): boolean {
+    return false
+  }
+
+  /** Determine whether the user can permanently delete the model. */
+  forceDelete(_user: User, _{{ modelVariable }}: {{ model }}): boolean {
+    return false
   }
 }
 `

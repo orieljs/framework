@@ -1,10 +1,7 @@
 import { Component } from '@angular/core'
 import { usePage } from '@orieljs/inertia-angular'
 
-/**
- * The mark and the app's name on a link: `<a brand href="/"></a>` (the welcome page), or to the dashboard once
- * signed in.
- */
+/** The mark and the app's name, on the link it is put on: `<a brand [href]="…"></a>`. */
 @Component({
   selector: 'a[brand]',
   host: { class: 'brand' },

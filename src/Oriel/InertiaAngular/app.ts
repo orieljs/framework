@@ -1,7 +1,8 @@
 import { type ApplicationRef, DOCUMENT, type EnvironmentProviders, inject, type Provider, provideZonelessChangeDetection, signal } from '@angular/core'
 import { createApplication, Title } from '@angular/platform-browser'
-import { config, getInitialPageFromDOM, router, setupProgress, type CreateInertiaAppOptions, type Page, type ProgressOptions } from '@inertiajs/core'
+import { config, createHeadManager, getInitialPageFromDOM, router, setupProgress, type CreateInertiaAppOptions, type Page, type ProgressOptions } from '@inertiajs/core'
 import { INERTIA_APP, InertiaAppComponent } from './app.component.js'
+import { INERTIA_HEAD } from './head.component.js'
 import { INERTIA_PAGE } from './page.js'
 import type { PageComponent, PageModule, PageResolver } from './types.js'
 
@@ -23,9 +24,9 @@ export interface InertiaAppOptions {
   /** Inertia defaults (`form.recentlySuccessfulDuration`, `prefetch.cacheFor`, …). */
   defaults?: CoreOptions['defaults']
   /**
-   * Formats every title the pages set with Angular's `Title.setTitle()`, like Inertia's title callback: for example
-   * `(title) => (title ? title + ' – My App' : 'My App')`. An app's own `Title` provider (in `providers`) replaces
-   * this one and turns the callback off.
+   * Formats every title the pages set with Angular's `Title.setTitle()` or `<o-head title>`, like Inertia's title
+   * callback: for example `(title) => (title ? title + ' – My App' : 'My App')`. An app's own `Title` provider (in
+   * `providers`) replaces this one and turns the callback off for `Title.setTitle()`.
    */
   title?: (title: string) => string
 }
@@ -64,6 +65,8 @@ export async function createInertiaApp(options: InertiaAppOptions = {}): Promise
       { provide: INERTIA_PAGE, useValue: signal<Page>(initialPage) },
       { provide: INERTIA_APP, useValue: { initialComponent, resolveComponent } },
       ...(title === undefined ? [] : [{ provide: Title, useFactory: () => new FormattedTitle(title) }]),
+      // Made when the first <o-head> asks for it, so an app without one keeps its title as it is.
+      { provide: INERTIA_HEAD, useFactory: () => createHeadManager(false, title ?? ((value: string) => value), () => undefined) },
       ...providers,
     ],
   })

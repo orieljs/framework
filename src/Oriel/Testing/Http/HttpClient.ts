@@ -48,6 +48,11 @@ export class HttpClient {
   defaultGuard: string | undefined
   /** Session attributes carried from one request to the next (Laravel keeps one session store per test). */
   session: Record<string, unknown> | undefined
+  /**
+   * withSession() and flushSession() since the last started session: applied to the stored session (the one the
+   * session cookie points to) once the next request starts it, so they win over what it holds, as in Laravel.
+   */
+  sessionChanges: Array<(session: Session) => void> = []
   /** from(url): the session's previous URL for the next request only (Laravel sets it once). */
   previousUrl: string | undefined
   /** Requests whose actingAs users reached the guards (the AuthFactory they went through). */
@@ -88,14 +93,16 @@ export class HttpClient {
     const context: ResponseContext = { request, app: this.app, client: this }
     const result = await scope.run(async () => {
       this.beforeRequest(scope, context)
+      // No StartSession runs here, so the pending withSession()/flushSession() changes apply now, not on a later request.
+      if (context.session !== undefined) this.applyPending(context.session)
       scope.instance(HttpRequest, new IncomingRequest(request))
-      // As the auth middleware does: request().user() then has the session's (or actingAs) user. An app whose
-      // guard can't be built (no user provider) has nobody to find, as before.
+      // As the auth middleware does: the guard has the session's (or actingAs) user before the component runs. An
+      // app whose guard can't be built (no user provider) has nobody to find, as before.
       if (scope.bound(AuthFactory)) {
         try {
           await scope.make(AuthFactory).guard().check()
         } catch {
-          // request().user() stays undefined; Auth calls in the component report the configuration error.
+          // Auth calls in the component, await request().user() among them, report the configuration error.
         }
       }
       return run()
@@ -133,6 +140,7 @@ export class HttpClient {
     const session = this.scopeSession(scope)
     if (session !== undefined) {
       if (this.session !== undefined) session.put(clonePlain(this.session))
+      if (this.sessionChanges.length > 0) this.applyOnStart(session)
       if (this.previousUrl !== undefined) session.setPreviousUrl(this.previousUrl)
       context.session = session
     }
@@ -167,6 +175,22 @@ export class HttpClient {
       if (user === undefined) this.users.delete(guard)
       else this.users.set(guard, user)
     }
+  }
+
+  /** Applies the pending withSession()/flushSession() changes once the session has loaded what it stored. */
+  protected applyOnStart(session: Session): void {
+    const start = session.start.bind(session)
+    session.start = async () => {
+      await start()
+      this.applyPending(session)
+    }
+  }
+
+  /** Applies the pending withSession()/flushSession() changes to the session, once. */
+  protected applyPending(session: Session): void {
+    if (this.sessionChanges.length === 0) return
+    for (const change of this.sessionChanges.splice(0)) change(session)
+    if (!session.has('_token')) session.regenerateToken()
   }
 
   /** The request's (scoped) Session, created now so the carried attributes are in place before StartSession. */

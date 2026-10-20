@@ -6,6 +6,7 @@ import {
   type BodyInit,
   type HeadersInit,
   type RedirectResponse,
+  type RouteArguments,
   type RouteName,
 } from '@orieljs/contracts'
 import { inject } from '@orieljs/container'
@@ -31,9 +32,9 @@ export function response(content?: BodyInit | null, status?: number, headers?: H
   return content === undefined ? factory : factory.make(content, status, headers)
 }
 
-/** The Redirector with its route() typed by the generated route names. */
+/** The Redirector with its route() typed by the generated route names and their parameters. */
 export type TypedRedirector = Omit<Redirector, 'route'> & {
-  route(name: RouteName, parameters?: unknown, status?: number): RedirectResponse
+  route<N extends RouteName>(name: N, ...args: RouteArguments<N, [status?: number]>): RedirectResponse
 }
 
 /** redirect() → the Redirector; redirect('/path', status) → a RedirectResponse. */
@@ -57,8 +58,12 @@ export function url(path?: string, query?: Record<string, unknown>, absolute?: b
   return path === undefined ? generator : generator.to(path, query, absolute)
 }
 
-/** The URL of a named route. */
-export function route(name: RouteName, parameters?: unknown, absolute?: boolean): string {
+/**
+ * The URL of a named route: route('posts.show', post), route('posts.show', { post, page: 2 }). Once `oriel
+ * route:types` has run, the name and the route's parameters are checked.
+ */
+export function route<N extends RouteName>(name: N, ...args: RouteArguments<N>): string {
+  const [parameters, absolute] = args as [parameters?: unknown, absolute?: boolean]
   return inject(UrlGenerator).route(name, parameters, absolute)
 }
 

@@ -1,7 +1,7 @@
 /**
  * The Oriel React adapter: the official @inertiajs/react (createInertiaApp, Link, useForm, Head, Deferred, WhenVisible,
- * InfiniteScroll, Form, router, …) with Oriel's typed client helpers. useForm's Precognition calls (validate(),
- * precognitive forms) are not supported: Oriel has no Precognition middleware.
+ * InfiniteScroll, Form, router, …) with Oriel's typed client helpers. Precognition (`useForm('post', url,
+ * data).validate('title')`, `<Form>`'s validate()) asks routes that have the `precognitive` middleware.
  */
 export * from '@inertiajs/react'
 // Shadows the official usePage (an explicit export wins over `export *`).

@@ -29,3 +29,9 @@ test("declare static factory: HasFactory<F> types Model.factory() as the model's
 test('a model without the declaration keeps the generic Factory', () => {
   expectTypeOf(Post.factory()).toEqualTypeOf<Factory<Post>>()
 })
+
+test('has() and for() take a counted factory, typed or generic', () => {
+  expectTypeOf(Member.factory().has(Member.factory(3))).toEqualTypeOf<MemberFactory>()
+  expectTypeOf(Member.factory().has(Post.factory().count(2), 'posts')).toEqualTypeOf<MemberFactory>()
+  expectTypeOf(Post.factory().count(2).for(Member.factory())).toEqualTypeOf<Factory<Post> & Many>()
+})

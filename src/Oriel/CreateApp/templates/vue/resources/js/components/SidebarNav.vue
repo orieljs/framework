@@ -12,7 +12,7 @@ import NavLink from '@/components/NavLink.vue'
     <NavLink class="nav-link" :href="route('profile.edit')" :current="isCurrentRoute('profile.edit', 'password.edit', 'appearance.edit') && 'true'"><Icon name="settings" />Settings</NavLink>
   </nav>
   <nav aria-label="Resources" class="side-nav-end">
-    <a class="nav-link" href="https://github.com/orieljs/framework#readme"><Icon name="docs" />Documentation</a>
-    <a class="nav-link" href="https://github.com/orieljs/framework"><Icon name="repository" />Repository</a>
+    <a class="nav-link" href="https://orieljs.vercel.app/docs"><Icon name="docs" />Documentation</a>
+    <a class="nav-link" href="https://www.npmjs.com/package/@orieljs/framework"><Icon name="repository" />Repository</a>
   </nav>
 </template>

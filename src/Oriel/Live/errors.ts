@@ -57,3 +57,46 @@ export class InvalidLiveRequestError extends LiveError {
   override readonly kind: ErrorKind = 'Http'
   override readonly status: number = 400
 }
+
+/** An upload or preview URL whose signature is missing, wrong or expired (Livewire's 401). Nothing is read or stored. */
+export class InvalidUploadSignatureError extends LiveError {
+  override readonly name: string = 'InvalidUploadSignatureError'
+  override readonly kind: ErrorKind = 'Http'
+  override readonly status: number = 401
+
+  constructor() {
+    super('')
+  }
+}
+
+/** A preview of a temporary upload that is no longer on the disk (cleaned up, or stored and deleted). */
+export class TemporaryFileNotFoundError extends LiveError {
+  override readonly name: string = 'TemporaryFileNotFoundError'
+  override readonly kind: ErrorKind = 'Http'
+  override readonly status: number = 404
+
+  constructor(filename: string) {
+    super(`Unable to find the temporary upload [${filename}].`)
+  }
+}
+
+/** temporaryUrl() on an upload whose type has no preview (live.temporary_file_upload.preview_mimes). */
+export class FileNotPreviewableError extends LiveError {
+  override readonly name: string = 'FileNotPreviewableError'
+
+  constructor(extension: string) {
+    super(`File with extension "${extension}" is not previewable. See the live.temporary_file_upload.preview_mimes config.`)
+  }
+}
+
+/** The errors an upload came back with (`_uploadErrored`): the component re-renders with them on the property. */
+export class UploadValidationError extends LiveError {
+  override readonly name: string = 'UploadValidationError'
+  override readonly kind: ErrorKind = 'Validation'
+  override readonly status: number = 422
+  readonly errorBag: string = 'default'
+
+  constructor(readonly errors: Record<string, string[]>) {
+    super('The upload failed.')
+  }
+}

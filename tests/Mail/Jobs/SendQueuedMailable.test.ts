@@ -1,7 +1,8 @@
+import { createHash } from 'node:crypto'
 import { BusDispatcher as BusDispatcherToken, type BusDispatcher, type Job, type Mailable } from '@orieljs/contracts'
 import { Container } from '@orieljs/container'
 import { QueuedMailSender, SendQueuedMailable, SHOULD_QUEUE } from '@orieljs/mail'
-import { afterEach, expect, test, vi } from 'vitest'
+import { afterEach, describe, expect, test, vi } from 'vitest'
 
 afterEach(() => Container.setInstance(undefined))
 
@@ -124,4 +125,52 @@ test("retryUntil() and middleware() return the mailable's values, or nothing whe
   const plain = new SendQueuedMailable(undefined, mailable)
   expect(plain.retryUntil()).toBeUndefined()
   expect(plain.middleware()).toEqual([])
+})
+
+describe('the uniqueness of the mailable (Bus\'s Symbol.for(\'oriel:bus.unique\'))', () => {
+  const UNIQUE = Symbol.for('oriel:bus.unique')
+  const specOf = (job: SendQueuedMailable) => (job as unknown as Record<symbol, unknown>)[UNIQUE]
+
+  class WeeklyDigest implements Mailable {
+    constructor(readonly week: number) {}
+    uniqueId() {
+      return this.week
+    }
+    async envelope() {
+      return {}
+    }
+    async content() {
+      return {}
+    }
+  }
+
+  test('a mailable with uniqueId() is locked under its own class and id, and a sha1 of the to, cc and bcc recipients', () => {
+    const sha1 = (text: string) => createHash('sha1').update(text).digest('hex')
+    expect(specOf(new SendQueuedMailable(undefined, new WeeklyDigest(41)))).toEqual({ name: 'WeeklyDigest', id: '41' })
+    expect(specOf(new SendQueuedMailable(undefined, new WeeklyDigest(41), [], [], []))).toEqual({ name: 'WeeklyDigest', id: '41' })
+    expect(specOf(new SendQueuedMailable(undefined, new WeeklyDigest(41), [{ address: 'ann@example.com' }, { address: 'bo@example.com' }]))).toEqual({
+      name: 'WeeklyDigest',
+      id: `41:${sha1('{"to":["ann@example.com","bo@example.com"],"cc":[],"bcc":[]}')}`,
+    })
+    const job = new SendQueuedMailable(undefined, new WeeklyDigest(41), [{ address: 'orders@example.com' }], [{ address: 'ann@example.com' }], [{ address: 'bo@example.com' }])
+    expect(specOf(job)).toEqual({
+      name: 'WeeklyDigest',
+      id: `41:${sha1('{"to":["orders@example.com"],"cc":["ann@example.com"],"bcc":["bo@example.com"]}')}`,
+    })
+  })
+
+  test('uniqueFor, uniqueUntilProcessing and uniqueVia() are read at dispatch; none of them means not unique', () => {
+    const tuned = Object.assign(new WeeklyDigest(1), { uniqueFor: () => 3600, uniqueUntilProcessing: true, uniqueVia: () => 'redis' })
+    expect(specOf(new SendQueuedMailable(undefined, tuned))).toEqual({ name: 'WeeklyDigest', id: '1', for: 3600, untilProcessing: true, via: 'redis' })
+    expect(specOf(new SendQueuedMailable(undefined, Object.assign(new WeeklyDigest(1), { uniqueId: undefined, uniqueFor: 60 })))).toEqual({
+      name: 'WeeklyDigest',
+      id: '',
+      for: 60,
+    })
+    expect(specOf(new SendQueuedMailable(undefined, mailable))).toBeUndefined()
+  })
+
+  test('the spec is symbol-keyed, so the payload never sees it', () => {
+    expect(Object.keys(new SendQueuedMailable(undefined, new WeeklyDigest(41)))).toEqual(['mailerName', 'mailable', 'to', 'cc', 'bcc'])
+  })
 })

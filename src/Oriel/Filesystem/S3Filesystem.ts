@@ -24,10 +24,20 @@ export interface S3ClientLike {
 
 export interface S3DiskConfig {
   bucket: string
+  /** The bucket's region, for `url()`'s host. Default: us-east-1, as the client's. */
+  region?: string
   /** Public base URL for `url()`, e.g. a CloudFront domain. Falls back to the S3 virtual-hosted URL. */
   url?: string
   endpoint?: string
   usePathStyleEndpoint?: boolean
+}
+
+/** A key as the SDK puts it in an object's URL: each segment encoded per RFC 3986 (also `!'()*`), the slashes kept. */
+function encodeKey(key: string): string {
+  return key
+    .split('/')
+    .map((segment) => encodeURIComponent(segment).replace(/[!'()*]/g, (char) => `%${char.charCodeAt(0).toString(16).toUpperCase()}`))
+    .join('/')
 }
 
 const isNotFound = (error: unknown): boolean => {
@@ -201,12 +211,19 @@ export class S3Filesystem implements Filesystem {
     }
   }
 
+  /**
+   * The object's public URL, as the SDK builds it (Flysystem's getObjectUrl()): the key encoded, on the configured
+   * `url`, else on the endpoint or the region's S3 host, with the bucket as a subdomain or, path-style, in the path.
+   * Laravel leaves the key unencoded on a configured `url`; here it is encoded there too. Only the join onto a
+   * configured `url` trims a leading slash, as Laravel does; elsewhere the key is kept as `put()` stores it.
+   */
   url(path: string): string {
-    if (this.config.url) return `${this.config.url.replace(/\/+$/, '')}/${path.replace(/^\/+/, '')}`
-    const endpoint = this.config.endpoint ?? 'https://s3.amazonaws.com'
+    if (this.config.url) return `${this.config.url.replace(/\/+$/, '')}/${encodeKey(path.replace(/^\/+/, ''))}`
+    const key = encodeKey(path)
+    const endpoint = (this.config.endpoint ?? `https://s3.${this.config.region ?? 'us-east-1'}.amazonaws.com`).replace(/\/+$/, '')
     return this.config.usePathStyleEndpoint
-      ? `${endpoint.replace(/\/+$/, '')}/${this.config.bucket}/${path}`
-      : `${endpoint.replace(/^https?:\/\//, (proto) => `${proto}${this.config.bucket}.`)}/${path}`
+      ? `${endpoint}/${this.config.bucket}/${key}`
+      : `${endpoint.replace(/^https?:\/\//, (proto) => `${proto}${this.config.bucket}.`)}/${key}`
   }
 
   async temporaryUrl(path: string, expiresAt: Date): Promise<string> {

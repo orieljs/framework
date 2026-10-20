@@ -9,7 +9,8 @@ export type BlueprintCommand =
   | { name: 'foreign'; foreign: ForeignKeyDefinition }
   | { name: 'dropColumn'; columns: string[] }
   | { name: 'renameColumn'; from: string; to: string }
-  | { name: 'dropPrimary' | 'dropUnique' | 'dropIndex' | 'dropForeign'; index: string }
+  | { name: 'dropPrimary' | 'dropUnique' | 'dropIndex'; index: string }
+  | { name: 'dropForeign'; index: string; columns?: string[] }
   | { name: 'rename'; to: string }
   | { name: 'drop' | 'dropIfExists' }
 
@@ -246,8 +247,10 @@ export class Blueprint {
     this.commands.push({ name: 'dropIndex', index: this.indexNameFor('index', index) })
   }
 
+  /** By name, or by columns (the conventional name; SQLite needs the columns, it doesn't keep foreign key names). */
   dropForeign(index: string | string[]): void {
-    this.commands.push({ name: 'dropForeign', index: this.indexNameFor('foreign', index) })
+    const columns = Array.isArray(index) ? [...index] : undefined
+    this.commands.push({ name: 'dropForeign', index: this.indexNameFor('foreign', index), ...(columns ? { columns } : {}) })
   }
 
   /** Drops the foreign key on the column, then the column. */
@@ -286,6 +289,16 @@ export class Blueprint {
   }
 
   // ---------------------------------------------------------------- helpers
+
+  /** The columns this blueprint adds (not the ones change() redefines). */
+  addedColumns(): ColumnDefinition[] {
+    return this.columns.filter((column) => !column.attributes.change)
+  }
+
+  /** The existing columns change() redefines (on a table being created, every column is added instead). */
+  changedColumns(): ColumnDefinition[] {
+    return this.creating ? [] : this.columns.filter((column) => column.attributes.change === true)
+  }
 
   /** Laravel's default index name: {table}_{columns}_{type}, lowercased, with - and . replaced by _. */
   createIndexName(type: IndexType | 'foreign', columns: string[]): string {

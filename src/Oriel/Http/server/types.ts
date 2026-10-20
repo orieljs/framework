@@ -65,10 +65,15 @@ export async function handleSafely(app: Application, request: Request, publicPat
   }
 }
 
-/** SIGINT/SIGTERM → close() → process.exit(0). The listeners go away when the server closes. */
-export function exitOnSignals(close: () => Promise<void>, closed: Promise<void>): void {
+/**
+ * SIGINT/SIGTERM → close() → app.shutdown() (database pools, Redis clients, log files) → process.exit(0). The
+ * listeners go away when the server closes.
+ */
+export function exitOnSignals(close: () => Promise<void>, closed: Promise<void>, app: Application): void {
   const onSignal = () => {
-    void close().then(() => process.exit(0))
+    void close()
+      .then(() => app.shutdown())
+      .then(() => process.exit(0))
   }
   process.once('SIGINT', onSignal)
   process.once('SIGTERM', onSignal)

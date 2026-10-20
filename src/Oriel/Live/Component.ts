@@ -1,4 +1,14 @@
-import { LiveManager, UrlGenerator, ValidationFactory, type Class, type MessageBag, type Rules } from '@orieljs/contracts'
+import {
+  LiveManager,
+  UrlGenerator,
+  ValidationFactory,
+  type Class,
+  type InferValidatedType,
+  type MessageBag,
+  type RouteArguments,
+  type RouteName,
+  type Rules,
+} from '@orieljs/contracts'
 import { inject } from '@orieljs/container'
 import { LiveError } from './errors'
 import { forgetComputed } from './metadata'
@@ -44,16 +54,28 @@ export function isComponentClass(value: unknown): value is Class<Component> {
 export class ErrorBag implements MessageBag {
   constructor(private readonly messages: Record<string, string[]>) {}
 
+  /** The field's own messages: a field named `constructor` or `toString` doesn't reach Object's. */
+  #own(key: string): string[] | undefined {
+    return Object.hasOwn(this.messages, key) ? this.messages[key] : undefined
+  }
+
+  /** Adds to the component's errors, as addError() does. */
+  add(key: string, message: string): void {
+    const messages = this.#own(key)
+    if (messages !== undefined) messages.push(message)
+    else Object.defineProperty(this.messages, key, { value: [message], enumerable: true, writable: true, configurable: true })
+  }
+
   has(key: string): boolean {
-    return (this.messages[key]?.length ?? 0) > 0
+    return (this.#own(key)?.length ?? 0) > 0
   }
 
   first(key?: string): string | undefined {
-    return key === undefined ? this.all()[0] : this.messages[key]?.[0]
+    return key === undefined ? this.all()[0] : this.#own(key)?.[0]
   }
 
   get(key: string): string[] {
-    return [...(this.messages[key] ?? [])]
+    return [...(this.#own(key) ?? [])]
   }
 
   all(): string[] {
@@ -109,6 +131,13 @@ export abstract class Component {
   static layout?: string
   /** The page title passed to the layout as `title`. */
   static title?: string
+  /**
+   * Livewire's #[Lazy]: every embed (and the full page) renders the placeholder first and mounts once the browser shows
+   * it. `<Live component={…} lazy={false} />` mounts one at once. The placeholder is the component's
+   * `placeholder(params)` method (TSX), else the `live.lazy_placeholder` view, else an empty `<div>`: give it the root
+   * element the component renders.
+   */
+  static lazy?: boolean
   /** Static fallbacks for runtimes without decorators: { event: 'method' }, locked names, computed getter names. */
   static listeners?: Record<string, string>
   static locked?: string[]
@@ -139,18 +168,24 @@ export abstract class Component {
     else delete state.redirectUsingNavigate
   }
 
-  redirectRoute(name: string, parameters?: unknown, options: { navigate?: boolean } = {}): void {
+  /**
+   * redirect() to a named route: `this.redirectRoute('posts.show', post, { navigate: true })`. Once `oriel
+   * route:types` has run, the name and the route's parameters are checked, as route()'s are.
+   */
+  redirectRoute<N extends RouteName>(name: N, ...args: RouteArguments<N, [options?: { navigate?: boolean }]>): void {
+    const [parameters, options = {}] = args as [parameters?: unknown, options?: { navigate?: boolean }]
     this.redirect(inject(UrlGenerator).route(name, parameters), options)
   }
 
   /**
-   * Validates the public state. On success clears the error bag and returns the validated data; on failure fills the
-   * error bag and throws (the rest of the action is skipped and the component re-renders with `errors`).
+   * Validates the public state. On success clears the error bag and returns the validated data, typed from the rules
+   * (`await this.validate({ title: 'required|string' })` is `{ title: string }`); on failure fills the error bag and
+   * throws (the rest of the action is skipped and the component re-renders with `errors`).
    */
-  async validate<T = Record<string, unknown>>(rules: Rules, messages?: Record<string, string>, attributes?: Record<string, string>): Promise<T> {
+  async validate<const R extends Rules>(rules: R, messages?: Record<string, string>, attributes?: Record<string, string>): Promise<InferValidatedType<R>> {
     const validator = inject(ValidationFactory).make(Object.fromEntries(Object.entries(this)), rules, messages, attributes)
     try {
-      const data = await validator.validated<T>()
+      const data = await validator.validated<InferValidatedType<R>>()
       stateOf(this).errors = {}
       return data
     } catch (error) {
@@ -161,7 +196,7 @@ export abstract class Component {
   }
 
   addError(key: string, message: string): void {
-    ;(stateOf(this).errors[key] ??= []).push(message)
+    this.errors.add(key, message)
   }
 
   /** Clears every error, or only those of `keys`. */

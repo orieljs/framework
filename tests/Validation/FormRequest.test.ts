@@ -38,7 +38,7 @@ class AdminOnlyRequest extends FormRequest {
 describe('FormRequest.validate() (static, called on the subclass)', () => {
   test('returns only the validated keys when authorize() and rules() both pass', async () => {
     boot({ title: 'Hello world', extra: 'ignored' })
-    const data = await StorePostRequest.validate<{ title: string }>()
+    const data = await StorePostRequest.validate()
     expect(data).toEqual({ title: 'Hello world' })
   })
 
@@ -75,6 +75,19 @@ describe('FormRequest.validate() (static, called on the subclass)', () => {
     await expect(CustomRequest.validate()).rejects.toMatchObject({
       errors: { email: ['Give us your email!'] },
     })
+  })
+
+  test('rules() may be async, to await something first (the signed-in user)', async () => {
+    class ProfileUpdateRequest extends FormRequest {
+      async rules() {
+        const user = await new Promise<{ id: number }>((resolve) => setTimeout(() => resolve({ id: 7 }), 1))
+        return { email: ['required', 'email'], id: ['required', `in:${user.id}`] } as const
+      }
+    }
+    boot({ email: 'ann@example.com', id: 7 })
+    expect(await ProfileUpdateRequest.validate()).toEqual({ email: 'ann@example.com', id: 7 })
+    boot({ email: 'ann@example.com', id: 8 })
+    await expect(ProfileUpdateRequest.validate()).rejects.toMatchObject({ errors: { id: ['The selected id is invalid.'] } })
   })
 
   test('default authorize()/messages()/attributes() require no override', async () => {

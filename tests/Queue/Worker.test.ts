@@ -292,6 +292,40 @@ describe('stopping', () => {
     expect(log).toEqual(['restart broadcast'])
   })
 
+  test('a cache outage during the restart check is reported once and the worker keeps working', async () => {
+    const cache = new FakeCache()
+    container.instance(CacheManager, cache)
+    const reported: unknown[] = []
+    container.instance(ExceptionHandler, { report: async (error: unknown) => void reported.push(error), shouldReport: () => true, render: async () => new Response() })
+    const get = vi.spyOn(cache, 'get')
+    get.mockRejectedValue(new Error('cache down'))
+    for (const name of ['one', 'two', 'three']) await manager.push(new Greet(name))
+    expect(await worker.daemon('database', 'default', options())).toBe(0)
+    expect(log).toEqual(['hello one', 'hello two', 'hello three'])
+    expect(reported.map((error) => (error as Error).message)).toEqual(['cache down'])
+    expect(events).toContain('exception cache down')
+  })
+
+  test('once the cache is back, its first value is the baseline, and a later queue:restart still stops the worker', async () => {
+    const cache = new FakeCache()
+    container.instance(CacheManager, cache)
+    await cache.forever(RESTART_CACHE_KEY, 1000) // an old broadcast, from before this worker started
+    const get = vi.spyOn(cache, 'get')
+    get.mockRejectedValueOnce(new Error('cache down')) // the read when the worker starts
+    class Restarter {
+      async handle() {
+        await cache.forever(RESTART_CACHE_KEY, Date.now())
+        log.push('restart broadcast')
+      }
+    }
+    await manager.push(new Greet('one'))
+    await manager.push(new Greet('two'))
+    await manager.push(new Restarter())
+    await manager.push(new Greet('never'))
+    expect(await worker.daemon('database', 'default', options({ stopWhenEmpty: false }))).toBe(0)
+    expect(log).toEqual(['hello one', 'hello two', 'restart broadcast'])
+  })
+
   test('SIGTERM finishes the current job, then exits 0', async () => {
     class Signals {
       handle() {

@@ -63,7 +63,7 @@ export async function main(context: MainContext): Promise<number> {
     await createApp({ ...choices, pm, kitsDir, packagesDir }, context.run ?? runProcess, { step: (m) => p.log.step(m), warn: (m) => p.log.warn(m) })
     const manifest = JSON.parse(readFileSync(join(choices.dir, 'package.json'), 'utf8')) as Manifest
     const build = manifest.scripts?.build
-    const steps = nextSteps({ dir: choices.dir, pm, install: choices.install, build: typeof build === 'string', ssr: build?.includes('--ssr') === true }, context.cwd)
+    const steps = nextSteps({ dir: choices.dir, pm, install: choices.install, build: typeof build === 'string' }, context.cwd)
     p.note(steps.join('\n'), 'Next steps')
     p.outro(`Your ${choices.kit} app is ready.`)
     return 0

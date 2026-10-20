@@ -79,6 +79,33 @@ describe('Rule.password()', () => {
     })
   })
 
+  test('mixedCase needs an upper and a lower case letter on one line, as its pattern does', async () => {
+    const rule = PasswordRule.min(1).mixedCase()
+    const mixed = { password: ['The password field must contain at least one uppercase and one lowercase letter.'] }
+    for (const password of ['aB', 'Ab', '1a-B', 'éÉ', 'ab\u{1D400}', 'a b C', 'x\nyZ']) {
+      expect(await validate({ password }, { password: [rule] }), JSON.stringify(password)).toEqual({})
+    }
+    for (const password of ['ab', 'AB', '1234', 'ß-ü', 'a\nB', 'A\rb', 'a\u2028B', 'B\u2029a', 'ab\nCD']) {
+      expect(await validate({ password }, { password: [rule] }), JSON.stringify(password)).toEqual(mixed)
+    }
+  })
+
+  test('mixedCase answers a long password in one case at once', async () => {
+    const rule = PasswordRule.min(8).mixedCase()
+    const started = performance.now()
+    expect(await validate({ password: 'a'.repeat(2500) }, { password: [rule] })).toEqual({
+      password: ['The password field must contain at least one uppercase and one lowercase letter.'],
+    })
+    expect(await validate({ password: `${'a'.repeat(2500)}B` }, { password: [rule] })).toEqual({})
+    expect(performance.now() - started).toBeLessThan(1000)
+  }, 120_000)
+
+  test("its messages use the field's custom attribute name, as a built-in rule's do", async () => {
+    const validator = new ValidationFactoryImpl().make({ pw: 'short' }, { pw: [Rule.password()] } as never, {}, { pw: 'new password' })
+    await validator.passes()
+    expect(validator.errors().toObject()).toEqual({ pw: ['The new password field must be at least 8 characters.'] })
+  })
+
   test('PasswordRule.defaults() sets what Rule.password() returns (a fresh copy each time)', async () => {
     PasswordRule.defaults(() => PasswordRule.min(12).numbers())
     expect(await validate({ password: 'abcdefghijk1' }, { password: [Rule.password()] })).toEqual({})

@@ -1,7 +1,7 @@
 <script lang="ts">
   import { page } from '@orieljs/inertia-svelte'
 
-  // The mark and the app's name, linking to href (the welcome page, or the dashboard once signed in).
+  // The mark and the app's name, as a link to href.
   let { href }: { href: string } = $props()
 </script>
 

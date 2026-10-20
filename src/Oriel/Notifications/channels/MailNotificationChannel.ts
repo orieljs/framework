@@ -7,6 +7,7 @@ import {
   type NotificationChannel,
 } from '@orieljs/contracts'
 import { currentContainer } from '@orieljs/container'
+import { Str } from '@orieljs/support'
 import { MailUnavailableError, UnrenderableNotificationMailError } from '../errors'
 import { MailMessage } from '../MailMessage'
 
@@ -53,21 +54,24 @@ function toMailMessage(result: unknown, notificationName: string): MailMessage {
 
 /**
  * Wraps a MailMessage as a Mailable, so it can go through MailManager.sendNow() without a View: the default template's
- * HTML goes in `htmlString` and its plain-text twin in `textString`.
+ * HTML goes in `htmlString` and its plain-text twin in `textString`. Without subject(), the subject is the
+ * notification's class name in words (`InvoicePaid` → "Invoice Paid"), as Laravel's MailChannel names it.
  */
-function mailableFromMessage(message: MailMessage, fallbackTo: MailRecipient[]): Mailable {
+function mailableFromMessage(message: MailMessage, fallbackTo: MailRecipient[], notificationName: string): Mailable {
   return {
     envelope: async () => ({
-      subject: message.subjectLine ?? '',
+      subject: message.subjectLine || Str.title(Str.snake(notificationName, ' ')),
       to: message.toAddresses.length > 0 ? message.toAddresses : fallbackTo,
       cc: message.ccAddresses,
       bcc: message.bccAddresses,
+      replyTo: message.replyToAddresses,
       from: message.fromAddress,
     }),
     content: async () => {
       const rendered = message.render()
       return { htmlString: rendered.html, textString: rendered.text }
     },
+    attachments: async () => message.attachments,
   }
 }
 
@@ -85,7 +89,7 @@ export class MailNotificationChannel implements NotificationChannel {
     // Matches Laravel's MailChannel: with no route and no Mailable to supply its own recipients, there's nothing to send.
     if (to.length === 0 && !isMailable(result)) return
 
-    const mailable = isMailable(result) ? result : mailableFromMessage(toMailMessage(result, notification.constructor.name), to)
+    const mailable = isMailable(result) ? result : mailableFromMessage(toMailMessage(result, notification.constructor.name), to, notification.constructor.name)
     const container = currentContainer()
     if (!container?.bound(MailManagerToken)) throw new MailUnavailableError()
     // sendNow(), as Laravel's MailChannel sends: a queueable Mailable returned from toMail() is delivered here, not

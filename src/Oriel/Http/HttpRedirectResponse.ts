@@ -1,7 +1,7 @@
-import type { Cookie, HeadersInit, RedirectResponse } from '@orieljs/contracts'
+import type { Cookie, HeadersInit, MessageBag, RedirectResponse } from '@orieljs/contracts'
 import { currentRequest, optionalCookieJar, optionalSession } from './context'
 
-type ErrorsInput = Record<string, string | string[]> | { toObject(): Record<string, string[]> }
+type ErrorsInput = Record<string, string | string[]> | MessageBag
 
 /** A Set-Cookie value. `minutes` 0 is a session cookie; a negative value deletes the cookie. */
 function serializeCookie(cookie: Cookie): string {
@@ -44,7 +44,7 @@ export class HttpRedirectResponse implements RedirectResponse {
     if (session === undefined) return this
     const source =
       typeof (errors as { toObject?: unknown }).toObject === 'function'
-        ? (errors as { toObject(): Record<string, string[]> }).toObject()
+        ? (errors as MessageBag).toObject()
         : (errors as Record<string, string | string[]>)
     const normalized = Object.fromEntries(
       Object.entries(source).map(([field, messages]) => [field, Array.isArray(messages) ? [...messages] : [messages]]),

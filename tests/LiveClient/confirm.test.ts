@@ -86,7 +86,7 @@ describe('o:confirm', () => {
     expect(log()).toBe('inner,row')
   })
 
-  test('the modifiers are checked first: a key that does not match asks nothing; a dismissal spends -once, as in Livewire', async () => {
+  test('the modifiers are checked first: a key that does not match asks nothing', async () => {
     await open()
     const confirm = confirmAnswers(false, true)
     key($('#key'), 'a')
@@ -95,12 +95,30 @@ describe('o:confirm', () => {
     await Live.settled()
     expect(confirm).toHaveBeenCalledOnce()
     expect(server.updates).toHaveLength(0)
+  })
 
-    const once = confirmAnswers(false, true)
+  test('-once is used up by the action, not by a dismissed dialog', async () => {
+    await open()
+    const confirm = confirmAnswers(false, true, true)
     await click('#once')
-    await click('#once')
-    expect(once).toHaveBeenCalledOnce()
     expect(server.updates).toHaveLength(0)
+    await click('#once')
+    expect(server.updates).toHaveLength(1)
+    expect(log()).toBe('once')
+    await click('#once')
+    expect(confirm).toHaveBeenCalledTimes(2)
+    expect(server.updates).toHaveLength(1)
+  })
+
+  test('-once with a prompt: a wrong answer leaves the action for the next try', async () => {
+    await open()
+    const prompt = promptAnswers('delete', 'DELETE', 'DELETE')
+    await click('#typed-once')
+    await click('#typed-once')
+    await click('#typed-once')
+    expect(prompt).toHaveBeenCalledTimes(2)
+    expect(server.updates).toHaveLength(1)
+    expect(log()).toBe('typed-once')
   })
 
   test('a -window directive asks too', async () => {

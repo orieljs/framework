@@ -18,8 +18,8 @@ function isNoExcept(except: unknown): boolean {
 }
 
 /**
- * Shared query shape behind both `unique`/`exists` string rules and `Rule.unique()`/`Rule.exists()` (Review Focus
- * #2): resolve DatabaseManager, filter table/column on value, optionally exclude a record by idColumn/except, and
+ * Shared query shape behind both `unique`/`exists` string rules and `Rule.unique()`/`Rule.exists()`:
+ * resolve DatabaseManager, filter table/column on value, optionally exclude a record by idColumn/except, and
  * report whether any row matches. Kept in one place so a future fix to this path can't miss one of the two callers.
  */
 export async function matchingRecordExists(

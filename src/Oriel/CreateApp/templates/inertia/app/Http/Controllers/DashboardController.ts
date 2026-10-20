@@ -6,6 +6,8 @@ import { Controller } from './Controller'
 export class DashboardController extends Controller {
   /** Show the dashboard: the Getting started checklist and the app's details in the local environment. */
   async __invoke() {
-    return inertia('Dashboard', { gettingStarted: await GettingStarted.for(request().user<User>()!) })
+    const user = (await request().user<User>())!
+
+    return inertia('Dashboard', { gettingStarted: await GettingStarted.for(user) })
   }
 }

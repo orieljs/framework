@@ -1,4 +1,5 @@
 import {
+  AuthFactory,
   CurrentRoute,
   FilesystemManager,
   Session,
@@ -60,15 +61,36 @@ describe('route, session, user and validate', () => {
     expect(r.routeIs('posts.*')).toBe(false)
   })
 
-  test('session() resolves the scoped Session; user() uses the resolver set by auth', () => {
+  test('session() resolves the scoped Session; user() uses the resolver set by auth', async () => {
     const root = new Container()
     const session = new MemorySession()
     root.scoped(Session, () => session)
     const r = request()
     expect(root.createScope().run(() => r.session())).toBe(session)
-    expect(r.user()).toBeUndefined()
+    expect(await r.user()).toBeUndefined()
     r.setUserResolver((guard) => ({ name: 'Ann', guard }))
-    expect(r.user('token')).toEqual({ name: 'Ann', guard: 'token' })
+    expect(await r.user('token')).toEqual({ name: 'Ann', guard: 'token' })
+    r.setUserResolver(async (guard) => ({ name: 'Bea', guard }))
+    expect(await r.user()).toEqual({ name: 'Bea', guard: undefined })
+  })
+
+  test('user() with no resolver set resolves the user lazily through the scope\'s guard, default or named', async () => {
+    const root = new Container()
+    const asked: Array<string | undefined> = []
+    root.instance(AuthFactory, {
+      guard: (name?: string) => ({ user: async () => (asked.push(name), name === 'admin' ? undefined : { name: 'Ann', guard: name }) }),
+    } as unknown as AuthFactory)
+    const r = request()
+    const scope = root.createScope()
+    expect(await scope.run(() => r.user())).toEqual({ name: 'Ann', guard: undefined })
+    expect(await scope.run(() => r.user('token'))).toEqual({ name: 'Ann', guard: 'token' })
+    expect(await scope.run(() => r.user('admin'))).toBeUndefined()
+    expect(asked).toEqual([undefined, 'token', 'admin'])
+  })
+
+  test('user() is undefined when the app has no auth', async () => {
+    const r = request()
+    expect(await new Container().createScope().run(() => r.user())).toBeUndefined()
   })
 
   test('validate() passes all() to the ValidationFactory and returns validated()', async () => {
@@ -86,7 +108,7 @@ describe('route, session, user and validate', () => {
       body: JSON.stringify({ title: 'Hi' }),
       headers: { 'content-type': 'application/json' },
     }).load()
-    const data = await root.run(() => r.validate<{ title: string }>({ title: 'required' }, { required: 'Needed' }, { title: 'Title' }))
+    const data = await root.run(() => r.validate({ title: 'required' }, { required: 'Needed' }, { title: 'Title' }))
     expect(data).toEqual({ title: 'Hi' })
     expect(seen).toEqual([[{ page: '1', title: 'Hi' }, { title: 'required' }, { required: 'Needed' }, { title: 'Title' }]])
   })

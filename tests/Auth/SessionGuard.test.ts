@@ -231,15 +231,15 @@ describe('AuthManager', () => {
     expect(await app.run(() => auth.id())).toBeUndefined()
   })
 
-  test('installs the request user resolver: request.user() is sync after the guard resolved the user', async () => {
+  test('installs the request user resolver: await request.user() asks the scope\'s guard, the default or a named one', async () => {
     await createUser()
     const app = makeApp()
     const { scope, req, auth } = await request(app)
     await scope.run(async () => {
-      expect(req.user()).toBeUndefined()
+      expect(await req.user()).toBeUndefined()
       await auth.loginUsingId(1)
-      expect((req.user() as User).getAttribute('name')).toBe('Ann')
-      expect(req.user('admin')).toBeUndefined()
+      expect(((await req.user()) as User).getAttribute('name')).toBe('Ann')
+      expect(await req.user('admin')).toBeUndefined()
     })
   })
 
@@ -275,5 +275,17 @@ describe('AuthManager', () => {
     const auth = app.make(AuthManager)
     expect(() => auth.createUserProvider()).toThrow('Authentication user provider [users] has no model: set auth.providers.users.model.')
     expect(() => auth.createUserProvider('admins')).toThrow('Authentication user provider [admins] is not defined.')
+  })
+
+  test('without a user model the guard is still built: a guest is nobody, and a lookup throws the missing model', async () => {
+    const app = makeApp({ providers: { users: { driver: 'eloquent' } } })
+    const { scope, req, auth } = await request(app)
+    await scope.run(async () => {
+      expect(await auth.user()).toBeUndefined()
+      expect(await req.user()).toBeUndefined()
+      await expect(auth.attempt({ email: 'ann@example.com', password: 'secret' })).rejects.toThrow(
+        'Authentication user provider [users] has no model: set auth.providers.users.model.',
+      )
+    })
   })
 })

@@ -9,7 +9,8 @@ const choices: { value: 'light' | 'dark' | 'system'; label: string; icon: IconNa
 
 /**
  * The Light / Dark / System switch: icons in the top bar (named "Light theme", ...), words on Settings → Appearance.
- * The current choice is the pressed button; resources/js/app.ts handles the clicks (data-appearance).
+ * The current choice is the pressed button. A click is handled in the browser, through the button's data-appearance:
+ * the page's script calls setAppearance() with it and presses the matching buttons.
  */
 export default function AppearanceSwitch({ icons = false }: { icons?: boolean }) {
   const current = appearance()

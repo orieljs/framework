@@ -20,5 +20,12 @@ export class LogServiceProvider extends ServiceProvider {
       'logging',
     )
     this.app.singleton(LogManagerToken, (container) => new LogManager(container))
+    // At the end of the process: write out and close the log files. Shutdown callbacks run newest first, so this
+    // runs after those of the providers registered after Log (Database, Queue, Cache...) and keeps what they log;
+    // those registered before Log (Session) run after it.
+    this.app.onShutdown(async () => {
+      if (!this.app.resolved(LogManagerToken)) return
+      await (this.app.make(LogManagerToken) as { flush?(): Promise<void> }).flush?.()
+    })
   }
 }

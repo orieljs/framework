@@ -179,8 +179,9 @@ describe('date / before / after', () => {
     expect(await builtinRules.after!.validate(ctx({ value: ymd(2), parameters: ['+2 days'] }))).toBe(false)
   })
 
-  test('a field-reference parameter whose field is missing fails the value, not the request', async () => {
-    expect(await builtinRules.after!.validate(ctx({ value: '2025-07-01', parameters: ['starts_at'], data: {} }))).toBe(false)
+  test('a field-reference parameter whose field is missing is no date, as in Laravel (after passes, before fails), not a 500', async () => {
+    expect(await builtinRules.after!.validate(ctx({ value: '2025-07-01', parameters: ['starts_at'], data: {} }))).toBe(true)
+    expect(await builtinRules.before!.validate(ctx({ value: '2025-07-01', parameters: ['starts_at'], data: {} }))).toBe(false)
   })
 
   test('an unparseable date parameter that is not a field reference is a developer error: kind "Server", 500', () => {

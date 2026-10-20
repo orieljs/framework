@@ -32,7 +32,7 @@ const tick = (value: boolean) => {
         <h1 class="title">Welcome back, {{ firstName(page.props.auth.user?.name ?? '') }}</h1>
         <p v-if="gettingStarted" class="description">{{ done }} of {{ steps.length }} steps done. Each one ticks itself off.</p>
       </div>
-      <a v-if="gettingStarted" class="btn btn-quiet" href="https://github.com/orieljs/framework#readme">Read the docs<Icon name="external" /></a>
+      <a v-if="gettingStarted" class="btn btn-quiet" href="https://orieljs.vercel.app/docs">Read the docs<Icon name="external" /></a>
     </div>
 
     <div v-if="gettingStarted" class="grid items-start gap-6 lg:grid-cols-[1.6fr_1fr]">

@@ -2,7 +2,7 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "typecheck": "tsc --noEmit && tsc -p resources/js"
+    "typecheck": "node oriel route:types && tsc --noEmit && tsc -p resources/js"
   },
   "dependencies": {
     "@orieljs/live-client": "^{{version}}"

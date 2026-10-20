@@ -32,7 +32,7 @@ export default function Dashboard({ gettingStarted }: PageProps<'Dashboard'>) {
           ) : null}
         </div>
         {gettingStarted ? (
-          <a className="btn btn-quiet" href="https://github.com/orieljs/framework#readme">
+          <a className="btn btn-quiet" href="https://orieljs.vercel.app/docs">
             Read the docs
             <Icon name="external" />
           </a>

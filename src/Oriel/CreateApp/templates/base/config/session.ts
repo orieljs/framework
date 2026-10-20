@@ -5,7 +5,7 @@ const basePath = dirname(import.meta.dirname)
 
 export default {
   driver: env('SESSION_DRIVER', 'database'),
-  lifetime: env('SESSION_LIFETIME', 120),
+  lifetime: Number(env('SESSION_LIFETIME', 120)),
   expire_on_close: false,
   encrypt: false,
   files: join(basePath, 'storage/framework/sessions'),

@@ -15,7 +15,7 @@ export default class Register extends Component {
 
   /** Handle an incoming registration request. */
   async register(): Promise<void> {
-    const validated = await this.validate<{ name: string; email: string; password: string }>({
+    const validated = await this.validate({
       name: ['required', 'string', 'max:255'],
       email: ['required', 'string', 'lowercase', 'email', 'max:255', 'unique:users'],
       password: ['required', 'string', 'confirmed', Rule.password()],

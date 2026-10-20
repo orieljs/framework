@@ -58,7 +58,7 @@ describe('isUploadedFileLike', () => {
   })
 })
 
-describe('expandWildcardKeys (Review Focus #4: concrete paths, not the literal pattern)', () => {
+describe('expandWildcardKeys (concrete paths, not the literal pattern)', () => {
   test('a plain key with no wildcard is returned as-is', () => {
     expect(expandWildcardKeys('email', {})).toEqual(['email'])
   })

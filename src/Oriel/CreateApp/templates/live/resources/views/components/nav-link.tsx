@@ -9,7 +9,10 @@ interface NavLinkProps {
   children?: Renderable
 }
 
-/** A sidebar link or a settings tab, followed with o:navigate and marked with aria-current while it is current. */
+/**
+ * A sidebar link or a settings tab, followed with o:navigate and marked with aria-current while it is current. It adds
+ * no class of its own: a sidebar link passes class="nav-link"; a settings tab takes none (the .seg track styles it).
+ */
 export default function NavLink({ href, current, class: className, children }: NavLinkProps) {
   return (
     <a href={href} class={className} aria-current={current || undefined} o:navigate>

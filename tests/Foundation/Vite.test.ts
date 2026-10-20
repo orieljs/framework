@@ -47,17 +47,17 @@ describe('build mode (manifest)', () => {
         '<link rel="modulepreload" as="script" href="https://app.test/build/assets/app-CbmxeYtW.js" />' +
         '<link rel="modulepreload" as="script" href="https://app.test/build/assets/shared-BMQDDqow.js" />' +
         '<link rel="modulepreload" as="script" href="https://app.test/build/assets/other-NzutaY-Q.js" />' +
-        '<link rel="stylesheet" href="https://app.test/build/assets/shared-DGHcJQv2.css" />' +
-        '<link rel="stylesheet" href="https://app.test/build/assets/app-W1erjkBN.css" />' +
-        '<script type="module" src="https://app.test/build/assets/app-CbmxeYtW.js"></script>' +
-        '<script type="module" src="https://app.test/build/assets/other-NzutaY-Q.js"></script>',
+        '<link rel="stylesheet" href="https://app.test/build/assets/shared-DGHcJQv2.css" data-navigate-track />' +
+        '<link rel="stylesheet" href="https://app.test/build/assets/app-W1erjkBN.css" data-navigate-track />' +
+        '<script type="module" src="https://app.test/build/assets/app-CbmxeYtW.js" data-navigate-track></script>' +
+        '<script type="module" src="https://app.test/build/assets/other-NzutaY-Q.js" data-navigate-track></script>',
     )
   })
 
   test('a CSS entry point is a stylesheet', () => {
     expect(make().tags('resources/css/app.css').toHtml()).toBe(
       '<link rel="preload" as="style" href="https://app.test/build/assets/app-W1erjkBN.css" />' +
-        '<link rel="stylesheet" href="https://app.test/build/assets/app-W1erjkBN.css" />',
+        '<link rel="stylesheet" href="https://app.test/build/assets/app-W1erjkBN.css" data-navigate-track />',
     )
   })
 
@@ -74,8 +74,8 @@ describe('build mode (manifest)', () => {
     expect(html).toBe(
       '<link rel="modulepreload" as="script" href="https://app.test/build/assets/other-NzutaY-Q.js" nonce="n1" crossorigin="anonymous" integrity="sha384-abc" />' +
         '<link rel="modulepreload" as="script" href="https://app.test/build/assets/shared-BMQDDqow.js" nonce="n1" crossorigin="anonymous" />' +
-        '<link rel="stylesheet" href="https://app.test/build/assets/shared-DGHcJQv2.css" nonce="n1" />' +
-        '<script type="module" src="https://app.test/build/assets/other-NzutaY-Q.js" nonce="n1" integrity="sha384-abc" defer crossorigin="anonymous"></script>',
+        '<link rel="stylesheet" href="https://app.test/build/assets/shared-DGHcJQv2.css" nonce="n1" data-navigate-track />' +
+        '<script type="module" src="https://app.test/build/assets/other-NzutaY-Q.js" nonce="n1" data-navigate-track integrity="sha384-abc" defer crossorigin="anonymous"></script>',
     )
     expect(Object.keys(instance.preloadedAssets())).toEqual(['https://app.test/build/assets/other-NzutaY-Q.js', 'https://app.test/build/assets/shared-BMQDDqow.js'])
   })
@@ -105,9 +105,9 @@ describe('hot mode (dev server)', () => {
 
   test('points every entry at the dev server, after @vite/client', () => {
     expect(make().tags(['resources/js/app.js', 'resources/css/app.css']).toHtml()).toBe(
-      '<script type="module" src="http://[::1]:5173/@vite/client"></script>' +
-        '<script type="module" src="http://[::1]:5173/resources/js/app.js"></script>' +
-        '<link rel="stylesheet" href="http://[::1]:5173/resources/css/app.css" />',
+      '<script type="module" src="http://[::1]:5173/@vite/client" data-navigate-track></script>' +
+        '<script type="module" src="http://[::1]:5173/resources/js/app.js" data-navigate-track></script>' +
+        '<link rel="stylesheet" href="http://[::1]:5173/resources/css/app.css" data-navigate-track />',
     )
     expect(make().asset('resources/img/logo.svg')).toBe('http://[::1]:5173/resources/img/logo.svg')
     expect(make().manifestHash()).toBeUndefined()

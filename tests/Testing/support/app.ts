@@ -22,7 +22,7 @@ export class RouteKernel implements HttpKernel {
     this.handled.push(request)
     const scope = currentContainer()!
     let resolver: (guard?: string) => unknown = () => undefined
-    scope.instance(HttpRequest, { raw: request, setUserResolver: (r: typeof resolver) => void (resolver = r), user: (guard?: string) => resolver(guard) } as unknown as HttpRequest)
+    scope.instance(HttpRequest, { raw: request, setUserResolver: (r: typeof resolver) => void (resolver = r), user: async (guard?: string) => resolver(guard) } as unknown as HttpRequest)
     const handler = this.routes.get(`${request.method} ${new URL(request.url).pathname}`)
     try {
       return handler === undefined ? new Response('Not Found', { status: 404 }) : await handler(request)

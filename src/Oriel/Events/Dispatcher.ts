@@ -4,7 +4,7 @@ import { Str } from '@orieljs/support'
 import { CallQueuedListener } from './CallQueuedListener'
 import { EventsNeedBusDispatcherError, EventsNeedClassRegistryError, InvalidListenerError } from './errors'
 import { isListenerClass, isListenerTuple, type ListenerTuple } from './listeners'
-import { isQueueableListener, queueOptionsOf } from './queueable'
+import { isQueueableListener, queueOptionsOf, UNIQUE, uniqueSpecOf } from './queueable'
 
 export type EventKey = Class<unknown> | string
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- a listener closure's parameter list is arbitrary
@@ -148,6 +148,9 @@ export class Dispatcher implements EventDispatcher {
     const registeredName = registry.nameOf(cls) ?? registry.register(cls)
     const job = new CallQueuedListener(registeredName, method, data)
     Object.assign(job, queueOptionsOf(cls, instance))
+    // A unique listener makes the job unique, under the listener's name (Laravel 13's ShouldBeUnique listeners).
+    const unique = uniqueSpecOf(cls, instance, registeredName, data)
+    if (unique) (job as unknown as Record<PropertyKey, unknown>)[UNIQUE] = unique
     await this.container.make(BusDispatcher).dispatch(job)
     return undefined
   }

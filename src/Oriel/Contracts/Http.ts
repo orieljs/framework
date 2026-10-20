@@ -1,6 +1,7 @@
 import { token } from './Container'
 import type { Session } from './Session'
 import type { Rules } from './Validation'
+import type { InferValidatedType } from './ValidationTypes'
 
 /** Web-standard body/headers init types, derived from the runtime's global Response/Headers (no DOM lib needed). */
 export type BodyInit = ConstructorParameters<typeof Response>[0]
@@ -11,7 +12,13 @@ export interface UploadedFile {
   readonly mimeType: string
   readonly size: number
   extension(): string
+  /** The extension of the name the browser gave the file, lower-cased ('' without one). */
+  clientExtension(): string
+  /** A random 40-character name with extension(): the name store() gives the file. */
+  hashName(): string
   arrayBuffer(): Promise<ArrayBuffer>
+  text(): Promise<string>
+  stream(): ReadableStream<Uint8Array>
   /** Stores on a Filesystem disk. Returns the stored path. */
   store(directory: string, disk?: string): Promise<string>
   storeAs(directory: string, name: string, disk?: string): Promise<string>
@@ -56,15 +63,22 @@ export interface HttpRequest {
   /** Route parameter (after model binding), or every parameter when called with no key. */
   route<T = unknown>(key?: string): T
   session(): Session
-  /** The user resolved earlier by auth middleware. Undefined for guests. Use `await Auth.user()` to resolve lazily. */
-  user<T = unknown>(guard?: string): T | undefined
+  /**
+   * The signed-in user, found through the request's guard (the default one, or the one named) the first time it is
+   * asked for, then the same instance for the rest of the request. Undefined for a guest.
+   */
+  user<T = unknown>(guard?: string): Promise<T | undefined>
+  /** How user() finds the user (Auth sets it). The resolver may return a promise. */
   setUserResolver(resolver: (guard?: string) => unknown): void
-  /** Validates this request's input via the ValidationFactory; throws a Validation OrielError (422) on failure. */
-  validate<T = Record<string, unknown>>(
-    rules: Rules,
+  /**
+   * Validates this request's input via the ValidationFactory; throws a Validation OrielError (422) on failure. The
+   * validated data is typed from the rules: `validate({ title: 'required|string' })` is `{ title: string }`.
+   */
+  validate<const R extends Rules>(
+    rules: R,
     messages?: Record<string, string>,
     attributes?: Record<string, string>,
-  ): Promise<T>
+  ): Promise<InferValidatedType<R>>
 }
 export const HttpRequest = token<HttpRequest>('Http.Request')
 
@@ -86,6 +100,8 @@ export interface MiddlewareConfigurator {
   group(name: string, middleware: Array<MiddlewareClass | string>): this
   validateCsrfTokens(options: { except: string[] }): this
   redirectGuestsTo(url: string | ((request: HttpRequest) => string)): this
+  /** Where the `guest` middleware sends a signed-in user. */
+  redirectUsersTo(url: string | ((request: HttpRequest) => string)): this
 }
 
 export interface HttpKernel {
@@ -98,7 +114,11 @@ export interface ResponseFactory {
   make(content?: BodyInit | null, status?: number, headers?: HeadersInit): Response
   json(data: unknown, status?: number, headers?: HeadersInit): Response
   noContent(status?: number): Response
+  /** Renders the view into an HTML response. */
+  view(name: string, data?: Record<string, unknown>, status?: number, headers?: HeadersInit): Promise<Response>
   download(path: string, name?: string, headers?: HeadersInit): Promise<Response>
+  /** Sends the file inline, for the browser to show (download() sends it as an attachment). */
+  file(path: string, headers?: HeadersInit): Promise<Response>
   stream(body: ReadableStream, status?: number, headers?: HeadersInit): Response
 }
 export const ResponseFactory = token<ResponseFactory>('Http.ResponseFactory')

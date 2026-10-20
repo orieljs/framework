@@ -9,6 +9,7 @@ export {
   UnrenderableNotificationMailError,
 } from './errors'
 export { MailMessage, type MailMessageAction } from './MailMessage'
+export type { MailLevel } from './mail/template'
 export { MailNotificationChannel, type PlainNotificationMail } from './channels/MailNotificationChannel'
 export { DatabaseNotificationChannel, NOTIFICATIONS_TABLE } from './channels/DatabaseNotificationChannel'
 export { NOTIFICATIONS_TABLE_MIGRATION } from './migrations'

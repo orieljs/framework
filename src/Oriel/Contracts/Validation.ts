@@ -1,4 +1,5 @@
 import { token } from './Container'
+import type { InferValidatedType } from './ValidationTypes'
 
 /** A rule object (Laravel's ValidationRule). Call fail() to reject the value. */
 export interface ValidationRule {
@@ -14,6 +15,7 @@ export interface ValidationRule {
 export type Rules = Record<string, string | ReadonlyArray<string | ValidationRule>>
 
 export interface MessageBag {
+  add(key: string, message: string): void
   has(key: string): boolean
   first(key?: string): string | undefined
   get(key: string): string[]
@@ -23,14 +25,17 @@ export interface MessageBag {
   toObject(): Record<string, string[]>
 }
 
-export interface Validator {
+/** `R` is the rules' type: `validated()` is typed from them, as `request().validate()` is. */
+export interface Validator<R extends Rules = Rules> {
   passes(): Promise<boolean>
   fails(): Promise<boolean>
   /** Only the keys that have rules. Throws ValidationError (Exceptions.ts) on failure. */
-  validated<T = Record<string, unknown>>(): Promise<T>
+  validated<T = InferValidatedType<R>>(): Promise<T>
   /** Valid only after passes()/fails()/validated() has run. */
   errors(): MessageBag
   after(callback: (validator: Validator) => void | Promise<void>): this
+  /** Adds a failure message for `field` (from an after() hook). */
+  fail(field: string, message: string): void
 }
 
 export type RuleCallback = (
@@ -41,12 +46,12 @@ export type RuleCallback = (
 ) => boolean | Promise<boolean>
 
 export interface ValidationFactory {
-  make(
+  make<const R extends Rules>(
     data: Record<string, unknown>,
-    rules: Rules,
+    rules: R,
     messages?: Record<string, string>,
     attributes?: Record<string, string>,
-  ): Validator
+  ): Validator<R>
   /** Registers a string rule, e.g. extend('uppercase', fn, ':attribute must be uppercase'). */
   extend(name: string, callback: RuleCallback, message?: string): void
 }

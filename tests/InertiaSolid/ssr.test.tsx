@@ -80,6 +80,13 @@ test('a Link renders its class exactly as given, with no class attribute when it
   expect(body).not.toMatch(/<a [^>]*class="[^"]*"[^>]*>Plain<\/a>/)
 })
 
+test('usePoll, usePrefetch, useRemember, InfiniteScroll and Form render on the server', async () => {
+  const { body } = await renderer.render({ ...(await pageFor('/other')), component: 'Ssr/Helpers' })
+  expect(body).toMatch(/<p data-testid="state"[^>]*>true false 2<\/p>/)
+  expect(body).toMatch(/<div[^>]*><\/div><div [^>]*class="list"[^>]*><p[^>]*>Item<\/p><\/div><div[^>]*><\/div>/)
+  expect(body).toMatch(/<form [^>]*class="form"[^>]*action="\/form"[^>]*method="post"[^>]*><input [^>]*name="title"[^>]*aria-invalid="false"/)
+})
+
 test('head tags reach the SSR head as written: `$&` in a head-key, `>` in an attribute value', async () => {
   const { head } = await renderer.render({ ...(await pageFor('/other')), component: 'Ssr/HeadTags' })
   expect(head).toContain('<meta data-inertia="title-$&amp;-$1" property="og:title" content="Other">')

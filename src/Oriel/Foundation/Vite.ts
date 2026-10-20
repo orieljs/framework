@@ -47,6 +47,11 @@ export class ViteHtml implements Htmlable {
   }
 }
 
+/**
+ * Marks the tags as tracked assets: when o:navigate reaches a page whose tracked URLs changed (a new build), it loads
+ * the page in full rather than run the new bundle beside the old one. A tag attribute of `false` takes it off.
+ */
+const TRACKED: TagAttributes = { 'data-navigate-track': true }
 const CSS_PATH = /\.(css|less|sass|scss|styl|stylus|pcss|postcss)(\?[^.]*)?$/
 
 /** Parsed manifests by path, reloaded when the file changes (a long-running server outlives a `vite build`). */
@@ -286,10 +291,10 @@ export class Vite {
 
   #tagForChunk(src: string, url: string, chunk: ManifestChunk | undefined, manifest: Manifest | undefined): string {
     if (CSS_PATH.test(url)) {
-      const attributes = this.#parseAttributes({ rel: 'stylesheet', href: url, nonce: this.#nonce ?? false, ...this.#styleAttributes(src, url, chunk, manifest) })
+      const attributes = this.#parseAttributes({ rel: 'stylesheet', href: url, nonce: this.#nonce ?? false, ...TRACKED, ...this.#styleAttributes(src, url, chunk, manifest) })
       return `<link ${attributes.join(' ')} />`
     }
-    const attributes = this.#parseAttributes({ type: 'module', src: url, nonce: this.#nonce ?? false, ...this.#scriptAttributes(src, url, chunk, manifest) })
+    const attributes = this.#parseAttributes({ type: 'module', src: url, nonce: this.#nonce ?? false, ...TRACKED, ...this.#scriptAttributes(src, url, chunk, manifest) })
     return `<script ${attributes.join(' ')}></script>`
   }
 

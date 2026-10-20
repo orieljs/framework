@@ -22,6 +22,11 @@ export class CacheServiceProvider extends ServiceProvider {
       'cache',
     )
     this.app.singleton(CacheManagerToken, (container) => new CacheManager(container))
+    // At the end of the process: quit the redis clients the stores opened (never builds a manager to do it).
+    this.app.onShutdown(async () => {
+      if (!this.app.resolved(CacheManagerToken)) return
+      await (this.app.make(CacheManagerToken) as { disconnectAll?(): Promise<void> }).disconnectAll?.()
+    })
     // Laravel: the store named by cache.limiter, else the default store.
     this.app.singleton(RateLimiter, (container) => {
       return new CacheRateLimiter(() => {

@@ -74,17 +74,7 @@ export class AuthManager implements AuthFactory {
 
   /** The user provider named in config('auth.providers') (default: auth.defaults.provider ?? 'users'). */
   createUserProvider(name?: string): UserProvider {
-    const providerName = name ?? this.#config().get<string>('auth.defaults.provider', 'users')
-    const config = this.#config().get<Record<string, unknown> | undefined>(`auth.providers.${providerName}`)
-    if (config === undefined) throw new Error(`Authentication user provider [${providerName}] is not defined.`)
-    const driver = String(config.driver ?? 'eloquent')
-    const custom = this.#customProviders.get(driver)
-    if (custom !== undefined) return custom(config)
-    if (driver !== 'eloquent') throw new Error(`Authentication user provider [${driver}] is not defined.`)
-    if (config.model === undefined || config.model === null) {
-      throw new Error(`Authentication user provider [${providerName}] has no model: set auth.providers.${providerName}.model.`)
-    }
-    return new EloquentUserProvider(this.app.make(Hasher), config.model as AuthModel)
+    return this.#createUserProvider(name, true)
   }
 
   /** Forget the resolved guards of the current scope (tests). */
@@ -153,7 +143,7 @@ export class AuthManager implements AuthFactory {
     const driver = String(config.driver)
     const custom = this.#customGuards.get(driver)
     if (custom !== undefined) return custom(name, config)
-    const provider = this.createUserProvider(config.provider as string | undefined)
+    const provider = this.#createUserProvider(config.provider as string | undefined, false)
     if (driver === 'session') {
       return new SessionGuard(name, provider, container, {
         rememberDuration: (config.remember as number | undefined) ?? 576000,
@@ -169,6 +159,27 @@ export class AuthManager implements AuthFactory {
   }
 
   /**
+   * Without a model, a guard's provider (`strict` false) throws on its first lookup instead, as Laravel's does: a
+   * guest's request never asks it, so `await request().user()` is undefined in an app that sets up no users.
+   */
+  #createUserProvider(name: string | undefined, strict: boolean): UserProvider {
+    const providerName = name ?? this.#config().get<string>('auth.defaults.provider', 'users')
+    const config = this.#config().get<Record<string, unknown> | undefined>(`auth.providers.${providerName}`)
+    if (config === undefined) throw new Error(`Authentication user provider [${providerName}] is not defined.`)
+    const driver = String(config.driver ?? 'eloquent')
+    const custom = this.#customProviders.get(driver)
+    if (custom !== undefined) return custom(config)
+    if (driver !== 'eloquent') throw new Error(`Authentication user provider [${driver}] is not defined.`)
+    if (config.model === undefined || config.model === null) {
+      const error = new Error(`Authentication user provider [${providerName}] has no model: set auth.providers.${providerName}.model.`)
+      if (strict) throw error
+      const fail = (): Promise<never> => Promise.reject(error)
+      return { retrieveById: fail, retrieveByToken: fail, updateRememberToken: fail, retrieveByCredentials: fail, validateCredentials: fail }
+    }
+    return new EloquentUserProvider(this.app.make(Hasher), config.model as AuthModel)
+  }
+
+  /**
    * Accepts a number or a numeric string (env() returns strings), so the rolling expiry is not silently disabled by
    * an ordinary config value. null/undefined means no rolling expiry; anything else that isn't finite is rejected.
    */
@@ -181,14 +192,11 @@ export class AuthManager implements AuthFactory {
     return coerced
   }
 
-  /** request.user() resolves synchronously from the guards of the request's scope (Laravel's user resolver). */
+  /** request.user(guard) asks the guards of the request's scope (Laravel's user resolver). */
   #installUserResolver(container: Container, state: ScopeState): void {
     if (state.resolverInstalled || !container.bound(HttpRequest)) return
     state.resolverInstalled = true
-    container.make(HttpRequest).setUserResolver((guard?: string) => {
-      const resolved = this.guardIn(container, guard) as Guard & { currentUser?(): Authenticatable | undefined }
-      return resolved.currentUser?.()
-    })
+    container.make(HttpRequest).setUserResolver((guard?: string) => this.guardIn(container, guard).user())
   }
 
   #stateful(): StatefulGuard {

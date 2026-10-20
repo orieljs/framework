@@ -1,0 +1,15 @@
+Oriel: http://localhost
+
+# Whoops!
+
+Your payment failed.
+
+Update card: https://example.com/billing
+
+Regards,
+Oriel
+
+If you're having trouble clicking the "Update card" button, copy and paste the URL below
+into your web browser: [https://example.com/billing](https://example.com/billing)
+
+© 2026 Oriel. All rights reserved.

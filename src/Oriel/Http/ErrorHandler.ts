@@ -147,8 +147,7 @@ export class ErrorHandler implements ExceptionHandler {
     else response = await this.#renderHtml(http, error)
 
     const headers = (error as Partial<OrielError> | null)?.headers
-    if (headers !== undefined) for (const [name, value] of Object.entries(headers)) response.headers.set(name, value)
-    return response
+    return headers === undefined ? response : withHeaders(response, headers)
   }
 
   /** An error with its own render(request) or toResponse(request) (Laravel's renderable exceptions / Responsable). */
@@ -283,4 +282,14 @@ export class ErrorHandler implements ExceptionHandler {
   #container(): Container {
     return currentContainer() ?? this.app
   }
+}
+
+/**
+ * A copy of `response` with the headers added. The rendered response's own headers may be immutable (a fetch() or
+ * Response.redirect() response), so they are never set in place.
+ */
+function withHeaders(response: Response, extra: Record<string, string>): Response {
+  const headers = new Headers(response.headers)
+  for (const [name, value] of Object.entries(extra)) headers.set(name, value)
+  return new Response(response.body, { status: response.status, statusText: response.statusText, headers })
 }

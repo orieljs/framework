@@ -22,6 +22,7 @@ export {
   isUploadedFileLike,
   parseRuleSpec,
   type BuiltinRule,
+  type ExpandingRule,
   type ParsedRule,
   type RuleContext,
 } from './parse'

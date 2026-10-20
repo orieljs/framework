@@ -1,3 +1,4 @@
+export { Config } from './facade'
 export { Repository } from './Repository'
 export { env } from './env'
 export { loadEnvironment } from './LoadEnvironment'

@@ -112,7 +112,8 @@ export async function createApp(options: CreateOptions, run: Runner, report: Rep
   if (options.install) {
     const runtime = runtimeFor(pm.name)
     report.step(`Installing dependencies with ${pm.name}`)
-    await run(pm.name, ['install'], dir)
+    // Yarn 2+ installs immutably under CI=1 and won't write the new app's lockfile without this; Yarn 1 ignores it.
+    await run(pm.name, pm.name === 'yarn' ? ['install', '--no-immutable'] : ['install'], dir)
     report.step('Setting the application key and creating the database')
     await run(runtime, ['oriel', 'key:generate'], dir)
     await run(runtime, ['oriel', 'migrate', '--force'], dir)
@@ -154,7 +155,7 @@ export function readmeCommands(text: string, pm: PackageManagerName, scripts: re
 }
 
 /** The commands to run next, as printed at the end. */
-export function nextSteps(options: Pick<CreateOptions, 'dir' | 'pm' | 'install'> & { build: boolean; ssr?: boolean }, cwd = process.cwd()): string[] {
+export function nextSteps(options: Pick<CreateOptions, 'dir' | 'pm' | 'install'> & { build: boolean }, cwd = process.cwd()): string[] {
   const runtime = runtimeFor(options.pm.name)
   const path = relative(cwd, options.dir)
   const steps = path === '' ? [] : [`cd ${/\s/.test(path) ? JSON.stringify(path) : path}`]
@@ -162,8 +163,7 @@ export function nextSteps(options: Pick<CreateOptions, 'dir' | 'pm' | 'install'>
     steps.push(`${options.pm.name} install`, `${runtime} oriel key:generate`, `${runtime} oriel migrate`)
     if (options.build) steps.push(runCommand(options.pm.name, 'build'))
   }
-  if (options.build) steps.push(`${runCommand(options.pm.name, 'dev')}   # in a second terminal, while you work`)
-  if (options.ssr) steps.push(`${runtime} oriel inertia:start-ssr${runtime === 'bun' ? ' --runtime=bun' : ''}   # in production, after a build: server-side rendering`)
-  steps.push(`${runtime} oriel serve`)
+  if (options.build) steps.push(runCommand(options.pm.name, 'dev'))
+  steps.push(`${runtime} oriel serve --watch`)
   return steps
 }

@@ -24,7 +24,11 @@ const file = (name: string, contents: string, type = 'text/plain'): UploadedFile
     mimeType: type,
     size: blob.size,
     extension: () => (name.includes('.') ? name.slice(name.lastIndexOf('.') + 1) : ''),
+    clientExtension: () => (name.includes('.') ? name.slice(name.lastIndexOf('.') + 1) : ''),
+    hashName: () => 'not-used',
     arrayBuffer: () => blob.arrayBuffer(),
+    text: () => blob.text(),
+    stream: () => blob.stream(),
     store: () => {
       throw new Error('not used')
     },

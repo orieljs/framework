@@ -154,7 +154,7 @@ export async function serveNode(app: Application, options: ResolvedServeOptions)
       clearInterval(idle)
       clearTimeout(force)
     })())
-  if (options.signals) exitOnSignals(close, closed)
+  if (options.signals) exitOnSignals(close, closed, app)
 
   return {
     runtime: 'node',

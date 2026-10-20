@@ -8,6 +8,11 @@ export interface LiveProps {
   component: Class<Component> | string
   /** Identifies a child inside its parent across re-renders (Livewire's :key / wire:key). */
   'o:key'?: string | number
+  /**
+   * Renders the placeholder and mounts the component once it scrolls into view (`'on-load'`: once the page starts);
+   * `false` mounts a `static lazy` component at once.
+   */
+  lazy?: boolean | 'on-load'
   [param: string]: unknown
 }
 

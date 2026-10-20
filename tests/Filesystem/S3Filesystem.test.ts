@@ -18,7 +18,11 @@ const file = (name: string, contents: string, type = 'image/png'): UploadedFile 
     mimeType: type,
     size: blob.size,
     extension: () => (name.includes('.') ? name.slice(name.lastIndexOf('.') + 1) : ''),
+    clientExtension: () => (name.includes('.') ? name.slice(name.lastIndexOf('.') + 1) : ''),
+    hashName: () => 'not-used',
     arrayBuffer: () => blob.arrayBuffer(),
+    text: () => blob.text(),
+    stream: () => blob.stream(),
     store: () => {
       throw new Error('not used')
     },
@@ -178,21 +182,38 @@ describe('uploads (putFile/putFileAs)', () => {
 })
 
 describe('url()', () => {
-  test('a configured url wins', () => {
-    const cdn = new S3Filesystem(client, { bucket: 'test-bucket', url: 'https://cdn.example.com' })
+  test('a configured url wins, with the key encoded', () => {
+    const cdn = new S3Filesystem(client, { bucket: 'test-bucket', url: 'https://cdn.example.com/' })
     expect(cdn.url('a/b.txt')).toBe('https://cdn.example.com/a/b.txt')
+    expect(cdn.url('/photos/summer 2026 #1.jpg')).toBe('https://cdn.example.com/photos/summer%202026%20%231.jpg')
   })
 
-  test('falls back to the virtual-hosted S3 URL', () => {
-    expect(disk.url('a.txt')).toBe('https://test-bucket.s3.amazonaws.com/a.txt')
+  test('falls back to the virtual-hosted S3 URL of the region (us-east-1 when none is set), as the SDK builds it', () => {
+    expect(disk.url('a.txt')).toBe('https://test-bucket.s3.us-east-1.amazonaws.com/a.txt')
+    const london = new S3Filesystem(client, { bucket: 'test-bucket', region: 'eu-west-2' })
+    expect(london.url('a.txt')).toBe('https://test-bucket.s3.eu-west-2.amazonaws.com/a.txt')
   })
 
-  test('path-style endpoints put the bucket in the path', () => {
+  test('each segment of the key is encoded as the SDK does (RFC 3986), the slashes kept', () => {
+    expect(disk.url('photos/a b#c+d%é?x=1~(1).jpg')).toBe(
+      'https://test-bucket.s3.us-east-1.amazonaws.com/photos/a%20b%23c%2Bd%25%C3%A9%3Fx%3D1~%281%29.jpg',
+    )
+    expect(disk.url("it's*!.txt")).toBe('https://test-bucket.s3.us-east-1.amazonaws.com/it%27s%2A%21.txt')
+  })
+
+  test('path-style endpoints put the bucket in the path, on the region\'s host without an endpoint', () => {
     const pathStyle = new S3Filesystem(client, {
       bucket: 'test-bucket',
-      endpoint: 'http://localhost:9000',
+      endpoint: 'http://localhost:9000/',
       usePathStyleEndpoint: true,
     })
-    expect(pathStyle.url('a.txt')).toBe('http://localhost:9000/test-bucket/a.txt')
+    expect(pathStyle.url('a b.txt')).toBe('http://localhost:9000/test-bucket/a%20b.txt')
+    const regional = new S3Filesystem(client, { bucket: 'test-bucket', region: 'eu-west-2', usePathStyleEndpoint: true })
+    expect(regional.url('a.txt')).toBe('https://s3.eu-west-2.amazonaws.com/test-bucket/a.txt')
+  })
+
+  test('a custom endpoint without path style gets the bucket as a subdomain', () => {
+    const spaces = new S3Filesystem(client, { bucket: 'test-bucket', endpoint: 'https://nyc3.digitaloceanspaces.com' })
+    expect(spaces.url('a.txt')).toBe('https://test-bucket.nyc3.digitaloceanspaces.com/a.txt')
   })
 })

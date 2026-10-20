@@ -1,6 +1,6 @@
 import { HttpRequest } from '@orieljs/framework/contracts'
 import { IncomingRequest } from '@orieljs/http'
-import { Live, TestRequestScope } from '@orieljs/live'
+import { Component, Live, TestRequestScope } from '@orieljs/live'
 import { AssertionError } from 'node:assert'
 import { describe, expect, test } from 'vitest'
 import Counter from './fixtures/app/app/Live/Counter'
@@ -18,6 +18,28 @@ test('mount, call and assert state, HTML and return values', async () => {
   expect(counter.get('count')).toBe(5)
   expect(counter.instance()).toBeInstanceOf(Counter)
   expect(counter.html()).not.toContain('o:snapshot')
+})
+
+class GoTo extends Component {
+  post(): void {
+    this.redirectRoute('posts.show', { post: 5, page: 2 }, { navigate: true })
+  }
+
+  counter(): void {
+    this.redirectRoute('counter')
+  }
+
+  render() {
+    return '<div></div>'
+  }
+}
+
+test("redirectRoute() sends the browser to a named route, with the route's parameters and the navigate option", async () => {
+  const go = await Live.test(GoTo)
+  ;(await go.call('post')).assertRedirect('http://localhost/posts/5?page=2')
+  expect(go.effects().redirectUsingNavigate).toBe(true)
+  ;(await go.call('counter')).assertRedirect('http://localhost/counter')
+  expect(go.effects().redirectUsingNavigate).toBeUndefined()
 })
 
 test('set, toggle and refresh go through the update pipeline', async () => {

@@ -32,14 +32,22 @@ function targets(el: Element, commit: Commit | undefined): boolean {
   })
 }
 
-/** o:loading: turns a component's loading elements on while its request runs (and to their idle state at start). */
+/**
+ * o:loading: turns a component's loading elements on while its request runs (and to their idle state at start). An
+ * upload's stay on while it runs, whatever request ends (a re-render's initial pass turns them on again). The end of an
+ * upload (its `commit` given) turns off only its own, and the untargeted ones when no request is in flight.
+ */
 export function setLoading(component: Component, active: boolean, commit?: Commit, initial = false): void {
   for (const el of ownElements(component)) {
     const loading = directivesOf(el).filter((directive) => directive.name === 'loading')
     if (loading.length === 0 || (active && !targets(el, commit))) continue
+    const uploading = [...component.uploads].some((name) => targets(el, { component, updates: { [name]: true }, calls: [] }))
+    if (!active && uploading && !initial) continue
+    if (!active && commit !== undefined && (!targets(el, commit) || (component.inFlight && directiveOf(el, 'target') === undefined))) continue
     window.clearTimeout(delays.get(el))
+    const on = active || uploading
     const apply = () => {
-      for (const directive of loading) toggle(el as HTMLElement, directive, active, initial)
+      for (const directive of loading) toggle(el as HTMLElement, directive, on, initial && !on)
     }
     const delay = loading.find((directive) => directive.modifiers.includes('delay'))
     if (active && delay !== undefined) delays.set(el, window.setTimeout(apply, duration(delay.modifiers, 200)))
@@ -55,6 +63,8 @@ export function setOffline(root: Element, offline: boolean): void {
 }
 
 const isToggle = (el: Element) => el.tagName === 'SELECT' || ['checkbox', 'radio'].includes((el as HTMLInputElement).type)
+/** A file input: its value is the browser's to set (o:model uploads its files instead, see uploads.ts). */
+export const isFileInput = (el: Element) => el.tagName === 'INPUT' && (el as HTMLInputElement).type === 'file'
 
 /** The value an o:model element holds (checkbox groups bound to arrays add or remove their value). */
 export function modelValue(el: Element, current: unknown): unknown {
@@ -72,7 +82,10 @@ export function modelValue(el: Element, current: unknown): unknown {
 /** Puts a data value into an o:model element (only when it differs, so the caret doesn't jump). */
 export function setModelValue(el: Element, value: unknown): void {
   const input = el as HTMLInputElement
-  if (el.tagName === 'INPUT' && input.type === 'checkbox') input.checked = Array.isArray(value) ? value.includes(input.value) : Boolean(value)
+  // A file input is only ever emptied: when its property is (after a save and reset()).
+  if (isFileInput(el)) {
+    if (value === null || value === undefined || value === '' || (Array.isArray(value) && value.length === 0)) input.value = ''
+  } else if (el.tagName === 'INPUT' && input.type === 'checkbox') input.checked = Array.isArray(value) ? value.includes(input.value) : Boolean(value)
   else if (el.tagName === 'INPUT' && input.type === 'radio') input.checked = input.value === String(value)
   else if (el.tagName === 'SELECT' && (el as HTMLSelectElement).multiple) {
     for (const option of Array.from((el as HTMLSelectElement).options)) option.selected = Array.isArray(value) && value.includes(option.value)
@@ -82,11 +95,11 @@ export function setModelValue(el: Element, value: unknown): void {
   }
 }
 
-/** Every o:model element of a component shows the component's data. */
+/** Every o:model element of a component shows the component's data (a file input being uploaded keeps its files). */
 export function syncModels(component: Component): void {
   for (const el of ownElements(component)) {
     const model = directiveOf(el, 'model')
-    if (model !== undefined) setModelValue(el, component.get(model.value))
+    if (model !== undefined && !(isFileInput(el) && component.uploads.has(model.value))) setModelValue(el, component.get(model.value))
   }
 }
 
@@ -100,7 +113,7 @@ export function onModel(event: Event): void {
   const el = event.target as Element | null
   if (el === null || typeof el.getAttribute !== 'function') return
   const model = directiveOf(el, 'model')
-  const component = model === undefined ? undefined : closestComponent(el)
+  const component = model === undefined || isFileInput(el) ? undefined : closestComponent(el)
   if (model === undefined || component === undefined) return
   const { modifiers } = model
   const trigger = modifiers.includes('blur') ? 'focusout' : modifiers.includes('change') || modifiers.includes('lazy') || isToggle(el) ? 'change' : 'input'

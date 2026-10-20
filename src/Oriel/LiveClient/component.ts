@@ -31,8 +31,26 @@ export interface Commit {
   calls: QueuedCall[]
 }
 
+const isLoad = (call: QueuedCall) => call.method === '__lazyLoad'
+
 /** Implemented in request.ts (set by it, so this module has no import cycle). */
 export const scheduler: { schedule(component: Component): void } = { schedule: () => undefined }
+
+/** What an upload tells when it ends or moves on (Livewire's upload callbacks). */
+export interface UploadCallbacks {
+  /** The stored name of the file (an array of them for uploadMultiple()), for removeUpload(). */
+  finish(result: string | string[]): void
+  error(): void
+  progress(event: { detail: { progress: number } }): void
+  cancel(): void
+}
+
+/** Implemented in uploads.ts (set by it, so this module has no import cycle). */
+export const uploader: {
+  upload(component: Component, name: string, files: File[], multiple: boolean, callbacks: Partial<UploadCallbacks>): void
+  cancel(component: Component, name: string, cancelled?: () => void): void
+  remove(component: Component, name: string, filename: string, finish?: (filename: string) => void): void
+} = { upload: () => undefined, cancel: () => undefined, remove: () => undefined }
 
 /** A server component living in the page (Livewire's Component + $wire). */
 export class Component {
@@ -44,6 +62,15 @@ export class Component {
   data: Record<string, unknown>
   listeners: string[]
   inFlight = false
+  /** Its commits go in a request of their own (a lazy component's load). */
+  isolate = false
+  /**
+   * A lazy component until its load settles: events and $refresh sent to it are dropped (its mount() builds its state),
+   * other calls and updates wait and go out after the load, which comes alone.
+   */
+  pending = false
+  /** The properties whose files are on their way to the upload route. */
+  readonly uploads = new Set<string>()
   /** Run when the component goes away (event listeners, poll timers). */
   readonly cleanups: Array<() => void> = []
   #updates: Record<string, unknown> = {}
@@ -72,6 +99,7 @@ export class Component {
 
   /** Calls a public method (or $refresh, $set, $toggle) on the server; resolves with its return value. */
   call(method: string, params: unknown[] = []): Promise<unknown> {
+    if (this.pending && (method === '__dispatch' || method === '$refresh')) return Promise.resolve(undefined)
     return new Promise((resolve, reject) => {
       this.#calls.push({ method, params, resolve, reject })
       scheduler.schedule(this)
@@ -84,11 +112,17 @@ export class Component {
   }
 
   hasWork(): boolean {
+    if (this.pending) return this.#calls.some(isLoad)
     return this.#calls.length > 0 || Object.keys(this.#updates).length > 0
   }
 
   /** Takes everything queued for the request about to be sent. */
   take(): Commit {
+    if (this.pending) {
+      const calls = this.#calls.filter(isLoad)
+      this.#calls = this.#calls.filter((call) => !isLoad(call))
+      return { component: this, updates: {}, calls }
+    }
     const commit: Commit = { component: this, updates: this.#updates, calls: this.#calls }
     this.#updates = {}
     this.#calls = []
@@ -106,6 +140,29 @@ export class Component {
     this.snapshot = JSON.parse(snapshotJson) as Snapshot
     this.data = extract([this.snapshot.data, { s: 'obj' }]) as Record<string, unknown>
     for (const [path, value] of Object.entries(this.#updates)) dataSet(this.data, path, value)
+  }
+
+  /**
+   * Uploads a file into a WithFileUploads property, as `o:model` on a file input does (Livewire's $wire.upload()):
+   * `finish` gets its stored name, `progress` an event with `detail.progress` (0–100).
+   */
+  upload(name: string, file: File, finish?: UploadCallbacks['finish'], error?: () => void, progress?: UploadCallbacks['progress'], cancel?: () => void): void {
+    uploader.upload(this, name, [file], false, { finish, error, progress, cancel })
+  }
+
+  /** upload() for several files: the property becomes an array of them. */
+  uploadMultiple(name: string, files: Iterable<File>, finish?: UploadCallbacks['finish'], error?: () => void, progress?: UploadCallbacks['progress'], cancel?: () => void): void {
+    uploader.upload(this, name, Array.from(files), true, { finish, error, progress, cancel })
+  }
+
+  /** Removes one uploaded file (its stored name, as finish received it) from the property and the temporary disk. */
+  removeUpload(name: string, filename: string, finish?: (filename: string) => void): void {
+    uploader.remove(this, name, filename, finish)
+  }
+
+  /** Stops the property's running upload. */
+  cancelUpload(name: string, cancelled?: () => void): void {
+    uploader.cancel(this, name, cancelled)
   }
 
   destroy(): void {

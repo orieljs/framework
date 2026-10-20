@@ -23,6 +23,7 @@ import { MakeRuleCommand } from './commands/make/MakeRuleCommand'
 import { MakeSeederCommand } from './commands/make/MakeSeederCommand'
 import { MakeTestCommand } from './commands/make/MakeTestCommand'
 import { ScheduleClearCacheCommand } from './commands/ScheduleClearCacheCommand'
+import { ScheduleInterruptCommand } from './commands/ScheduleInterruptCommand'
 import { ScheduleListCommand } from './commands/ScheduleListCommand'
 import { ScheduleRunCommand } from './commands/ScheduleRunCommand'
 import { ScheduleWorkCommand } from './commands/ScheduleWorkCommand'
@@ -53,6 +54,7 @@ export class ConsoleServiceProvider extends ServiceProvider {
         ScheduleWorkCommand,
         ScheduleListCommand,
         ScheduleClearCacheCommand,
+        ScheduleInterruptCommand,
         MakeControllerCommand,
         MakeModelCommand,
         MakeMiddlewareCommand,

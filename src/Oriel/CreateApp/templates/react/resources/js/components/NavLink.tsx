@@ -6,7 +6,10 @@ type NavLinkProps = ComponentProps<typeof Link> & {
   current: 'page' | 'true' | false
 }
 
-/** A sidebar link (.nav-link) or a settings tab (in .seg): an Inertia visit, marked while it is current. */
+/**
+ * A sidebar link or a settings tab: an Inertia visit, marked while it is current. It adds no class of its own: a
+ * sidebar link passes className="nav-link"; a settings tab takes none (the .seg track styles its links).
+ */
 export default function NavLink({ current, ...props }: NavLinkProps) {
   return <Link aria-current={current || undefined} {...props} />
 }

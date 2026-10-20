@@ -5,8 +5,8 @@ import { firstName, initials } from '../../js/names'
 import Icon from './icon'
 
 /** The top bar's user menu, a <details> disclosure: the avatar and first name; Profile, Settings and Log out. */
-export default function UserMenu() {
-  const user = request().user<User>()
+export default async function UserMenu() {
+  const user = await request().user<User>()
   if (user === undefined) return null
 
   return (

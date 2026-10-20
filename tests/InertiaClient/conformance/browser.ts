@@ -28,6 +28,9 @@ const GLOBALS = [
   'HTMLOptionElement',
   'HTMLLabelElement',
   'HTMLTemplateElement',
+  // Core's resetFormFields() (<Form>'s reset) checks a form's elements against these.
+  'HTMLCollection',
+  'RadioNodeList',
   'HTMLTitleElement',
   'DocumentFragment',
   'Comment',

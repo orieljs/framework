@@ -26,7 +26,7 @@ export interface PreparedManifest {
 
 /**
  * The generated app's package.json for its package manager:
- * - `packageManager` only for pnpm, with the version in use;
+ * - `packageManager` for pnpm and Yarn 2+, with the version in use (corepack picks Yarn 1 without it);
  * - Bun apps run `bun oriel` in their scripts;
  * - the install-script allow-list: pnpm's allowBuilds (pnpm-workspace.yaml, or the `pnpm` field before 10.26) and
  *   npm's allowScripts; Bun and Yarn need none (Yarn 2+ gets `nodeLinker: node-modules`);
@@ -43,6 +43,7 @@ export function prepareManifest(template: Manifest, options: ManifestOptions): P
 
   delete manifest.packageManager
   if (pm.name === 'pnpm' && pm.version) manifest.packageManager = `pnpm@${pm.version}`
+  if (pm.name === 'yarn' && pm.version && versionAtLeast(pm.version, '2.0.0')) manifest.packageManager = `yarn@${pm.version}`
   if (pm.name === 'bun' && manifest.scripts) {
     manifest.scripts = Object.fromEntries(Object.entries(manifest.scripts).map(([name, command]) => [name, command.replace(/\bnode oriel\b/g, 'bun oriel')]))
   }

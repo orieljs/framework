@@ -154,15 +154,19 @@ describe('changing a table', () => {
     ])
   })
 
-  test('SQLite: a new foreign id carries an inline reference; other key changes are refused', () => {
+  test('SQLite: a new foreign id carries an inline reference; other key changes rebuild the live table', () => {
     expect(ddl(sqlite, 'posts', (t) => void t.foreignId('team_id').nullable().constrained(), false)).toEqual([
       'alter table "posts" add column "team_id" integer references "teams" ("id")',
     ])
-    expect(() => ddl(sqlite, 'posts', (t) => t.dropForeign(['team_id']), false)).toThrow(LogicError)
-    expect(() => ddl(sqlite, 'posts', (t) => t.dropForeign(['team_id']), false)).toThrow(
-      "SQLite doesn't support dropping a foreign key. Recreate the table instead.",
+    for (const change of [(t: Blueprint) => t.dropForeign(['team_id']), (t: Blueprint) => t.primary('id'), (t: Blueprint) => t.dropPrimary()]) {
+      expect(() => ddl(sqlite, 'posts', change, false)).toThrow(LogicError)
+      expect(() => ddl(sqlite, 'posts', change, false)).toThrow(
+        'On SQLite, changing [posts] rebuilds the table from its live definition: run the blueprint with Schema.table().',
+      )
+    }
+    expect(() => ddl(sqlite, 'posts', (t) => t.dropForeign('posts_team_id_foreign'), false)).toThrow(
+      'This database driver does not support dropping foreign keys by name.',
     )
-    expect(() => ddl(sqlite, 'posts', (t) => t.primary('id'), false)).toThrow(LogicError)
   })
 
   test('raw defaults are written as-is', () => {

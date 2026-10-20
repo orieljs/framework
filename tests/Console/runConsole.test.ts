@@ -1,9 +1,9 @@
 import type { Application } from '@orieljs/contracts'
-import { ConsoleKernel, LogManager } from '@orieljs/contracts'
+import { ConsoleKernel } from '@orieljs/contracts'
 import { runConsole, runConsoleAndExit } from '@orieljs/console'
 import { describe, expect, test } from 'vitest'
 
-function fakeApp(handle: (argv: string[]) => Promise<number>, logs?: { flush?(): Promise<void> }) {
+function fakeApp(handle: (argv: string[]) => Promise<number>) {
   const events: string[] = []
   const kernel = {
     handle: (argv: string[]) => {
@@ -19,13 +19,13 @@ function fakeApp(handle: (argv: string[]) => Promise<number>, logs?: { flush?():
   const app = {
     setRunningInConsole: (value = true) => void events.push(`console:${String(value)}`),
     boot: async () => void events.push('boot'),
-    bound: (token: unknown) => token === ConsoleKernel || (token === LogManager && logs !== undefined),
+    bound: (token: unknown) => token === ConsoleKernel,
     make: (token: unknown) => {
-      if (token === LogManager && logs) return logs
       if (token !== ConsoleKernel) throw new Error('unexpected token')
       return kernel
     },
     terminate: async () => void events.push('terminate'),
+    shutdown: async () => void events.push('shutdown'),
   } as unknown as Application
   return { app, events }
 }
@@ -64,31 +64,17 @@ describe('runConsole()', () => {
 })
 
 describe('runConsoleAndExit()', () => {
-  test('exits with the command exit code once the app has terminated', async () => {
+  test('exits with the command exit code once the app has terminated and shut down', async () => {
     const { app, events } = fakeApp(async () => 3)
     await runConsoleAndExit(app, ['x'], (code) => void events.push(`exit:${code}`))
-    expect(events).toEqual(['console:true', 'boot', 'handle', 'terminate', 'exit:3'])
+    expect(events).toEqual(['console:true', 'boot', 'handle', 'terminate', 'shutdown', 'exit:3'])
   })
 
-  test('flushes the log destinations after terminating and before exiting', async () => {
-    const logs = { flush: async () => void events.push('flush') }
-    const { app, events } = fakeApp(async () => 0, logs)
-    await runConsoleAndExit(app, [], (code) => void events.push(`exit:${code}`))
-    expect(events).toEqual(['console:true', 'boot', 'handle', 'terminate', 'flush', 'exit:0'])
-  })
-
-  test('flushes them when the command throws too, then rethrows without exiting', async () => {
-    const logs = { flush: async () => void events.push('flush') }
+  test('shuts the app down when the command throws too, then rethrows without exiting', async () => {
     const { app, events } = fakeApp(async () => {
       throw new Error('boom')
-    }, logs)
+    })
     await expect(runConsoleAndExit(app, [], (code) => void events.push(`exit:${code}`))).rejects.toThrow('boom')
-    expect(events.slice(-2)).toEqual(['terminate', 'flush'])
-  })
-
-  test('a log manager without flush() (a replacement) is left alone', async () => {
-    const { app, events } = fakeApp(async () => 0, {})
-    await runConsoleAndExit(app, [], (code) => void events.push(`exit:${code}`))
-    expect(events.at(-1)).toBe('exit:0')
+    expect(events.slice(-2)).toEqual(['terminate', 'shutdown'])
   })
 })

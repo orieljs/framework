@@ -41,7 +41,7 @@ export default class extends Migration {
 }
 `
 
-/** Sanctum's create_personal_access_tokens_table (written by install:api). */
+/** Sanctum's create_personal_access_tokens_table, as new apps ship it in database/migrations. */
 export const PERSONAL_ACCESS_TOKENS_MIGRATION = `import { Migration, Schema } from '@orieljs/framework'
 
 export default class extends Migration {

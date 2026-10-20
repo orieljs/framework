@@ -86,6 +86,13 @@ describe('querying', () => {
     expect(grouped.user!.pluck('id').all()).toEqual([2, 3])
     expect(Object.keys(users().groupBy((u) => (u.age ?? 0) > 25 ? 'old' : 'young'))).toEqual(['old', 'young'])
   })
+
+  test('groupBy keeps inherited property names as plain keys', () => {
+    const grouped = collect(['constructor', '__proto__', 'constructor']).groupBy((key) => key)
+    expect(Object.keys(grouped)).toEqual(['constructor', '__proto__'])
+    expect(Object.values(grouped).map((group) => group.all())).toEqual([['constructor', 'constructor'], ['__proto__']])
+    expect(Object.hasOwn(grouped, '__proto__')).toBe(true)
+  })
 })
 
 describe('ordering + slicing', () => {
@@ -106,6 +113,18 @@ describe('ordering + slicing', () => {
     expect(collect([1, 2, 3]).skip(1).all()).toEqual([2, 3])
     expect(collect([1, 2, 3, 4]).slice(1, 2).all()).toEqual([2, 3])
     expect(collect([1]).values()).not.toBe(collect([1]))
+  })
+
+  test("slice() is PHP's array_slice(): a negative offset or length counts from the end", () => {
+    const items = collect([1, 2, 3, 4, 5])
+    expect(items.slice(-2, 2).all()).toEqual([4, 5])
+    expect(items.slice(1, -1).all()).toEqual([2, 3, 4])
+    expect(items.slice(-3, -1).all()).toEqual([3, 4])
+    expect(items.slice(-2).all()).toEqual([4, 5])
+    expect(items.slice(-9, 2).all()).toEqual([1, 2])
+    expect(items.slice(1, -9).all()).toEqual([])
+    expect(items.slice(9).all()).toEqual([])
+    expect(items.slice(1, 0).all()).toEqual([])
   })
 })
 

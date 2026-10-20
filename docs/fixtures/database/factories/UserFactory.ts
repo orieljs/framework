@@ -1,0 +1,33 @@
+import { Factory, Hash, fake } from '@orieljs/framework'
+import { User } from '../../app/Models/User'
+
+type Attributes = Record<string, unknown>
+
+/** The password every factory-made user has, hashed once. */
+let password: string | undefined
+
+export default class UserFactory extends Factory<User> {
+  model = User
+
+  definition() {
+    return {
+      name: fake().name(),
+      email: fake().unique().safeEmail(),
+      email_verified_at: new Date(),
+      password: 'password',
+      remember_token: fake().lexify('??????????'),
+    }
+  }
+
+  /** Indicate that the model's email address should be unverified. */
+  unverified() {
+    return this.state({ email_verified_at: null })
+  }
+
+  /** Hashes the default password (the model has no hashed cast). */
+  protected override async attributesFor(overrides: Attributes, index: number): Promise<Attributes> {
+    const attributes = await super.attributesFor(overrides, index)
+    if (attributes.password === 'password') attributes.password = password ??= await Hash.make('password')
+    return attributes
+  }
+}

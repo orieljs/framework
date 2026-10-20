@@ -67,6 +67,9 @@ interface FlushesAfterResponse {
 
 export const RESTART_CACHE_KEY = 'oriel:queue:restart'
 
+/** Stands for a restart flag that couldn't be read because the cache failed. */
+const UNREAD: unique symbol = Symbol('unread')
+
 /**
  * Laravel's Illuminate\Queue\Worker: pops jobs, runs each in a fresh container scope, applies tries / backoff /
  * retryUntil / timeout, and stops on a signal, a restart broadcast, memory, --max-jobs, --max-time or an empty queue.
@@ -86,6 +89,10 @@ export class Worker {
   /** F2: the promise handling the most recently leaked unhandled rejection, awaited by process() before it decides
    *  whether the job succeeded, so failing it is never racing the "processed" event. */
   private pendingRejection: Promise<void> | undefined
+  /** Laravel's $lastRestart: the restart flag when the daemon started, or UNREAD while the cache can't be read. */
+  private lastRestart: unknown = UNREAD
+  /** Whether the last read of the restart flag failed, so an outage is reported once rather than after every job. */
+  private restartFlagFailing = false
 
   constructor(
     private readonly manager: QueueManager,
@@ -98,7 +105,7 @@ export class Worker {
     const stopListening = this.listenForSignals()
     try {
       const startTime = Date.now()
-      const lastRestart = await this.getTimestampOfLastQueueRestart()
+      this.lastRestart = await this.getTimestampOfLastQueueRestart()
       let jobsProcessed = 0
       for (;;) {
         const job = await this.getNextJob(connectionName, queue)
@@ -109,7 +116,7 @@ export class Worker {
         } else if (!options.stopWhenEmpty) {
           await this.sleep(options.sleep)
         }
-        const status = await this.stopIfNecessary(options, lastRestart, startTime, jobsProcessed, job)
+        const status = await this.stopIfNecessary(options, startTime, jobsProcessed, job)
         if (status !== undefined) return status
       }
     } finally {
@@ -299,7 +306,6 @@ export class Worker {
 
   private async stopIfNecessary(
     options: WorkerOptions,
-    lastRestart: unknown,
     startTime: number,
     jobsProcessed: number,
     job: QueueJob | undefined,
@@ -307,7 +313,7 @@ export class Worker {
     if (this.shouldQuit) return Worker.EXIT_SUCCESS
     if (this.timedOut) return Worker.EXIT_ERROR
     if (this.memoryExceeded(options.memory)) return Worker.EXIT_MEMORY_LIMIT
-    if (await this.queueShouldRestart(lastRestart)) return Worker.EXIT_SUCCESS
+    if (await this.queueShouldRestart()) return Worker.EXIT_SUCCESS
     if (options.stopWhenEmpty && !job) return Worker.EXIT_SUCCESS
     if (options.maxTime > 0 && Date.now() - startTime >= options.maxTime * 1000) return Worker.EXIT_SUCCESS
     if (options.maxJobs > 0 && jobsProcessed >= options.maxJobs) return Worker.EXIT_SUCCESS
@@ -318,13 +324,33 @@ export class Worker {
     return limitMb > 0 && process.memoryUsage().heapUsed / 1024 / 1024 >= limitMb
   }
 
-  private async queueShouldRestart(lastRestart: unknown): Promise<boolean> {
-    return (await this.getTimestampOfLastQueueRestart()) !== lastRestart
+  /**
+   * Laravel's queueShouldRestart(), except that a cache that fails doesn't stop the worker: while the flag can't be
+   * read the worker keeps going, and when it couldn't be read at start, the first value read becomes the baseline,
+   * so a queue:restart broadcast after that still stops it.
+   */
+  private async queueShouldRestart(): Promise<boolean> {
+    const current = await this.getTimestampOfLastQueueRestart()
+    if (current === UNREAD) return false
+    if (this.lastRestart === UNREAD) {
+      this.lastRestart = current
+      return false
+    }
+    return current !== this.lastRestart
   }
 
+  /** The restart flag, or UNREAD when the cache fails (reported once per outage, never thrown). */
   private async getTimestampOfLastQueueRestart(): Promise<unknown> {
     if (!this.container.bound(CacheManager)) return undefined
-    return this.container.make(CacheManager).get(RESTART_CACHE_KEY)
+    try {
+      const value = await this.container.make(CacheManager).get(RESTART_CACHE_KEY)
+      this.restartFlagFailing = false
+      return value
+    } catch (error) {
+      if (!this.restartFlagFailing) await this.report(error)
+      this.restartFlagFailing = true
+      return UNREAD
+    }
   }
 
   /** Reports through the ExceptionHandler when bound, and tells the listener. Never throws. */

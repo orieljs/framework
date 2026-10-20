@@ -1,14 +1,13 @@
 import { __, event, FormRequest, Hash, Lockout, RateLimiter, request, ValidationException } from '@orieljs/framework'
-import type { Rules } from '@orieljs/framework/contracts'
 import { User } from '../../../Models/User'
 
 export class LoginRequest extends FormRequest {
   /** Get the validation rules that apply to the request. */
-  rules(): Rules {
+  rules() {
     return {
       email: ['required', 'string', 'email'],
       password: ['required', 'string'],
-    }
+    } as const
   }
 
   /** Check the request's credentials and return the user (five failures lock the email and IP out for a minute). */

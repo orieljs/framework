@@ -37,7 +37,7 @@ export default function Dashboard(props: PageProps<'Dashboard'>) {
           </Show>
         </div>
         <Show when={props.gettingStarted}>
-          <a class="btn btn-quiet" href="https://github.com/orieljs/framework#readme">
+          <a class="btn btn-quiet" href="https://orieljs.vercel.app/docs">
             Read the docs
             <Icon name="external" />
           </a>

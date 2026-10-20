@@ -25,10 +25,11 @@ New accounts confirm their email address before they reach the dashboard. The `l
 
 ## Development
 
-Run Vite next to the server while you work, so pages update as you save:
+Run Vite, with hot module replacement, next to the server while you work, so pages update as you save. Start the
+server in a second terminal:
 
-    pnpm dev            # Vite, with hot module replacement
-    node oriel serve    # in a second terminal
+    pnpm dev
+    node oriel serve --watch
 
 Vite renders the pages on the server too. Right after it starts, the first pages can come back rendered in the
 browser only, while `@inertiajs/vite` warms up (it says "SSR skipped").
@@ -68,6 +69,8 @@ the pages on the server instead. If no SSR server answers, pages render in the b
 
 ## Tests
 
+`node oriel test` runs the suite, `pnpm test:bun` runs the same suite on Bun, and `pnpm typecheck` checks the code:
+
     node oriel test
-    pnpm test:bun       # the same suite on Bun
+    pnpm test:bun
     pnpm typecheck

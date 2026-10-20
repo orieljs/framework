@@ -1,4 +1,5 @@
-import { app, Route } from '@orieljs/framework'
+import { app, Route, vite } from '@orieljs/framework'
+import type { HttpRequest, Middleware, Next } from '@orieljs/framework/contracts'
 import { RefreshDatabase } from '@orieljs/framework/testing'
 import { expect, test } from 'vitest'
 import { User } from '../../app/Models/User'
@@ -19,12 +20,48 @@ test('it says what the app runs on: the Oriel version, the runtime and the envir
   ;(await t.get('/')).assertSee(`Your app is running · Oriel ${app().version} · ${runtime} · testing`)
 })
 
+/** The custom properties the first `selector { … }` rule of the page's stylesheet sets, sorted. */
+function variables(html: string, selector: string): string[] {
+  const start = html.indexOf(`${selector} {`)
+  expect(start, selector).toBeGreaterThan(-1)
+  const rule = html.slice(start, html.indexOf('}', start))
+  return [...rule.matchAll(/(--[\w-]+):/g)].map((match) => match[1]!).sort()
+}
+
 test('without an appearance cookie it follows the system: one stylesheet for light and dark', async () => {
   const html = String((await t.get('/')).getContent())
   expect(html).toContain('<html lang="en">')
-  expect(html).toContain('color-scheme: light dark;')
+  expect(html).toContain(':root { color-scheme: light dark;')
   expect(html).toContain(':root.light { color-scheme: light; }')
-  expect(html).toContain(':root.dark { color-scheme: dark; }')
+  expect(html).toContain(':root.dark { color-scheme: dark;')
+  expect(html).toContain('@media (prefers-color-scheme: dark) { :root:not(.light) {')
+})
+
+test('its colours need no light-dark(): the Dark class and a dark system set every colour the light theme sets', async () => {
+  const html = String((await t.get('/')).getContent())
+  expect(html).not.toContain('light-dark(')
+  const light = variables(html, ':root').filter((name) => name !== '--sans' && name !== '--mono')
+  expect(light.length).toBeGreaterThan(20)
+  expect(variables(html, ':root.dark')).toEqual(light)
+  expect(variables(html, ':root:not(.light)')).toEqual(light)
+  // The values too: the light palette in :root, the dark one under the Dark class and on a dark system.
+  expect(html).toContain(':root { color-scheme: light dark; --ink: #16131f;')
+  expect(html).toContain(':root.dark { color-scheme: dark; --ink: #fff;')
+  expect(html).toContain(':root:not(.light) { --ink: #fff;')
+})
+
+/** What an app's Content-Security-Policy middleware does first: a nonce for this request (Laravel's useCspNonce()). */
+class UseCspNonce implements Middleware {
+  async handle(request: HttpRequest, next: Next): Promise<Response> {
+    vite().useCspNonce('test-nonce')
+    return next(request)
+  }
+}
+
+test('its inline styles carry the CSP nonce when the app sets one, and no nonce attribute otherwise', async () => {
+  expect(String((await t.get('/')).getContent())).toContain('<style>')
+  Route.pushMiddlewareToGroup('web', UseCspNonce)
+  expect(String((await t.get('/')).getContent())).toContain('<style nonce="test-nonce">')
 })
 
 test('without a login route there are no Log in or Register links', async ({ skip }) => {

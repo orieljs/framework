@@ -26,12 +26,14 @@ import { checksum, verifyChecksum } from './checksum'
 import { isComponentClass, stateOf, type Component } from './Component'
 import { LiveComponentNotFoundError, CorruptComponentPayloadError, InvalidLiveRequestError, LiveError, MethodNotCallableError, PropertyNotUpdatableError } from './errors'
 import { trackFlash } from './flash'
+import { assertSameRoot, lazyLoadOf, lazyMode, lazyPayload, placeholderHtml } from './lazy'
 import { escapeAttribute, insertAttributesIntoRoot, rootTag } from './html'
 import { cachedGetter, computedOf, listenersOf } from './metadata'
 import { defaultName } from './naming'
 import { PERSISTENT_MIDDLEWARE, persistentPass, throughMiddleware } from './persistent'
 import { isArraySlot, isCallable, isUpdatable } from './security'
 import { dehydrate, hydrate } from './synthesizers'
+import { runUploadCall, UPLOAD_CALLS } from './WithFileUploads'
 import { outsidePagination, renderPaginated } from './WithPagination'
 
 type Memo = LiveSnapshot['memo']
@@ -56,6 +58,9 @@ export interface ComponentResult {
 }
 
 const renderContext = new AsyncLocalStorage<RenderContext>()
+
+/** The root tag of the placeholder a component is loading from (set by its __lazyLoad call, checked by its render). */
+const loading = new WeakMap<Component, string>()
 
 /** The page an update belongs to (its memo path and method): components mounted during the update keep it. */
 const pageRequest = new AsyncLocalStorage<{ path: string; method: string }>()
@@ -142,7 +147,11 @@ export class LiveComponentManager implements LiveManager {
     return result.html!
   }
 
-  async mountComponent(component: string | Class<unknown>, params: Record<string, unknown> = {}, existing?: Component): Promise<ComponentResult> {
+  /**
+   * Mounts a component: boot(), the params into its properties, mount(params), then its first render. A lazy one
+   * (`lazy` in the params, or `static lazy`) renders its placeholder instead and mounts when the browser loads it.
+   */
+  async mountComponent(component: string | Class<unknown>, embedParams: Record<string, unknown> = {}, existing?: Component): Promise<ComponentResult> {
     const cls = typeof component === 'string' ? this.resolve(component) : (component as Class<Component>)
     if (!isComponentClass(cls)) throw new LiveError(`[${(cls as { name?: string }).name}] is not a Live component: it must extend Component.`)
     const name = this.nameOf(cls)
@@ -150,7 +159,10 @@ export class LiveComponentManager implements LiveManager {
     const state = stateOf(instance)
     state.id = randomBytes(15).toString('base64url')
     state.name = name
+    const { lazy: _lazy, ...params } = embedParams
+    const lazy = lazyMode(cls as { lazy?: boolean }, embedParams)
     await hook(instance, 'boot')
+    if (lazy !== undefined) return this.mountPlaceholder(instance, params, lazy)
     for (const [property, value] of Object.entries(params)) {
       if (Object.hasOwn(instance, property)) (instance as unknown as Record<string, unknown>)[property] = value
     }
@@ -169,6 +181,31 @@ export class LiveComponentManager implements LiveManager {
     return { instance, snapshot, effects, html: insertAttributesIntoRoot(html, attributes), tag }
   }
 
+  /**
+   * A lazy component's first render (Livewire's): its placeholder, with the state it has before mount() and the mount
+   * params signed for the `__lazyLoad` call the browser makes when it shows it (`o:lazy`, or `o:lazy-on-load`).
+   */
+  private async mountPlaceholder(instance: Component, params: Record<string, unknown>, lazy: 'intersect' | 'on-load'): Promise<ComponentResult> {
+    const state = stateOf(instance)
+    const request = optional(this.container(), HttpRequest)
+    const page = pageRequest.getStore() ?? { path: request?.path() ?? '', method: request?.method() ?? 'GET' }
+    const memo: Memo = { id: state.id, name: state.name, path: page.path, method: page.method, children: {}, errors: {} }
+    const html = await placeholderHtml(this.container(), instance, params)
+    const tag = rootTag(html, state.name)
+    const effects = this.effects(instance)
+    const listeners = Object.keys(listenersOf(instance.constructor))
+    if (listeners.length > 0) effects.listeners = listeners
+    const snapshot = await this.snapshot(instance, memo)
+    const payload = lazyPayload(this.key(), this.registry(), { id: state.id, name: state.name, tag, params })
+    const attributes: Record<string, string> = {
+      'o:snapshot': JSON.stringify(snapshot),
+      'o:effects': JSON.stringify(effects),
+      'o:id': state.id,
+      [lazy === 'on-load' ? 'o:lazy-on-load' : 'o:lazy']: payload,
+    }
+    return { instance, snapshot, effects, html: insertAttributesIntoRoot(html, attributes), tag }
+  }
+
   /** Applies each component's updates and calls, re-renders it and returns its new snapshot and effects. */
   async update(request: LiveUpdateRequest): Promise<LiveUpdateResponse> {
     const components: LiveUpdateResponse['components'] = []
@@ -182,6 +219,8 @@ export class LiveComponentManager implements LiveManager {
 
   async updateComponent(snapshotJson: string, updates: Record<string, unknown>, calls: Call[]): Promise<ComponentResult> {
     const snapshot = this.verify(snapshotJson)
+    // A lazy component's load is checked before anything boots, hydrates or updates.
+    const load = await this.lazyLoad(snapshot.memo, updates, calls)
     const cls = this.resolve(snapshot.memo.name)
     const instance = this.container().make(cls)
     const state = stateOf(instance)
@@ -199,10 +238,20 @@ export class LiveComponentManager implements LiveManager {
     // A WithPagination component's hydrate(), updates and actions paginate with its page, as its render() does: a
     // @Computed paginator an action reads first is cached with that page.
     await renderPaginated(instance, this.pageUrl(snapshot.memo.path), async () => {
-      await hook(instance, 'hydrate')
+      // A lazy component's load mounts it: there is nothing to hydrate yet (Livewire skips hydrate() too).
+      if (load === undefined) await hook(instance, 'hydrate')
       try {
+        if (load !== undefined) {
+          // The placeholder's signed mount params: into the properties, then mount(), as a first mount does.
+          for (const [property, value] of Object.entries(load.params)) {
+            if (Object.hasOwn(instance, property)) (instance as unknown as Record<string, unknown>)[property] = value
+          }
+          loading.set(instance, load.tag)
+          await hook(instance, 'mount', load.params)
+          returns.push(undefined)
+        }
         for (const [path, value] of Object.entries(updates)) await this.applyUpdate(instance, path, value)
-        for (const call of calls) returns.push(await this.call(instance, call.method, call.params))
+        for (const call of load === undefined ? calls : []) returns.push(await this.call(instance, call.method, call.params))
       } catch (error) {
         // A failed validate() (or any validation error) stops the remaining calls; the component re-renders with errors.
         const errors = (error as { kind?: unknown; errors?: unknown }).errors
@@ -217,11 +266,24 @@ export class LiveComponentManager implements LiveManager {
     let tag: string | undefined
     if (!state.skipRender) {
       ;({ html, tag } = await this.render(instance, memo, snapshot.memo.children))
+      const placeholder = loading.get(instance)
+      if (placeholder !== undefined) assertSameRoot(state.name, placeholder, tag)
       html = insertAttributesIntoRoot(html, { 'o:id': state.id })
       effects.html = html
     }
     if (calls.length > 0) effects.returns = returns
     return { instance, snapshot: await this.snapshot(instance, memo), effects, html, tag }
+  }
+
+  /**
+   * The mount params and placeholder tag of a `__lazyLoad` request, or undefined for any other update. The load comes
+   * alone (no updates, no other call: the browser sends it in a request of its own) and its payload must be the one
+   * signed for this component: anything else is refused as corrupt (a 403) before the component boots.
+   */
+  private async lazyLoad(memo: Memo, updates: Record<string, unknown>, calls: Call[]): Promise<{ params: Record<string, unknown>; tag: string } | undefined> {
+    if (!calls.some((call) => call.method === '__lazyLoad')) return undefined
+    if (calls.length !== 1 || Object.keys(updates).length > 0) throw new CorruptComponentPayloadError(memo.name)
+    return lazyLoadOf(this.key(), this.registry(), calls[0]!.params[0], { id: memo.id, name: memo.name })
   }
 
   /**
@@ -363,7 +425,7 @@ export class LiveComponentManager implements LiveManager {
     await hook(instance, `updated${studly}`, value, key)
   }
 
-  /** Runs one call from the browser: a magic action, an event, or a public method. Returns its return value. */
+  /** Runs one call from the browser: a magic action, an event, an upload call, or a public method. Returns its return value. */
   private async call(instance: Component, method: string, params: unknown[]): Promise<unknown> {
     const name = stateOf(instance).name
     switch (method) {
@@ -387,6 +449,8 @@ export class LiveComponentManager implements LiveManager {
         return undefined
       }
     }
+    // o:model on a file input: _startUpload, _finishUpload, _uploadErrored, _removeUpload (WithFileUploads only).
+    if (UPLOAD_CALLS.has(method)) return runUploadCall(instance, method, params, (path, value) => this.applyUpdate(instance, path, value))
     if (!isCallable(instance, method)) throw new MethodNotCallableError(method, name)
     return (instance as unknown as Record<string, (...args: unknown[]) => unknown>)[method]!(...params)
   }

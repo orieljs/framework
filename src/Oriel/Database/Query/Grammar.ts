@@ -25,6 +25,9 @@ function likeToGlob(pattern: string): string {
   return pattern.replaceAll('*', '[*]').replaceAll('?', '[?]').replaceAll('%', '*').replaceAll('_', '?')
 }
 
+/** SQLite's strftime() format for each date part (Laravel's SQLiteGrammar). */
+const SQLITE_DATE_FORMATS = { date: '%Y-%m-%d', time: '%H:%M:%S', day: '%d', month: '%m', year: '%Y' } as const
+
 /**
  * Compiles a query builder's state into a Kysely `sql` template for one driver, like Laravel's Query\Grammars.
  * Identifiers go through sql.id() (quoted per dialect); values are always bound parameters.
@@ -76,7 +79,7 @@ export class Grammar {
   compileSelect(query: Builder<unknown>): Sql {
     const columns = query.columns.length
       ? join(query.columns.map((column) => (typeof column === 'object' && 'query' in column
-        ? sql`(${this.compileSelect(column.query)}) as ${sql.id(column.as)}`
+        ? sql`${sql.raw(column.exists ? 'exists ' : '')}(${this.compileSelect(column.query)}) as ${sql.id(column.as)}`
         : this.wrap(column))))
       : sql.raw('*')
     return clauses([query.distinctRows ? sql`select distinct ${columns}` : sql`select ${columns}`, this.compileComponents(query)])
@@ -135,7 +138,25 @@ export class Grammar {
         return sql`${sql.raw(where.not ? 'not exists' : 'exists')} (${this.compileSelect(where.query)})`
       case 'raw':
         return rawWithBindings(where.sql, where.bindings.map((value) => this.prepare(value)))
+      case 'date':
+        return this.compileWhereDate(where)
     }
+  }
+
+  /**
+   * whereDate(), whereTime(), whereDay(), whereMonth() and whereYear() per driver, as Laravel 12's grammars: MySQL's
+   * date()/time()/day()/month()/year(), Postgres' ::date, ::time and extract(), SQLite's strftime() compared as text.
+   */
+  compileWhereDate(where: Extract<Where, { type: 'date' }>): Sql {
+    const column = this.wrap(where.column)
+    const operator = sql.raw(this.operator(where.operator))
+    const value = this.parameter(where.value)
+    if (this.driver === 'sqlite') return sql`strftime(${sql.lit(SQLITE_DATE_FORMATS[where.part])}, ${column}) ${operator} cast(${value} as text)`
+    if (this.driver === 'pgsql') {
+      if (where.part === 'date' || where.part === 'time') return sql`${column}::${sql.raw(where.part)} ${operator} ${value}`
+      return sql`extract(${sql.raw(where.part)} from ${column}) ${operator} ${value}`
+    }
+    return sql`${sql.raw(where.part)}(${column}) ${operator} ${value}`
   }
 
   /**

@@ -98,13 +98,19 @@ describe('prepareManifest', () => {
     expect(files).toEqual({})
   })
 
-  test('yarn: classic gets nothing extra, Yarn 2+ gets the node_modules linker', () => {
-    expect(prepareManifest(template, { name: 'blog', pm: { name: 'yarn', version: '1.22.22' }, allowBuilds }).files).toEqual({})
-    expect(prepareManifest(template, { name: 'blog', pm: { name: 'yarn', version: '4.9.2' }, allowBuilds }).files).toEqual({ '.yarnrc.yml': 'nodeLinker: node-modules\n' })
+  test('yarn: classic gets nothing extra; Yarn 2+ gets the node_modules linker and packageManager, so corepack picks that Yarn', () => {
+    const classic = prepareManifest(template, { name: 'blog', pm: { name: 'yarn', version: '1.22.22' }, allowBuilds })
+    expect(classic.files).toEqual({})
+    expect(classic.manifest.packageManager).toBeUndefined()
+    const berry = prepareManifest(template, { name: 'blog', pm: { name: 'yarn', version: '4.9.2' }, allowBuilds })
+    expect(berry.files).toEqual({ '.yarnrc.yml': 'nodeLinker: node-modules\n' })
+    expect(berry.manifest.packageManager).toBe('yarn@4.9.2')
   })
 
   test('yarn of an unknown version gets the linker too: Yarn 2+ needs it, and classic Yarn never reads .yarnrc.yml', () => {
-    expect(prepareManifest(template, { name: 'blog', pm: { name: 'yarn' }, allowBuilds }).files).toEqual({ '.yarnrc.yml': 'nodeLinker: node-modules\n' })
+    const { manifest, files } = prepareManifest(template, { name: 'blog', pm: { name: 'yarn' }, allowBuilds })
+    expect(files).toEqual({ '.yarnrc.yml': 'nodeLinker: node-modules\n' })
+    expect(manifest.packageManager).toBeUndefined()
   })
 
   test('pnpm-workspace.yaml quotes keys that YAML would read as another type', () => {

@@ -7,7 +7,7 @@ export default class CreatePost extends Component {
   @Locked author = 'ann'
 
   async save(): Promise<void> {
-    const data = await this.validate<{ title: string }>({ title: 'required|min:3' })
+    const data = await this.validate({ title: 'required|string|min:3' })
     this.dispatch('post-created', { title: data.title })
     this.reset('title')
   }

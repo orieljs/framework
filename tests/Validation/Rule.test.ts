@@ -39,7 +39,7 @@ describe('Rule.in', () => {
 })
 
 describe('Rule.unique', () => {
-  test('fails on a collision, and .ignore(id) excludes the current record (Review Focus #2)', async () => {
+  test('fails on a collision, and .ignore(id) excludes the current record', async () => {
     boot({ users: [{ id: 7, email: 'ann@example.com' }] })
 
     let failure: string | undefined

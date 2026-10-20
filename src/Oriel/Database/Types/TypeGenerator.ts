@@ -24,7 +24,7 @@ function castType(cast: CastDefinition | undefined): string | undefined {
   if (cast === undefined) return undefined
   if (typeof cast === 'string') {
     if (['int', 'integer', 'float', 'double', 'real', 'timestamp'].includes(cast)) return 'number'
-    if (cast === 'string' || cast.startsWith('decimal:')) return 'string'
+    if (cast === 'string' || cast === 'hashed' || cast.startsWith('decimal:')) return 'string'
     if (cast === 'bool' || cast === 'boolean') return 'boolean'
     if (['date', 'datetime', 'immutable_date', 'immutable_datetime'].includes(cast)) return 'Date'
     return 'unknown'

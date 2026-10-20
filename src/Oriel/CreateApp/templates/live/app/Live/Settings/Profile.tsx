@@ -14,8 +14,8 @@ export default class Profile extends Component {
   #saved = false
 
   /** Mount the component. */
-  mount(): void {
-    const user = request().user<User>()!
+  async mount(): Promise<void> {
+    const user = (await request().user<User>())!
 
     this.name = user.name
     this.email = user.email
@@ -23,9 +23,9 @@ export default class Profile extends Component {
 
   /** Update the profile information for the currently authenticated user. */
   async updateProfileInformation(): Promise<void> {
-    const user = request().user<User>()!
+    const user = (await request().user<User>())!
 
-    const validated = await this.validate<{ name: string; email: string }>({
+    const validated = await this.validate({
       name: ['required', 'string', 'max:255'],
 
       email: ['required', 'string', 'lowercase', 'email', 'max:255', Rule.unique('users').ignore(user.id)],
@@ -45,7 +45,7 @@ export default class Profile extends Component {
 
   /** Send an email verification notification to the current user. */
   async resendVerificationNotification(): Promise<void> {
-    const user = request().user<User>()!
+    const user = (await request().user<User>())!
 
     if (user.hasVerifiedEmail()) {
       this.redirect(request().session().pull('url.intended', route('dashboard', undefined, false)), { navigate: true })
@@ -58,8 +58,8 @@ export default class Profile extends Component {
     request().session().flash('status', 'verification-link-sent')
   }
 
-  render() {
-    const user = request().user<User>()!
+  async render() {
+    const user = (await request().user<User>())!
 
     return (
       <SettingsLayout current="profile.edit">

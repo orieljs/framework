@@ -4,7 +4,7 @@ import type { ConnectionConfig } from '../Connectors/dialect'
 import { LogicError } from '../errors'
 import { Expression, rawWithBindings } from '../Query/Expression'
 import type { Blueprint, BlueprintCommand } from './Blueprint'
-import type { ColumnDefinition } from './ColumnDefinition'
+import { ColumnDefinition } from './ColumnDefinition'
 import type { ForeignKeyDefinition } from './ForeignKeyDefinition'
 
 type Sql = RawBuilder<unknown>
@@ -20,6 +20,49 @@ export interface ColumnInfo {
   default: string | null
   auto_increment: boolean
 }
+
+/** One index of an existing table, as reported by Schema.getIndexes() (Laravel's shape). */
+export interface IndexInfo {
+  /** Lower-cased. The primary key is 'primary' on MySQL and on a SQLite rowid table, `{table}_pkey` on Postgres. */
+  name: string
+  columns: string[]
+  /** The index method ('btree', 'hash', …) on Postgres and MySQL; null on SQLite. */
+  type: string | null
+  unique: boolean
+  primary: boolean
+}
+
+/** One foreign key of an existing table, as reported by Schema.getForeignKeys() (Laravel's shape). */
+export interface ForeignKeyInfo {
+  /** The constraint name; null on SQLite, which doesn't keep it. */
+  name: string | null
+  columns: string[]
+  foreign_schema: string
+  foreign_table: string
+  /** Empty when a SQLite key names only the table (it then points at that table's primary key). */
+  foreign_columns: string[]
+  /** 'cascade', 'restrict', 'set null', 'set default' or 'no action'. */
+  on_update: string
+  on_delete: string
+}
+
+const list = (value: unknown): string[] => (value === null || value === undefined || value === '' ? [] : String(value).split(','))
+
+/**
+ * A step a blueprint can't express as fixed SQL: on SQLite, rebuilding the table from its live definition plus these
+ * key commands and changed columns. SchemaBuilder.build() runs it (Schema/SqliteTableRebuild.ts).
+ */
+export interface TableRebuild {
+  readonly kind: 'rebuild'
+  readonly table: string
+  readonly commands: BlueprintCommand[]
+  readonly changes: ColumnDefinition[]
+}
+
+/** One step of a compiled blueprint: a statement, or a table rebuild. */
+export type SchemaStep = Sql | TableRebuild
+
+export const isTableRebuild = (step: SchemaStep): step is TableRebuild => (step as Partial<TableRebuild>).kind === 'rebuild'
 
 const join = (parts: Sql[], separator = ', '): Sql => sql.join(parts, sql.raw(separator))
 const columnList = (columns: readonly string[]): Sql => join(columns.map((column) => sql.id(column)))
@@ -39,22 +82,35 @@ export abstract class SchemaGrammar {
     return new SqliteSchemaGrammar(config)
   }
 
-  /** Every statement for the blueprint: create/add first, then commands in order, then indexes from column modifiers. */
+  /**
+   * Every statement for the blueprint: create/add first, then commands in order, then indexes from column modifiers.
+   * A blueprint that can only run against the live table (a SQLite rebuild) throws: run it with Schema.table().
+   */
   compile(blueprint: Blueprint): Sql[] {
-    const statements: Sql[] = []
+    const steps = this.compileSteps(blueprint)
+    if (steps.some(isTableRebuild)) {
+      throw new LogicError(`On SQLite, changing [${blueprint.table}] rebuilds the table from its live definition: run the blueprint with Schema.table().`)
+    }
+    return steps as Sql[]
+  }
+
+  /** compile() with table rebuilds as steps of their own; consecutive rebuilds of one run are merged into one. */
+  compileSteps(blueprint: Blueprint): SchemaStep[] {
+    const statements: SchemaStep[] = []
     const commands = [...blueprint.commands, ...blueprint.fluentIndexCommands()]
     const handled = new Set<BlueprintCommand>()
     if (blueprint.creating) {
       statements.push(this.compileCreate(blueprint, commands, handled))
-    } else if (blueprint.columns.length) {
-      statements.push(...this.compileAdd(blueprint, commands, handled))
+    } else {
+      if (blueprint.addedColumns().length) statements.push(...this.compileAdd(blueprint, commands, handled))
+      for (const column of blueprint.changedColumns()) statements.push(...this.compileChange(blueprint, column))
     }
     for (const command of commands) {
       if (command.name === 'create' || handled.has(command)) continue
       statements.push(...this.compileCommand(blueprint, command))
     }
     if (blueprint.creating || blueprint.columns.length) statements.push(...this.compileComments(blueprint))
-    return statements
+    return mergeRebuilds(statements)
   }
 
   protected compileCreate(blueprint: Blueprint, _commands: BlueprintCommand[], _handled: Set<BlueprintCommand>): Sql {
@@ -62,10 +118,13 @@ export abstract class SchemaGrammar {
   }
 
   protected compileAdd(blueprint: Blueprint, _commands: BlueprintCommand[], _handled: Set<BlueprintCommand>): Sql[] {
-    return blueprint.columns.map((column) => sql`alter table ${sql.id(blueprint.table)} add column ${this.columnDefinition(column)}`)
+    return blueprint.addedColumns().map((column) => sql`alter table ${sql.id(blueprint.table)} add column ${this.columnDefinition(column)}`)
   }
 
-  protected compileCommand(blueprint: Blueprint, command: BlueprintCommand): Sql[] {
+  /** Redefines an existing column (change()). */
+  protected abstract compileChange(blueprint: Blueprint, column: ColumnDefinition): SchemaStep[]
+
+  protected compileCommand(blueprint: Blueprint, command: BlueprintCommand): SchemaStep[] {
     const table = sql.id(blueprint.table)
     switch (command.name) {
       case 'primary':
@@ -149,7 +208,8 @@ export abstract class SchemaGrammar {
     if (!foreign.referencedTable) {
       throw new LogicError(`Foreign key [${foreign.indexName}] has no referenced table: call on('table') or constrained().`)
     }
-    const parts: Sql[] = [sql`references ${sql.id(foreign.referencedTable)} (${columnList(foreign.referencedColumns)})`]
+    const columns = foreign.referencedColumns.length ? sql` (${columnList(foreign.referencedColumns)})` : sql.raw('')
+    const parts: Sql[] = [sql`references ${sql.id(foreign.referencedTable)}${columns}`]
     if (foreign.deleteAction) parts.push(sql.raw(`on delete ${foreign.deleteAction}`))
     if (foreign.updateAction) parts.push(sql.raw(`on update ${foreign.updateAction}`))
     return join(parts, ' ')
@@ -189,16 +249,34 @@ export abstract class SchemaGrammar {
   abstract compileTables(): Sql
   abstract compileColumns(table: string): Sql
   abstract normalizeColumns(rows: Array<Record<string, unknown>>, tableSql?: string): ColumnInfo[]
+  abstract compileIndexes(table: string): Sql
+  abstract normalizeIndexes(rows: Array<Record<string, unknown>>): IndexInfo[]
+  abstract compileForeignKeys(table: string): Sql
+  abstract normalizeForeignKeys(rows: Array<Record<string, unknown>>): ForeignKeyInfo[]
   abstract compileEnableForeignKeyConstraints(): Sql
   abstract compileDisableForeignKeyConstraints(): Sql
 }
 
 const present = (parts: Array<Sql | undefined>): Sql[] => parts.filter((part): part is Sql => part !== undefined)
 
+/** Folds each run of consecutive table rebuilds into one, as Laravel adds one 'alter' after each run of alter commands. */
+function mergeRebuilds(steps: SchemaStep[]): SchemaStep[] {
+  const merged: SchemaStep[] = []
+  for (const step of steps) {
+    const previous = merged.at(-1)
+    if (isTableRebuild(step) && previous !== undefined && isTableRebuild(previous)) {
+      merged[merged.length - 1] = { ...previous, commands: [...previous.commands, ...step.commands], changes: [...previous.changes, ...step.changes] }
+    } else {
+      merged.push(step)
+    }
+  }
+  return merged
+}
+
 export class SqliteSchemaGrammar extends SchemaGrammar {
   readonly driver = 'sqlite' as const
 
-  /** SQLite can't add keys to an existing table, so primary and foreign keys go inside create table. */
+  /** A new table's primary and foreign keys go inside create table (adding them later rebuilds the table). */
   protected override compileCreate(blueprint: Blueprint, commands: BlueprintCommand[], handled: Set<BlueprintCommand>): Sql {
     const parts = blueprint.columns.map((column) => this.columnDefinition(column))
     for (const command of commands) {
@@ -215,7 +293,7 @@ export class SqliteSchemaGrammar extends SchemaGrammar {
 
   /** New columns may carry an inline `references` clause (the only foreign key SQLite can add later). */
   protected override compileAdd(blueprint: Blueprint, commands: BlueprintCommand[], handled: Set<BlueprintCommand>): Sql[] {
-    return blueprint.columns.map((column) => {
+    return blueprint.addedColumns().map((column) => {
       const foreign = commands.find(
         (command): command is Extract<BlueprintCommand, { name: 'foreign' }> =>
           command.name === 'foreign' && command.foreign.columns.length === 1 && command.foreign.columns[0] === column.name,
@@ -229,16 +307,28 @@ export class SqliteSchemaGrammar extends SchemaGrammar {
     })
   }
 
-  protected override compileCommand(blueprint: Blueprint, command: BlueprintCommand): Sql[] {
-    const unsupported: Partial<Record<BlueprintCommand['name'], string>> = {
-      primary: 'adding a primary key to an existing table',
-      foreign: 'adding a foreign key to an existing column',
-      dropPrimary: 'dropping a primary key',
-      dropForeign: 'dropping a foreign key',
+  /**
+   * SQLite can't add or drop a primary or foreign key on an existing table: those commands rebuild the table (Laravel
+   * 11+'s compileAlter), as a step SchemaBuilder.build() runs against the live table.
+   */
+  protected override compileCommand(blueprint: Blueprint, command: BlueprintCommand): SchemaStep[] {
+    if (command.name === 'dropForeign' && !command.columns?.length) {
+      throw new LogicError('This database driver does not support dropping foreign keys by name.')
     }
-    const action = unsupported[command.name]
-    if (action) throw new LogicError(`SQLite doesn't support ${action}. Recreate the table instead.`)
+    if (command.name === 'primary' || command.name === 'foreign' || command.name === 'dropPrimary' || command.name === 'dropForeign') {
+      return [{ kind: 'rebuild', table: blueprint.table, commands: [command], changes: [] }]
+    }
     return super.compileCommand(blueprint, command)
+  }
+
+  /** SQLite can't alter a column: changing one rebuilds the table with the new definition. */
+  protected compileChange(blueprint: Blueprint, column: ColumnDefinition): SchemaStep[] {
+    return [{ kind: 'rebuild', table: blueprint.table, commands: [], changes: [column] }]
+  }
+
+  /** `foreign key (…) references … on delete …`, a table constraint of a rebuilt table. */
+  compileForeignKeyConstraint(foreign: ForeignKeyDefinition): Sql {
+    return this.foreignKeyClause(foreign)
   }
 
   protected override compileUnique(blueprint: Blueprint, index: string, columns: string[]): Sql {
@@ -307,6 +397,41 @@ export class SqliteSchemaGrammar extends SchemaGrammar {
     })
   }
 
+  /** Laravel's query: the primary key from pragma_table_xinfo, then every index of pragma_index_list with its columns. */
+  compileIndexes(table: string): Sql {
+    return sql`select 'primary' as name, group_concat(col) as columns, 1 as "unique", 1 as "primary" from (select name as col from pragma_table_xinfo(${table}) where pk > 0 order by pk, cid) group by name
+      union select name, group_concat(col) as columns, "unique", origin = 'pk' as "primary" from (select il.*, ii.name as col from pragma_index_list(${table}) il, pragma_index_info(il.name) ii order by il.seq, ii.seqno) group by name, "unique", "primary"`
+  }
+
+  /** A table whose primary key has its own index (not a rowid alias) lists it twice: the index entry is kept. */
+  normalizeIndexes(rows: Array<Record<string, unknown>>): IndexInfo[] {
+    const indexes = rows.map((row) => ({
+      name: String(row.name).toLowerCase(),
+      columns: list(row.columns),
+      type: null,
+      unique: Number(row.unique) === 1,
+      primary: Number(row.primary) === 1,
+    }))
+    return indexes.filter((index) => index.primary).length > 1 ? indexes.filter((index) => index.name !== 'primary') : indexes
+  }
+
+  compileForeignKeys(table: string): Sql {
+    return sql`select group_concat("from") as columns, 'main' as foreign_schema, "table" as foreign_table, group_concat("to") as foreign_columns, on_update, on_delete
+      from (select * from pragma_foreign_key_list(${table}) order by id desc, seq) group by id, "table", on_update, on_delete`
+  }
+
+  normalizeForeignKeys(rows: Array<Record<string, unknown>>): ForeignKeyInfo[] {
+    return rows.map((row) => ({
+      name: null,
+      columns: list(row.columns),
+      foreign_schema: String(row.foreign_schema),
+      foreign_table: String(row.foreign_table),
+      foreign_columns: list(row.foreign_columns),
+      on_update: String(row.on_update).toLowerCase(),
+      on_delete: String(row.on_delete).toLowerCase(),
+    }))
+  }
+
   compileEnableForeignKeyConstraints(): Sql {
     return sql.raw('PRAGMA foreign_keys = ON')
   }
@@ -316,13 +441,37 @@ export class SqliteSchemaGrammar extends SchemaGrammar {
   }
 }
 
+/** pg_constraint's confupdtype/confdeltype codes (Laravel's PostgresProcessor). */
+const POSTGRES_ACTIONS: Record<string, string> = { a: 'no action', r: 'restrict', c: 'cascade', n: 'set null', d: 'set default' }
+
 export class PostgresSchemaGrammar extends SchemaGrammar {
   readonly driver = 'pgsql' as const
 
+  /** A changed column's comment is set again, or cleared (`is NULL`) when the new definition has none (Laravel 11+). */
   protected override compileComments(blueprint: Blueprint): Sql[] {
+    const changed = new Set(blueprint.changedColumns())
     return blueprint.columns
-      .filter((column) => column.attributes.comment !== undefined)
-      .map((column) => sql`comment on column ${sql.id(blueprint.table, column.name)} is ${sql.lit(column.attributes.comment!)}`)
+      .filter((column) => column.attributes.comment !== undefined || changed.has(column))
+      .map((column) => {
+        const comment = column.attributes.comment
+        return sql`comment on column ${sql.id(blueprint.table, column.name)} is ${comment === undefined ? sql.raw('NULL') : sql.lit(comment)}`
+      })
+  }
+
+  /**
+   * Laravel's compileChange(): `alter column` for the type, the nullability and the default, in one statement. A serial
+   * type becomes its integer type (the sequence stays), and an auto-increment column keeps its default. No `using`
+   * clause: a change Postgres can't cast implicitly fails, as in Laravel.
+   */
+  protected compileChange(blueprint: Blueprint, column: ColumnDefinition): SchemaStep[] {
+    const name = sql.id(column.name)
+    const { autoIncrement, nullable, default: value } = column.attributes
+    const changes: Sql[] = [
+      sql`type ${this.type(new ColumnDefinition({ ...column.attributes, autoIncrement: false }))}`,
+      sql.raw(nullable ? 'drop not null' : 'set not null'),
+    ]
+    if (!autoIncrement) changes.push(value === undefined || value === null ? sql.raw('drop default') : sql`set default ${this.defaultValue(value)}`)
+    return [sql`alter table ${sql.id(blueprint.table)} ${join(changes.map((change) => sql`alter column ${name} ${change}`))}`]
   }
 
   protected type(column: ColumnDefinition): Sql {
@@ -402,6 +551,56 @@ export class PostgresSchemaGrammar extends SchemaGrammar {
     })
   }
 
+  compileIndexes(table: string): Sql {
+    return sql`select ic.relname as name, string_agg(a.attname, ',' order by indseq.ord) as columns, am.amname as ${sql.id('type')}, i.indisunique as ${sql.id('unique')}, i.indisprimary as ${sql.id('primary')}
+      from pg_index i
+      join pg_class tc on tc.oid = i.indrelid
+      join pg_namespace tn on tn.oid = tc.relnamespace
+      join pg_class ic on ic.oid = i.indexrelid
+      join pg_am am on am.oid = ic.relam
+      join lateral unnest(i.indkey) with ordinality as indseq(num, ord) on true
+      left join pg_attribute a on a.attrelid = i.indrelid and a.attnum = indseq.num
+      where tc.relname = ${table} and tn.nspname = current_schema()
+      group by ic.relname, am.amname, i.indisunique, i.indisprimary`
+  }
+
+  normalizeIndexes(rows: Array<Record<string, unknown>>): IndexInfo[] {
+    return rows.map((row) => ({
+      name: String(row.name).toLowerCase(),
+      columns: list(row.columns),
+      type: String(row.type).toLowerCase(),
+      unique: row.unique === true,
+      primary: row.primary === true,
+    }))
+  }
+
+  compileForeignKeys(table: string): Sql {
+    return sql`select c.conname as name, string_agg(la.attname, ',' order by conseq.ord) as columns, fn.nspname as foreign_schema, fc.relname as foreign_table,
+        string_agg(fa.attname, ',' order by conseq.ord) as foreign_columns, c.confupdtype as on_update, c.confdeltype as on_delete
+      from pg_constraint c
+      join pg_class tc on c.conrelid = tc.oid
+      join pg_namespace tn on tn.oid = tc.relnamespace
+      join pg_class fc on c.confrelid = fc.oid
+      join pg_namespace fn on fn.oid = fc.relnamespace
+      join lateral unnest(c.conkey) with ordinality as conseq(num, ord) on true
+      join pg_attribute la on la.attrelid = c.conrelid and la.attnum = conseq.num
+      join pg_attribute fa on fa.attrelid = c.confrelid and fa.attnum = c.confkey[conseq.ord]
+      where c.contype = 'f' and tc.relname = ${table} and tn.nspname = current_schema()
+      group by c.conname, fn.nspname, fc.relname, c.confupdtype, c.confdeltype`
+  }
+
+  normalizeForeignKeys(rows: Array<Record<string, unknown>>): ForeignKeyInfo[] {
+    return rows.map((row) => ({
+      name: String(row.name),
+      columns: list(row.columns),
+      foreign_schema: String(row.foreign_schema),
+      foreign_table: String(row.foreign_table),
+      foreign_columns: list(row.foreign_columns),
+      on_update: POSTGRES_ACTIONS[String(row.on_update).toLowerCase()] ?? 'no action',
+      on_delete: POSTGRES_ACTIONS[String(row.on_delete).toLowerCase()] ?? 'no action',
+    }))
+  }
+
   compileEnableForeignKeyConstraints(): Sql {
     return sql.raw('SET CONSTRAINTS ALL IMMEDIATE')
   }
@@ -421,7 +620,12 @@ export class MySqlSchemaGrammar extends SchemaGrammar {
   }
 
   protected override compileAdd(blueprint: Blueprint): Sql[] {
-    return blueprint.columns.map((column) => sql`alter table ${sql.id(blueprint.table)} add ${this.columnDefinition(column)}`)
+    return blueprint.addedColumns().map((column) => sql`alter table ${sql.id(blueprint.table)} add ${this.columnDefinition(column)}`)
+  }
+
+  /** Laravel's compileChange(): `modify` with the column's whole new definition. */
+  protected compileChange(blueprint: Blueprint, column: ColumnDefinition): SchemaStep[] {
+    return [sql`alter table ${sql.id(blueprint.table)} modify ${this.columnDefinition(column)}`]
   }
 
   protected override compileUnique(blueprint: Blueprint, index: string, columns: string[]): Sql {
@@ -501,13 +705,15 @@ export class MySqlSchemaGrammar extends SchemaGrammar {
   }
 
   protected modifiers(column: ColumnDefinition): Sql[] {
-    const { unsigned, autoIncrement, onUpdate, comment, after, first } = column.attributes
+    const { unsigned, autoIncrement, onUpdate, comment, after, first, change, primary } = column.attributes
+    // A changed auto-increment column already is the key (Laravel's modifyIncrement).
+    const increment = change && !primary ? ' auto_increment' : ' auto_increment primary key'
     return present([
       unsigned ? sql.raw(' unsigned') : undefined,
       this.nullable(column),
       this.default(column),
       onUpdate ? sql` on update ${this.defaultValue(onUpdate)}` : undefined,
-      autoIncrement ? sql.raw(' auto_increment primary key') : undefined,
+      autoIncrement ? sql.raw(increment) : undefined,
       comment === undefined ? undefined : sql` comment ${sql.lit(comment)}`,
       after === undefined ? undefined : sql` after ${sql.id(after)}`,
       first ? sql.raw(' first') : undefined,
@@ -531,6 +737,41 @@ export class MySqlSchemaGrammar extends SchemaGrammar {
       nullable: Number(row.nullable) === 1,
       default: row.default === null || row.default === undefined ? null : String(row.default),
       auto_increment: Number(row.auto_increment) === 1,
+    }))
+  }
+
+  compileIndexes(table: string): Sql {
+    return sql`select index_name as ${sql.id('name')}, group_concat(column_name order by seq_in_index) as ${sql.id('columns')}, index_type as ${sql.id('type')}, not non_unique as ${sql.id('unique')}
+      from information_schema.statistics where table_schema = schema() and table_name = ${table}
+      group by index_name, index_type, non_unique`
+  }
+
+  normalizeIndexes(rows: Array<Record<string, unknown>>): IndexInfo[] {
+    return rows.map((row) => {
+      const name = String(row.name).toLowerCase()
+      return { name, columns: list(row.columns), type: String(row.type).toLowerCase(), unique: Number(row.unique) === 1, primary: name === 'primary' }
+    })
+  }
+
+  compileForeignKeys(table: string): Sql {
+    return sql`select kc.constraint_name as ${sql.id('name')}, group_concat(kc.column_name order by kc.ordinal_position) as ${sql.id('columns')},
+        kc.referenced_table_schema as ${sql.id('foreign_schema')}, kc.referenced_table_name as ${sql.id('foreign_table')},
+        group_concat(kc.referenced_column_name order by kc.ordinal_position) as ${sql.id('foreign_columns')}, rc.update_rule as ${sql.id('on_update')}, rc.delete_rule as ${sql.id('on_delete')}
+      from information_schema.key_column_usage kc join information_schema.referential_constraints rc
+        on kc.constraint_schema = rc.constraint_schema and kc.constraint_name = rc.constraint_name
+      where kc.table_schema = schema() and kc.table_name = ${table} and kc.referenced_table_name is not null
+      group by kc.constraint_name, kc.referenced_table_schema, kc.referenced_table_name, rc.update_rule, rc.delete_rule`
+  }
+
+  normalizeForeignKeys(rows: Array<Record<string, unknown>>): ForeignKeyInfo[] {
+    return rows.map((row) => ({
+      name: String(row.name),
+      columns: list(row.columns),
+      foreign_schema: String(row.foreign_schema),
+      foreign_table: String(row.foreign_table),
+      foreign_columns: list(row.foreign_columns),
+      on_update: String(row.on_update).toLowerCase(),
+      on_delete: String(row.on_delete).toLowerCase(),
     }))
   }
 

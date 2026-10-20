@@ -10,10 +10,12 @@ import {
   Cookie,
   cookie,
   csrfToken,
+  DB,
   redirect,
   request,
   response,
   Route,
+  session,
   view,
   View,
 } from '@orieljs/framework'
@@ -42,9 +44,25 @@ Route.post('/logout', async () => {
   return redirect('/')
 })
 
-Route.get('/dashboard', () => request().user<{ name: string }>()!.name).middleware('auth')
+Route.get('/dashboard', async () => (await request().user<{ name: string }>())!.name).middleware('auth')
 
-Route.get('/whoami', async () => (await inject(AuthManager).user<User>())?.getAttribute('name') ?? 'guest')
+Route.get('/session-cart', () => ({ cart: session('cart', null) }))
+
+// No auth middleware: await request().user() resolves the user through the request's guard, the default or a named one.
+Route.get('/me', async () => (await request().user<User>())?.getAttribute('name') ?? 'guest')
+Route.get('/me/token', async () => (await request().user<User>('token'))?.getAttribute('name') ?? 'guest')
+Route.get('/me/twice', async () => {
+  const connection = DB.connection()
+  connection.flushQueryLog()
+  connection.enableQueryLog()
+  const first = await request().user<User>()
+  const second = await request().user<User>()
+  const lookups = connection.getQueryLog().filter(({ query }) => /\busers\b/.test(query)).length
+  connection.disableQueryLog()
+  return { same: first !== undefined && first === second, lookups }
+})
+
+Route.get('/whoami', async () =>(await inject(AuthManager).user<User>())?.getAttribute('name') ?? 'guest')
 
 Route.get('/guard', () => (Auth.guard() as SessionGuard).name)
 

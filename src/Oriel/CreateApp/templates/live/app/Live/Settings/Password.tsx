@@ -18,7 +18,7 @@ export default class Password extends Component {
     let validated: { password: string }
 
     try {
-      validated = await this.validate<{ password: string }>({
+      validated = await this.validate({
         current_password: ['required', 'string', 'current_password'],
         password: ['required', 'string', Rule.password(), 'confirmed'],
       })
@@ -28,9 +28,9 @@ export default class Password extends Component {
       throw error
     }
 
-    await request()
-      .user<User>()!
-      .update({ password: await Hash.make(validated.password) })
+    const user = (await request().user<User>())!
+
+    await user.update({ password: await Hash.make(validated.password) })
 
     this.reset('current_password', 'password', 'password_confirmation')
 

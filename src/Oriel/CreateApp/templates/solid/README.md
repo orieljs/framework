@@ -21,7 +21,7 @@ Then open http://localhost:8000. With Bun, use `bun oriel` instead of `node orie
 While you work on the pages, run Vite next to the server, so changes reload in the browser:
 
     pnpm dev
-    node oriel serve
+    node oriel serve --watch
 
 Vite renders the pages on the server too. Right after it starts, the first pages can come back rendered in the
 browser only, while `@inertiajs/vite` warms up (it says "SSR skipped").
@@ -65,5 +65,7 @@ with `MAIL_LOG_CHANNEL=mail`). Set a real mailer in `.env` to send them.
 
 ## Tests
 
+`node oriel test` runs the suite, and `pnpm test:bun` runs the same suite on Bun:
+
     node oriel test
-    pnpm test:bun    # the same suite on Bun
+    pnpm test:bun

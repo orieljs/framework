@@ -1,11 +1,12 @@
 import type { Class, ClassRegistry, ModelInstance, ModelStatic } from '@orieljs/contracts'
 import { Collection } from '@orieljs/collections'
 import { LiveError } from './errors'
+import { isTemporaryFileData, TemporaryUploadedFile } from './TemporaryUploadedFile'
 
 /** A JSON value as it travels in a snapshot. Non-scalars are Livewire-style tuples: [value, { s: '<synth>', … }]. */
 export type Dehydrated = null | boolean | number | string | [unknown, SynthMeta]
 export interface SynthMeta {
-  s: 'u' | 'arr' | 'obj' | 'dt' | 'mdl' | 'elcln' | 'clctn'
+  s: 'u' | 'arr' | 'obj' | 'dt' | 'mdl' | 'elcln' | 'clctn' | 'fil'
   class?: string
   key?: unknown
   keys?: unknown[]
@@ -42,8 +43,8 @@ function classNameOf(registry: ClassRegistry, cls: Class<unknown>): string {
 }
 
 /**
- * Encodes one public property value for the snapshot. Only primitives, arrays, plain objects, Dates, saved models and
- * collections are allowed (spec §5.2): anything else throws a LiveError naming the property.
+ * Encodes one public property value for the snapshot. Only primitives, arrays, plain objects, Dates, saved models,
+ * collections and temporary uploads are allowed (spec §5.2): anything else throws a LiveError naming the property.
  */
 export function dehydrate(value: unknown, registry: ClassRegistry, path: string, seen: Set<object> = new Set()): Dehydrated {
   switch (typeof value) {
@@ -66,6 +67,7 @@ export function dehydrate(value: unknown, registry: ClassRegistry, path: string,
   seen.add(object)
   try {
     if (object instanceof Date) return [object.toISOString(), { s: 'dt' }]
+    if (object instanceof TemporaryUploadedFile) return [object.toData(), { s: 'fil' }]
     if (Array.isArray(object)) return [object.map((item, i) => dehydrate(item, registry, `${path}.${i}`, seen)), { s: 'arr' }]
     if (isModel(object)) {
       const name = classNameOf(registry, object.constructor as Class<unknown>)
@@ -82,7 +84,9 @@ export function dehydrate(value: unknown, registry: ClassRegistry, path: string,
         const name = classNameOf(registry, first.constructor as Class<unknown>)
         return [null, { s: 'elcln', class: name, keys: items.map((item) => (item as ModelInstance).getKey()) }]
       }
-      return [items.map((item, i) => dehydrate(item, registry, `${path}.${i}`, seen)), { s: 'clctn' }]
+      // A subclass (an empty Eloquent collection, an app's own) keeps its class, so it comes back as itself.
+      const meta: SynthMeta = object.constructor === Collection ? { s: 'clctn' } : { s: 'clctn', class: classNameOf(registry, object.constructor as Class<unknown>) }
+      return [items.map((item, i) => dehydrate(item, registry, `${path}.${i}`, seen)), meta]
     }
     if (isPlainObject(object)) {
       const out: Record<string, Dehydrated> = {}
@@ -103,6 +107,15 @@ function modelClass(registry: ClassRegistry, name: unknown): ModelStatic {
   return registry.resolve(name) as unknown as ModelStatic
 }
 
+function collectionClass(registry: ClassRegistry, name: string): new (items: unknown[]) => Collection<unknown> {
+  const cls = registry.has(name) ? registry.resolve(name) : undefined
+  if (typeof cls !== 'function' || !(cls.prototype instanceof Collection)) throw new LiveError(`Unable to hydrate the [${name}] collection: it is not registered.`)
+  return cls as unknown as new (items: unknown[]) => Collection<unknown>
+}
+
+/** A model that makes the collection its queries return (Database's newCollection(): the Eloquent collection). */
+type CollectingModel = ModelInstance & { newCollection?(models: ModelInstance[]): Collection<ModelInstance> }
+
 /** Decodes one snapshot value. Models are re-fetched (a missing row throws the database's ModelNotFound error). */
 export async function hydrate(value: unknown, registry: ClassRegistry): Promise<unknown> {
   if (!isTuple(value)) return value
@@ -114,8 +127,10 @@ export async function hydrate(value: unknown, registry: ClassRegistry): Promise<
       return new Date(String(inner))
     case 'arr':
       return Promise.all((inner as unknown[]).map((item) => hydrate(item, registry)))
-    case 'clctn':
-      return new Collection(await Promise.all((inner as unknown[]).map((item) => hydrate(item, registry))))
+    case 'clctn': {
+      const items = await Promise.all((inner as unknown[]).map((item) => hydrate(item, registry)))
+      return meta.class === undefined ? new Collection(items) : new (collectionClass(registry, meta.class))(items)
+    }
     case 'obj': {
       const out: Record<string, unknown> = {}
       for (const [key, item] of Object.entries(inner as Record<string, unknown>)) {
@@ -126,13 +141,18 @@ export async function hydrate(value: unknown, registry: ClassRegistry): Promise<
     }
     case 'mdl':
       return modelClass(registry, meta.class).findOrFail(meta.key)
+    case 'fil':
+      if (!isTemporaryFileData(inner)) throw new LiveError('Unable to hydrate a temporary upload: its data is incomplete.')
+      return new TemporaryUploadedFile(inner)
     case 'elcln': {
       const cls = modelClass(registry, meta.class)
       const keys = meta.keys ?? []
-      const keyName = new cls().getKeyName()
+      const model = new cls() as CollectingModel
+      const keyName = model.getKeyName()
       const found = [...((await cls.query().whereIn(keyName, keys).get()) as Iterable<ModelInstance>)]
-      const byKey = new Map(found.map((model) => [String(model.getKey()), model]))
-      return new Collection(keys.map((key) => byKey.get(String(key))).filter((model) => model !== undefined))
+      const byKey = new Map(found.map((item) => [String(item.getKey()), item]))
+      const models = keys.map((key) => byKey.get(String(key))).filter((item) => item !== undefined)
+      return model.newCollection ? model.newCollection(models) : new Collection(models)
     }
   }
   throw new LiveError(`Unknown snapshot value type [${String(meta.s)}].`)

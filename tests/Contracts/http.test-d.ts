@@ -1,4 +1,5 @@
-import type { ControllerAction, HttpRequest, InvokableClass, Middleware, Next, Router, RouteAction } from '@orieljs/contracts'
+import type { ControllerAction, HttpRequest, InvokableClass, Middleware, MiddlewareConfigurator, Next, Router, RouteAction } from '@orieljs/contracts'
+import type { MiddlewareConfiguration } from '@orieljs/http'
 import { expectTypeOf, test } from 'vitest'
 
 class PostController {
@@ -44,4 +45,11 @@ test('router accepts invokable classes (single-action controllers, full-page Liv
   expectTypeOf(ShowPost).toExtend<RouteAction>()
   // A class without __invoke is not an action.
   expectTypeOf(PostController).not.toExtend<InvokableClass>()
+})
+
+test('withMiddleware() sets where guests and signed-in users are sent', () => {
+  type Target = string | ((request: HttpRequest) => string)
+  expectTypeOf<MiddlewareConfigurator['redirectGuestsTo']>().toEqualTypeOf<(url: Target) => MiddlewareConfigurator>()
+  expectTypeOf<MiddlewareConfigurator['redirectUsersTo']>().toEqualTypeOf<(url: Target) => MiddlewareConfigurator>()
+  expectTypeOf<MiddlewareConfiguration>().toExtend<MiddlewareConfigurator>()
 })

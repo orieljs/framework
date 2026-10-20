@@ -4,8 +4,13 @@ import { pathToFileURL } from 'node:url'
 import type { Connection } from '../Connection'
 import type { DatabaseManagerImpl } from '../DatabaseManager'
 import { LogicError } from '../errors'
+import { assertSqliteForeignKeys, sqliteForeignKeysEnabled } from '../Schema/SqliteTableRebuild'
 import { Migration } from './Migration'
 import { MigrationRepository } from './MigrationRepository'
+
+/** Why a SQLite migration's foreign key check can fail where the same changes pass with foreign keys on. */
+const SQLITE_MIGRATION_HINT =
+  "SQLite runs a migration with foreign keys off, so ON DELETE and ON UPDATE actions don't run in it: change the child rows first, or set withinTransaction = false."
 
 const MIGRATION_FILE = /^(?!.*\.d\.[mc]?ts$).+\.(ts|js|mts|mjs)$/
 
@@ -171,8 +176,30 @@ export class Migrator {
       const run = async () => {
         await migration[method]()
       }
-      if (migration.withinTransaction && connection.getDriverName() !== 'mysql') await connection.transaction(run)
+      if (connection.getDriverName() === 'sqlite') await this.runOnSqlite(connection, migration, run)
+      else if (migration.withinTransaction && connection.getDriverName() !== 'mysql') await connection.transaction(run)
       else await run()
     })
+  }
+
+  /**
+   * SQLite's order for a migration in a transaction: foreign keys off before the transaction (SQLite ignores the pragma
+   * inside one, and a table rebuild would otherwise run the ON DELETE actions of the tables that reference it), the
+   * migration, a foreign key check before the commit (rows that break a key fail the migration), then foreign keys back
+   * on. A migration outside a transaction runs with foreign keys as they are, so its ON DELETE and ON UPDATE actions
+   * run; a table rebuild in it turns them off around itself and checks the table.
+   */
+  private async runOnSqlite(connection: Connection, migration: Migration, run: () => Promise<void>): Promise<void> {
+    if (!migration.withinTransaction) return run()
+    const toggle = connection.transactionLevel() === 0 && (await sqliteForeignKeysEnabled(connection))
+    if (toggle) await connection.statement('PRAGMA foreign_keys = OFF')
+    try {
+      await connection.transaction(async () => {
+        await run()
+        if (toggle) await assertSqliteForeignKeys(connection, undefined, SQLITE_MIGRATION_HINT)
+      })
+    } finally {
+      if (toggle) await connection.statement('PRAGMA foreign_keys = ON')
+    }
   }
 }

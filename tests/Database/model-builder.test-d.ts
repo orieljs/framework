@@ -1,6 +1,5 @@
 import type { ModelInstance, ModelStatic, QueryBuilder as QueryBuilderContract } from '@orieljs/contracts'
-import type { Collection } from '@orieljs/collections'
-import { Model, type Builder, type ModelBuilder } from '@orieljs/database'
+import { Model, type Builder, type EloquentCollection, type ModelBuilder } from '@orieljs/database'
 import { expectTypeOf, test } from 'vitest'
 
 class Post extends Model {
@@ -17,9 +16,9 @@ test('statics return typed builders and models', () => {
   expectTypeOf(Post.query()).toEqualTypeOf<ModelBuilder<typeof Post>>()
   expectTypeOf(Post.find(1)).toEqualTypeOf<Promise<Post | undefined>>()
   expectTypeOf(Post.findOrFail(1)).toEqualTypeOf<Promise<Post>>()
-  expectTypeOf(Post.findOrFail([1, 2])).toEqualTypeOf<Promise<Collection<Post>>>()
+  expectTypeOf(Post.findOrFail([1, 2])).toEqualTypeOf<Promise<EloquentCollection<Post>>>()
   expectTypeOf(Post.create({ title: 'x' })).toEqualTypeOf<Promise<Post>>()
-  expectTypeOf(Post.where('title', 'x').get()).toEqualTypeOf<Promise<Collection<Post>>>()
+  expectTypeOf(Post.where('title', 'x').get()).toEqualTypeOf<Promise<EloquentCollection<Post>>>()
 })
 
 test('local scopes are builder methods with their own parameters', () => {

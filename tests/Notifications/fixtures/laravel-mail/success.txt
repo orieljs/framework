@@ -1,0 +1,14 @@
+Oriel: http://localhost
+
+# Hi Ann,
+
+Your export is ready.
+
+Download: https://example.com/a?x=1&y=2
+
+Thanks, the team
+
+If you're having trouble clicking the "Download" button, copy and paste the URL below
+into your web browser: [https://example.com/a?x=1&y=2](https://example.com/a?x=1&y=2)
+
+© 2026 Oriel. All rights reserved.

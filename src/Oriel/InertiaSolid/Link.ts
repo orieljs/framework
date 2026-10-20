@@ -11,6 +11,7 @@ import {
 import type { LinkProps as OrielLinkProps } from '@orieljs/inertia-client'
 import { createComponent, createMemo, mergeProps, onCleanup, onMount, splitProps, type JSX } from 'solid-js'
 import { Dynamic } from 'solid-js/web'
+import { classProps } from './classes'
 
 /** Link's props: Oriel's LinkProps, Inertia's visit callbacks and options, any attribute of the element, and children. */
 export type LinkProps = OrielLinkProps &
@@ -74,19 +75,6 @@ const LINK_KEYS = [
   'onPrefetching',
   'onPrefetched',
 ] as const
-
-/**
- * The element's class props. Solid's server rendering of a spread `class` appends a space ("nav-link "), so a class
- * on its own is set as the attribute; with a classList, both are spread as given.
- */
-function classProps(classes: { class?: unknown; classList?: unknown }): object {
-  if ('classList' in classes) return classes
-  return {
-    get 'attr:class'() {
-      return classes.class
-    },
-  }
-}
 
 /**
  * An Inertia link: `<Link href={route('posts.show', { post: 1 })}>`. A plain left click visits through the router

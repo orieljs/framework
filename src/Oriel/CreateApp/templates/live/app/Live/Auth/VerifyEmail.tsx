@@ -8,15 +8,15 @@ export default class VerifyEmail extends Component {
   static override title = 'Email verification'
 
   /** A verified user has nothing to do here: on to the page they asked for, else the dashboard. */
-  mount(): void {
-    if (request().user<User>()!.hasVerifiedEmail()) {
+  async mount(): Promise<void> {
+    if ((await request().user<User>())!.hasVerifiedEmail()) {
       this.redirect(request().session().pull('url.intended', route('dashboard', undefined, false)))
     }
   }
 
   /** Send an email verification notification to the user. */
   async sendVerification(): Promise<void> {
-    const user = request().user<User>()!
+    const user = (await request().user<User>())!
 
     if (user.hasVerifiedEmail()) {
       this.redirect(request().session().pull('url.intended', route('dashboard', undefined, false)), { navigate: true })

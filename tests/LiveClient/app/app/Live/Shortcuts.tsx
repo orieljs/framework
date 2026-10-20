@@ -1,6 +1,6 @@
 import { Component } from '@orieljs/live'
 
-/** Directives with the once, window and document modifiers. */
+/** Directives with the once, window and document modifiers, and on events that don't bubble. */
 export default class Shortcuts extends Component {
   log: string[] = []
 
@@ -17,6 +17,11 @@ export default class Shortcuts extends Component {
         </section>
         <aside o:keydown-escape-document="record('document')" />
         <button id="once" o:click-once="record('once')">once</button>
+        <video id="video" o:play="record('play')" o:resize="record('resize')" />
+        <details id="details" o:toggle="record('toggle')">
+          <summary>More</summary>
+        </details>
+        <dialog id="dialog" o:close="record('close')" />
         <p id="log">{this.log.join(',')}</p>
       </div>
     )

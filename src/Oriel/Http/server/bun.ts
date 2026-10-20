@@ -63,7 +63,7 @@ export async function serveBun(app: Application, options: ResolvedServeOptions):
       clearTimeout(timer)
       markClosed()
     })())
-  if (options.signals) exitOnSignals(close, closed)
+  if (options.signals) exitOnSignals(close, closed, app)
 
   return {
     runtime: 'bun',

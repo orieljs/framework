@@ -27,6 +27,8 @@ export interface ColumnAttributes {
   after?: string
   first?: boolean
   onUpdate?: Expression
+  /** Set by change(): the column exists and is redefined, not added. */
+  change?: boolean
 }
 
 /** A column in a Blueprint, with Laravel's fluent modifiers: t.string('email').nullable().unique(). */
@@ -97,6 +99,16 @@ export class ColumnDefinition {
   /** default CURRENT_TIMESTAMP. */
   useCurrent(): this {
     this.attributes.default = new Expression('CURRENT_TIMESTAMP')
+    return this
+  }
+
+  /**
+   * Redefines an existing column (Laravel's change()): t.string('title', 500).nullable().change(). As in Laravel 11+,
+   * the column becomes exactly this definition: a modifier it had and that isn't given again (nullable, default,
+   * comment, …) is dropped. On SQLite the table is rebuilt.
+   */
+  change(): this {
+    this.attributes.change = true
     return this
   }
 

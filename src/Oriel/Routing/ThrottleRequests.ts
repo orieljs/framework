@@ -32,7 +32,7 @@ export class ThrottleRequests implements Middleware {
       )
     }
     const limiter = inject(RateLimiter)
-    const key = prefix + this.resolveRequestSignature(request)
+    const key = prefix + (await this.resolveRequestSignature(request))
     if (await limiter.tooManyAttempts(key, max)) {
       const retryAfter = await limiter.availableIn(key)
       throw new ThrottleRequestsError({
@@ -51,8 +51,8 @@ export class ThrottleRequests implements Middleware {
   }
 
   /** The signed-in user's identifier, else the client IP, hashed (Laravel's resolveRequestSignature()). */
-  protected resolveRequestSignature(request: HttpRequest): string {
-    const user = request.user<{ getAuthIdentifier?(): unknown }>()
+  protected async resolveRequestSignature(request: HttpRequest): Promise<string> {
+    const user = await request.user<{ getAuthIdentifier?(): unknown }>()
     if (user !== undefined && user !== null && typeof user.getAuthIdentifier === 'function') {
       return sha1(String(user.getAuthIdentifier()))
     }

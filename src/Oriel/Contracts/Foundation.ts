@@ -40,6 +40,13 @@ export interface Application extends Container {
   /** Register a callback that terminate() runs, in registration order. */
   terminating(callback: () => void | Promise<void>): void
   terminate(): Promise<void>
+  /**
+   * Register a callback that shutdown() runs once, before the process exits: close pools and clients, write out
+   * files. terminating() callbacks run after every request; these run once, at the end.
+   */
+  onShutdown(callback: () => void | Promise<void>): void
+  /** Runs the shutdown callbacks once, newest first; a failing one is printed and the rest still run. Never rejects. */
+  shutdown(): Promise<void>
 }
 export const Application = token<Application>('Foundation.Application')
 

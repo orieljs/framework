@@ -8,9 +8,9 @@ import {
   type PendingBatchOptions,
 } from '@orieljs/contracts'
 import { BatchingUnavailableError, QueueUnavailableError } from './errors'
-import { optionalString } from './symbols'
+import { delaySeconds, optionalString } from './symbols'
 
-/** Bus.batch([...]): stores the batch, then queues every job with its batchId. */
+/** Bus.batch([...]): stores the batch, then queues every job with its batchId (and its own delay). */
 export class PendingBatch implements PendingBatchContract {
   private batchName = ''
   private connection: string | undefined
@@ -93,9 +93,11 @@ export class PendingBatch implements PendingBatchContract {
     for (const job of this.jobs) {
       ;(job as { batchId?: string }).batchId = batch.id
       try {
-        await manager
-          .connection(this.connection ?? (optionalString(job.connection) || undefined))
-          .push(job, this.queue ?? (optionalString(job.queue) || undefined))
+        const queue = manager.connection(this.connection ?? (optionalString(job.connection) || undefined))
+        const queueName = this.queue ?? (optionalString(job.queue) || undefined)
+        // A job's own delay, as Laravel's Redis and Database bulk() honour it (the sync queue runs it at once).
+        const delay = delaySeconds(job.delay)
+        await (delay > 0 ? queue.later(delay, job, queueName) : queue.push(job, queueName))
       } catch (error) {
         errors.push(error)
       }

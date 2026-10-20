@@ -121,6 +121,16 @@ describe('event modifiers', () => {
     expect($('#log').textContent).toBe('once')
     expect(server.updates).toHaveLength(1)
   })
+
+  test('events that don\'t bubble (media, a video\'s resize, toggle, close) reach their directive', async () => {
+    await open('/shortcuts')
+    for (const [selector, type] of [['#video', 'play'], ['#video', 'resize'], ['#details', 'toggle'], ['#dialog', 'close']] as const) {
+      $(selector).dispatchEvent(new window.Event(type, { bubbles: false }))
+      await Live.settled()
+    }
+    expect($('#log').textContent).toBe('play,resize,toggle,close')
+    expect(server.updates).toHaveLength(4)
+  })
 })
 
 describe('o:loading', () => {

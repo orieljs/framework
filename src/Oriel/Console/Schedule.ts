@@ -4,6 +4,7 @@ import type {
   Lock,
   Schedule as ScheduleContract,
   ScheduledEvent as ScheduledEventContract,
+  ScheduleHook,
 } from '@orieljs/contracts'
 import { BusDispatcher, CacheManager, ConfigRepository, ConsoleKernel } from '@orieljs/contracts'
 import { currentContainer, inject } from '@orieljs/container'
@@ -33,9 +34,18 @@ function spliceField(expression: string, index: number, value: string): string {
   return fields.join(' ')
 }
 
-function parseTime(time: string): [minute: string, hour: string] {
+/** Laravel's dailyAt(): '9:30' → minute 30, hour 9 ('9' alone is 9:00). */
+function timeFields(time: string): [minute: string, hour: string] {
   const [hour = '0', minute = '0'] = time.split(':')
-  return [minute, hour]
+  return [String(Number.parseInt(minute, 10) || 0), String(Number.parseInt(hour, 10) || 0)]
+}
+
+const list = (value: number | readonly number[]): string => (typeof value === 'number' ? String(value) : value.join(','))
+
+/** '9:30' (or '09:30') as minutes since midnight, for between() and unlessBetween(). */
+function minutesOf(time: string): number {
+  const [hour = '0', minute = '0'] = time.split(':')
+  return (Number.parseInt(hour, 10) || 0) * 60 + (Number.parseInt(minute, 10) || 0)
 }
 
 function sha1(value: string): string {
@@ -48,6 +58,15 @@ export class ScheduledEventImpl implements ScheduledEventContract {
   private readonly filters: Filter[] = []
   private readonly rejects: Filter[] = []
   private betweenWindow: { start: string; end: string } | undefined
+  private unlessWindow: { start: string; end: string } | undefined
+  private repeatEverySeconds: number | undefined
+  private readonly beforeCallbacks: ScheduleHook[] = []
+  /** Each is told whether the event succeeded (onSuccess() and onFailure() pick one side). */
+  private readonly afterCallbacks: Array<(succeeded: boolean) => unknown> = []
+  /** When run() last started (Laravel's lastChecked), for the every-N-seconds repetitions. */
+  private lastChecked: number | undefined
+  /** The minute slot this server won with onOneServer(): its repetitions in that minute keep it. */
+  private wonServerSlot: number | undefined
   private overlapExpiryMinutes: number | undefined
   private oneServer = false
   private background = false
@@ -87,55 +106,146 @@ export class ScheduledEventImpl implements ScheduledEventContract {
     return this
   }
   everyMinute(): this {
-    return this.cron('* * * * *')
+    return this.splice(0, '*')
   }
   everyFiveMinutes(): this {
-    return this.cron('*/5 * * * *')
+    return this.splice(0, '*/5')
   }
   everyFifteenMinutes(): this {
-    return this.cron('*/15 * * * *')
+    return this.splice(0, '*/15')
   }
   everyThirtyMinutes(): this {
-    return this.cron('0,30 * * * *')
+    return this.splice(0, '*/30')
   }
   hourly(): this {
-    return this.cron('0 * * * *')
+    return this.splice(0, '0')
   }
-  hourlyAt(minute: number): this {
-    return this.cron(`${minute} * * * *`)
+  hourlyAt(minute: number | readonly number[]): this {
+    return this.hourBased(minute, '*')
   }
   daily(): this {
-    return this.cron('0 0 * * *')
+    return this.hourBased(0, '0')
   }
   dailyAt(time: string): this {
-    const [minute, hour] = parseTime(time)
-    return this.cron(`${minute} ${hour} * * *`)
+    return this.atTime(time)
   }
   twiceDaily(first = 1, second = 13): this {
-    return this.cron(`0 ${first},${second} * * *`)
+    return this.twiceDailyAt(first, second, 0)
   }
   weekly(): this {
-    return this.cron('0 0 * * 0')
+    return this.splice(0, '0').splice(1, '0').splice(4, '0')
   }
-  weeklyOn(day: number, time = '0:0'): this {
-    const [minute, hour] = parseTime(time)
-    return this.cron(`${minute} ${hour} * * ${day}`)
+  weeklyOn(day: number | readonly number[], time = '0:0'): this {
+    return this.atTime(time).days(day)
   }
   monthly(): this {
-    return this.cron('0 0 1 * *')
+    return this.splice(0, '0').splice(1, '0').splice(2, '1')
   }
   monthlyOn(day = 1, time = '0:0'): this {
-    const [minute, hour] = parseTime(time)
-    return this.cron(`${minute} ${hour} ${day} * *`)
+    return this.atTime(time).splice(2, String(day))
   }
   yearly(): this {
-    return this.cron('0 0 1 1 *')
+    return this.splice(0, '0').splice(1, '0').splice(2, '1').splice(3, '1')
   }
   weekdays(): this {
-    return this.cron(spliceField(this.cronExpression, 4, '1-5'))
+    return this.splice(4, '1-5')
   }
   weekends(): this {
-    return this.cron(spliceField(this.cronExpression, 4, '0,6'))
+    return this.days(6, 0)
+  }
+  everySecond(): this {
+    return this.repeatEvery(1)
+  }
+  everyTwoSeconds(): this {
+    return this.repeatEvery(2)
+  }
+  everyFiveSeconds(): this {
+    return this.repeatEvery(5)
+  }
+  everyTenSeconds(): this {
+    return this.repeatEvery(10)
+  }
+  everyFifteenSeconds(): this {
+    return this.repeatEvery(15)
+  }
+  everyTwentySeconds(): this {
+    return this.repeatEvery(20)
+  }
+  everyThirtySeconds(): this {
+    return this.repeatEvery(30)
+  }
+  everyTwoMinutes(): this {
+    return this.splice(0, '*/2')
+  }
+  everyThreeMinutes(): this {
+    return this.splice(0, '*/3')
+  }
+  everyFourMinutes(): this {
+    return this.splice(0, '*/4')
+  }
+  everyTenMinutes(): this {
+    return this.splice(0, '*/10')
+  }
+  everyOddHour(minute: number | readonly number[] = 0): this {
+    return this.hourBased(minute, '1-23/2')
+  }
+  everyTwoHours(minute: number | readonly number[] = 0): this {
+    return this.hourBased(minute, '*/2')
+  }
+  everyThreeHours(minute: number | readonly number[] = 0): this {
+    return this.hourBased(minute, '*/3')
+  }
+  everyFourHours(minute: number | readonly number[] = 0): this {
+    return this.hourBased(minute, '*/4')
+  }
+  everySixHours(minute: number | readonly number[] = 0): this {
+    return this.hourBased(minute, '*/6')
+  }
+  at(time: string): this {
+    return this.dailyAt(time)
+  }
+  twiceDailyAt(first = 1, second = 13, minute = 0): this {
+    return this.hourBased(minute, `${first},${second}`)
+  }
+  mondays(): this {
+    return this.days(1)
+  }
+  tuesdays(): this {
+    return this.days(2)
+  }
+  wednesdays(): this {
+    return this.days(3)
+  }
+  thursdays(): this {
+    return this.days(4)
+  }
+  fridays(): this {
+    return this.days(5)
+  }
+  saturdays(): this {
+    return this.days(6)
+  }
+  sundays(): this {
+    return this.days(0)
+  }
+  twiceMonthly(first = 1, second = 16, time = '0:0'): this {
+    return this.atTime(time).splice(2, `${first},${second}`)
+  }
+  /** Cron's `L`: the last day of whichever month it is, so a long-running schedule:work stays right. */
+  lastDayOfMonth(time = '0:0'): this {
+    return this.atTime(time).splice(2, 'L')
+  }
+  quarterly(): this {
+    return this.splice(0, '0').splice(1, '0').splice(2, '1').splice(3, '1-12/3')
+  }
+  quarterlyOn(day = 1, time = '0:0'): this {
+    return this.atTime(time).splice(2, String(day)).splice(3, '1-12/3')
+  }
+  yearlyOn(month = 1, day = 1, time = '0:0'): this {
+    return this.atTime(time).splice(2, String(day)).splice(3, String(month))
+  }
+  days(days: number | readonly number[], ...more: number[]): this {
+    return this.splice(4, [...(typeof days === 'number' ? [days] : days), ...more].join(','))
   }
   timezone(timezone: string): this {
     this.tz = timezone
@@ -143,6 +253,29 @@ export class ScheduledEventImpl implements ScheduledEventContract {
   }
   between(start: string, end: string): this {
     this.betweenWindow = { start, end }
+    return this
+  }
+  unlessBetween(start: string, end: string): this {
+    this.unlessWindow = { start, end }
+    return this
+  }
+  before(callback: ScheduleHook): this {
+    this.beforeCallbacks.push(callback)
+    return this
+  }
+  after(callback: ScheduleHook): this {
+    return this.then(callback)
+  }
+  then(callback: ScheduleHook): this {
+    this.afterCallbacks.push(() => callback())
+    return this
+  }
+  onSuccess(callback: ScheduleHook): this {
+    this.afterCallbacks.push((succeeded) => (succeeded ? callback() : undefined))
+    return this
+  }
+  onFailure(callback: ScheduleHook): this {
+    this.afterCallbacks.push((succeeded) => (succeeded ? undefined : callback()))
     return this
   }
   when(callback: Filter): this {
@@ -194,6 +327,34 @@ export class ScheduledEventImpl implements ScheduledEventContract {
   isBackground(): boolean {
     return this.background
   }
+  /** The seconds between runs within a minute (everySecond() … everyThirtySeconds()), or undefined. */
+  getRepeatSeconds(): number | undefined {
+    return this.repeatEverySeconds
+  }
+  /** Laravel's shouldRepeatNow(): an every-N-seconds event whose last run started N seconds ago or more. */
+  shouldRepeatNow(now: number): boolean {
+    return this.repeatEverySeconds !== undefined && this.lastChecked !== undefined && now - this.lastChecked >= this.repeatEverySeconds * 1000
+  }
+
+  /** Laravel's spliceIntoPosition(): replaces one cron field (0 = minute … 4 = day of the week). */
+  private splice(index: number, value: string): this {
+    return this.cron(spliceField(this.cronExpression, index, value))
+  }
+
+  private hourBased(minute: number | readonly number[], hours: string): this {
+    return this.splice(0, list(minute)).splice(1, hours)
+  }
+
+  private atTime(time: string): this {
+    const [minute, hour] = timeFields(time)
+    return this.splice(0, minute).splice(1, hour)
+  }
+
+  private repeatEvery(seconds: number): this {
+    if (60 % seconds !== 0) throw new RangeError(`The seconds [${seconds}] are not evenly divisible by 60.`)
+    this.repeatEverySeconds = seconds
+    return this.everyMinute()
+  }
 
   /**
    * Minute precision: `now` is truncated to the start of its minute, since cron-parser's includesDate() also
@@ -203,7 +364,8 @@ export class ScheduledEventImpl implements ScheduledEventContract {
     const minute = new Date(Math.floor(now.getTime() / 60_000) * 60_000)
     const parsed = CronExpressionParser.parse(this.cronExpression, { tz: this.zone() })
     if (!parsed.includesDate(minute)) return false
-    return !this.betweenWindow || this.isWithinWindow(now)
+    if (this.betweenWindow && !this.isWithinWindow(this.betweenWindow, now)) return false
+    return !this.unlessWindow || !this.isWithinWindow(this.unlessWindow, now)
   }
 
   private zone(): string {
@@ -212,21 +374,34 @@ export class ScheduledEventImpl implements ScheduledEventContract {
     return container?.bound(ConfigRepository) ? container.make(ConfigRepository).get<string>('app.timezone', 'UTC') : 'UTC'
   }
 
-  private isWithinWindow(now: Date): boolean {
-    const { start, end } = this.betweenWindow!
-    const format = (d: Date) =>
-      d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: this.zone() })
-    const current = format(now)
-    return start <= end ? current >= start && current <= end : current >= start || current <= end
+  /** Whether `now`, in the event's time zone, falls in the window (inclusive; one that crosses midnight too). */
+  private isWithinWindow({ start, end }: { start: string; end: string }, now: Date): boolean {
+    const current = minutesOf(now.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: this.zone() }))
+    const [from, to] = [minutesOf(start), minutesOf(end)]
+    return from <= to ? current >= from && current <= to : current >= from || current <= to
   }
 
   /**
    * `startedAt` is the moment the scheduler found this event due. onOneServer() keys its lock on that minute, so
-   * servers that start the event a little late still compete for the same slot.
+   * servers that start the event a little late still compete for the same slot, and the server that wins keeps the
+   * slot for the event's every-N-seconds repetitions in that minute. `checkedAt` is when this run starts (a
+   * repetition's own moment), from which the next repetition counts.
    */
-  async run(startedAt: Date = new Date()): Promise<void> {
+  async run(startedAt: Date = new Date(), checkedAt: Date = startedAt): Promise<void> {
+    this.lastChecked = checkedAt.getTime()
     for (const filter of this.filters) if (!(await filter())) return
     for (const reject of this.rejects) if (await reject()) return
+
+    // Laravel's order: the server lock (Schedule::serverShouldRun()) before the overlap lock (Event::run()), so the
+    // overlap lock is only taken by the server that runs the event, and is released whatever the event does.
+    if (this.oneServer) {
+      const minuteSlot = Math.floor(startedAt.getTime() / 60_000)
+      if (this.wonServerSlot !== minuteSlot) {
+        const serverLock = this.acquireLock(`${this.mutexName()}:${minuteSlot}`, 3600)
+        if (serverLock && !(await serverLock.get())) return
+        this.wonServerSlot = minuteSlot
+      }
+    }
 
     let overlapLock: Lock | undefined
     if (this.overlapExpiryMinutes !== undefined) {
@@ -234,19 +409,27 @@ export class ScheduledEventImpl implements ScheduledEventContract {
       if (overlapLock && !(await overlapLock.get())) return
     }
 
-    if (this.oneServer) {
-      const minuteSlot = Math.floor(startedAt.getTime() / 60_000)
-      const serverLock = this.acquireLock(`${this.mutexName()}:${minuteSlot}`, 3600)
-      if (serverLock && !(await serverLock.get())) {
-        if (overlapLock) await overlapLock.release()
-        return
-      }
-    }
-
     try {
-      await this.executor()
+      for (const callback of this.beforeCallbacks) await callback()
+      const failure = await this.execute()
+      for (const callback of this.afterCallbacks) await callback(failure === undefined)
+      if (failure !== undefined) throw failure.error
     } finally {
       if (overlapLock) await overlapLock.release()
+    }
+  }
+
+  /**
+   * Runs the event and says whether it failed. A command fails when it exits non-zero, and a closure when it throws or
+   * returns false, as Laravel's CallbackEvent does. A job whose handler returns false failing is Oriel's own choice:
+   * Laravel's Schedule::job() wraps the dispatch in a closure that returns nothing.
+   */
+  private async execute(): Promise<{ error: unknown } | undefined> {
+    try {
+      if ((await this.executor()) === false) return { error: new Error(`${this.getSummaryForDisplay()} returned false.`) }
+      return undefined
+    } catch (error) {
+      return { error }
     }
   }
 

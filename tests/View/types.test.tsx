@@ -27,6 +27,10 @@ const typed = [
   <div style={5} />,
   // @ts-expect-error: class values are strings, arrays or condition objects
   <div class={Symbol('x')} />,
+  // @ts-expect-error: o:clik is not a Live directive or a DOM event
+  <button o:clik="save" />,
+  // @ts-expect-error: o:model takes a property name
+  <input o:model={5} />,
 ]
 
 test('the typed examples render', async () => {

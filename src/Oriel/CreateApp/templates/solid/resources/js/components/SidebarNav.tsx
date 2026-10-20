@@ -17,11 +17,11 @@ export default function SidebarNav() {
         </NavLink>
       </nav>
       <nav aria-label="Resources" class="side-nav-end">
-        <a class="nav-link" href="https://github.com/orieljs/framework#readme">
+        <a class="nav-link" href="https://orieljs.vercel.app/docs">
           <Icon name="docs" />
           Documentation
         </a>
-        <a class="nav-link" href="https://github.com/orieljs/framework">
+        <a class="nav-link" href="https://www.npmjs.com/package/@orieljs/framework">
           <Icon name="repository" />
           Repository
         </a>

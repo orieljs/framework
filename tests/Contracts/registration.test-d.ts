@@ -49,7 +49,7 @@ test('components can register middleware aliases and groups on the router', () =
 test('requests validate against rules and return typed data', () => {
   const request = {} as HttpRequest
   const rules: Rules = { title: 'required|string' }
-  expectTypeOf(request.validate<{ title: string }>(rules)).resolves.toEqualTypeOf<{ title: string }>()
+  expectTypeOf(request.validate({ title: 'required|string', tags: ['array'] })).resolves.toEqualTypeOf<{ title: string; tags?: unknown[] }>()
   expectTypeOf(request.validate(rules)).resolves.toEqualTypeOf<Record<string, unknown>>()
 })
 

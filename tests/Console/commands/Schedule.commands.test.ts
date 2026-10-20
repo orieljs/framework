@@ -6,6 +6,7 @@ import {
   Kernel,
   QueuedConsoleInput,
   ScheduleClearCacheCommand,
+  ScheduledEventImpl,
   ScheduleImpl,
   ScheduleListCommand,
   ScheduleRunCommand,
@@ -79,6 +80,47 @@ describe('onOneServer()', () => {
       .onOneServer()
     await container.run(() => Promise.all([event.run(), event.run()]))
     expect(ran).toBe(1)
+  })
+
+  test('with withoutOverlapping(), the server lock is taken first and a failing one leaves the overlap lock free', async () => {
+    const held = new Set<string>()
+    const asked: string[] = []
+    const store = fakeCacheManager(held, asked)
+    const failing = {
+      lock: (name: string, seconds?: number): Lock => {
+        const lock = store.lock(name, seconds)
+        if (!/:\d+$/.test(name)) return lock
+        return { ...lock, get: (async () => Promise.reject(new Error('cache down'))) as Lock['get'] }
+      },
+    } as unknown as CacheManagerContract
+    const container = new Container()
+    container.instance(CacheManager, failing)
+    let ran = 0
+    const event = new ScheduleImpl()
+      .call(() => void ran++)
+      .name('one-server-overlap')
+      .withoutOverlapping()
+      .onOneServer() as ScheduledEventImpl
+    const startedAt = new Date('2024-06-01T14:30:00Z')
+    await expect(container.run(() => event.run(startedAt))).rejects.toThrow('cache down')
+    expect(ran).toBe(0)
+    expect(held.has(event.mutexName())).toBe(false)
+    expect(asked[0]).toBe(`${event.mutexName()}:${Math.floor(startedAt.getTime() / 60_000)}`)
+  })
+
+  test('with withoutOverlapping(), a lost server lock never takes the overlap lock', async () => {
+    const asked: string[] = []
+    const container = new Container()
+    const event = new ScheduleImpl()
+      .call(() => {})
+      .name('one-server-lost')
+      .withoutOverlapping()
+      .onOneServer() as ScheduledEventImpl
+    const startedAt = new Date('2024-06-01T14:30:00Z')
+    const slot = `${event.mutexName()}:${Math.floor(startedAt.getTime() / 60_000)}`
+    container.instance(CacheManager, fakeCacheManager(new Set([slot]), asked))
+    await container.run(() => event.run(startedAt))
+    expect(asked).toEqual([slot])
   })
 
   test('runs normally when CacheManager is not bound', async () => {

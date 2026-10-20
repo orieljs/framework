@@ -198,6 +198,7 @@ export class FakeDatabaseManager implements DatabaseManager {
     return this.connection_
   }
   async disconnect(): Promise<void> {}
+  async disconnectAll(): Promise<void> {}
   getName(): string {
     return this.connection_.getName()
   }

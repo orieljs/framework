@@ -75,7 +75,7 @@ export class FakeRequest {
   setCookies(cookies: Record<string, string>): void { this.#cookies = { ...cookies } }
   route<T>(key?: string): T { return (key === undefined ? this.#route : this.#route[key]) as T }
   session(): Session { throw new Error('FakeRequest.session() is not used by these tests') }
-  user<T>(guard?: string): T | undefined { return this.#userResolver(guard) as T | undefined }
+  async user<T>(guard?: string): Promise<T | undefined> { return (await this.#userResolver(guard)) as T | undefined }
   setUserResolver(resolver: (guard?: string) => unknown): void { this.#userResolver = resolver }
   async validate<T>(): Promise<T> { throw new Error('FakeRequest.validate() is not used by these tests') }
 }

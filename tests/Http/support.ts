@@ -12,6 +12,17 @@ export class MemorySession implements Session {
   async save() {}
   all() { return { ...this.data } }
   has(key: string) { return this.data[key] !== undefined && this.data[key] !== null }
+  only(keys: string[]) { return Object.fromEntries(keys.filter((key) => Object.hasOwn(this.data, key)).map((key) => [key, this.data[key]])) }
+  except(keys: string[]) { return Object.fromEntries(Object.entries(this.data).filter(([key]) => !keys.includes(key))) }
+  exists(...keys: string[]) { return keys.every((key) => Object.hasOwn(this.data, key)) }
+  missing(...keys: string[]) { return !this.exists(...keys) }
+  increment(key: string, amount = 1) {
+    const value = Number(this.data[key] ?? 0) + amount
+    this.data[key] = value
+    return value
+  }
+  decrement(key: string, amount = 1) { return this.increment(key, -amount) }
+  remove<T = unknown>(key: string): T { return this.pull<T>(key) }
   get<T = unknown>(key: string, defaultValue?: T): T {
     return (Object.hasOwn(this.data, key) ? this.data[key] : defaultValue) as T
   }
@@ -27,7 +38,7 @@ export class MemorySession implements Session {
   }
   forget(...keys: string[]) { for (const key of keys) delete this.data[key] }
   flush() { this.data = {} }
-  flash(key: string, value: unknown) {
+  flash(key: string, value: unknown = true) {
     this.data[key] = value
     this.flashed.add(key)
   }

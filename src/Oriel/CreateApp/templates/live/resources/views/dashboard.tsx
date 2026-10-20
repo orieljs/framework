@@ -11,7 +11,7 @@ import AppLayout from './components/layouts/app'
  * short card. resources/js/app.ts adds the browser's manual tick ("Run the tests") to the count.
  */
 export default async function Dashboard() {
-  const user = request().user<User>()!
+  const user = (await request().user<User>())!
   const gettingStarted = await GettingStarted.for(user)
   const done = gettingStarted?.steps.filter((step) => step.done).length ?? 0
 
@@ -27,7 +27,7 @@ export default async function Dashboard() {
           ) : null}
         </div>
         {gettingStarted ? (
-          <a class="btn btn-quiet" href="https://github.com/orieljs/framework#readme">
+          <a class="btn btn-quiet" href="https://orieljs.vercel.app/docs">
             Read the docs
             <Icon name="external" />
           </a>

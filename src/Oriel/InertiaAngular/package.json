@@ -34,7 +34,8 @@
   "files": [
     "dist",
     "LICENSE",
-    "NOTICE"
+    "NOTICE",
+    "TRADEMARKS.md"
   ],
   "scripts": {
     "build": "ngc -p tsconfig.build.json && node ../../../scripts/copy-license.mjs"

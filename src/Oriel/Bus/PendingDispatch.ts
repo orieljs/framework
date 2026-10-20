@@ -1,7 +1,7 @@
 import { BusDispatcher, ExceptionHandler, type Container, type Job } from '@orieljs/contracts'
 import { currentContainer } from '@orieljs/container'
 import { BusError } from './errors'
-import { delaySeconds } from './Dispatcher'
+import { delaySeconds } from './symbols'
 
 /**
  * What `Job.dispatch(...)` and `dispatch(job)` return (Laravel's PendingDispatch). Chain the options synchronously;

@@ -16,7 +16,11 @@ export interface ShouldQueue {
   backoff?: number | number[]
   /** Seconds. */
   timeout?: number
-  uniqueId?(): string
+  /**
+   * Laravel's ShouldBeUnique: while a job with this id is pending, another one is dropped. A queued listener's
+   * receives the event (Laravel 13); a number is used as its string.
+   */
+  uniqueId?(...args: never[]): string | number
 }
 
 /** A job: public fields are its serialized data; handle() runs on the worker (inject() works inside it). */

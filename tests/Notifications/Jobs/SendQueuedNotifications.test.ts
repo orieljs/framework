@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import {
   BusDispatcher as BusDispatcherToken,
   NotificationDispatcher as NotificationDispatcherToken,
@@ -9,7 +10,7 @@ import {
 } from '@orieljs/contracts'
 import { Container } from '@orieljs/container'
 import { SendQueuedNotifications, SHOULD_QUEUE } from '@orieljs/notifications'
-import { afterEach, expect, test, vi } from 'vitest'
+import { afterEach, describe, expect, test, vi } from 'vitest'
 
 afterEach(() => Container.setInstance(undefined))
 
@@ -129,4 +130,52 @@ test("retryUntil() and middleware() return the notification's values, or nothing
   const plain = new SendQueuedNotifications([], { via: () => [] })
   expect(plain.retryUntil()).toBeUndefined()
   expect(plain.middleware()).toEqual([])
+})
+
+describe('the uniqueness of the notification (Bus\'s Symbol.for(\'oriel:bus.unique\'))', () => {
+  const UNIQUE = Symbol.for('oriel:bus.unique')
+  const specOf = (job: SendQueuedNotifications) => (job as unknown as Record<symbol, unknown>)[UNIQUE]
+
+  class InvoicePaid implements Notification {
+    constructor(readonly invoice: number) {}
+    via() {
+      return ['mail', 'database']
+    }
+    uniqueId() {
+      return this.invoice
+    }
+  }
+  /** A model notifiable: its morph class and key name it. */
+  class Member implements Notifiable {
+    constructor(readonly id: number) {}
+    getKey() {
+      return this.id
+    }
+    getMorphClass() {
+      return 'App.Member'
+    }
+    routeNotificationFor() {
+      return `member${this.id}@example.com`
+    }
+  }
+  const anonymous: Notifiable = { routeNotificationFor: (channel: string) => (channel === 'mail' ? 'ann@example.com' : { phone: '+44' }) }
+
+  test('the id names the notification\'s uniqueId(), the channel and the notifiable (a route by its sha1), so no recipient drops another', () => {
+    const sha1 = (text: string) => createHash('sha1').update(text).digest('hex')
+    expect(specOf(new SendQueuedNotifications([new Member(3)], new InvoicePaid(7), ['mail']))).toEqual({ name: 'InvoicePaid', id: '7:mail:App.Member:3' })
+    expect(specOf(new SendQueuedNotifications([anonymous], new InvoicePaid(7), ['mail']))).toEqual({ name: 'InvoicePaid', id: `7:mail:${sha1('ann@example.com')}` })
+    expect(specOf(new SendQueuedNotifications([anonymous], new InvoicePaid(7), ['sms']))).toEqual({ name: 'InvoicePaid', id: `7:sms:${sha1('{"phone":"+44"}')}` })
+  })
+
+  test('uniqueFor, uniqueUntilProcessing and uniqueVia() are read at dispatch; none of them means not unique', () => {
+    const tuned = Object.assign(new InvoicePaid(1), { uniqueFor: 600, uniqueUntilProcessing: true, uniqueVia: () => 'redis' })
+    expect(specOf(new SendQueuedNotifications([new Member(1)], tuned, ['mail']))).toEqual({
+      name: 'InvoicePaid',
+      id: '1:mail:App.Member:1',
+      for: 600,
+      untilProcessing: true,
+      via: 'redis',
+    })
+    expect(specOf(new SendQueuedNotifications([new Member(1)], { via: () => ['mail'] }, ['mail']))).toBeUndefined()
+  })
 })

@@ -18,7 +18,7 @@ yourself:
     node oriel serve
 
 Then open http://localhost:8000. While you work, run `pnpm dev` (Vite) in a second terminal next to
-`node oriel serve`. With Bun, use `bun oriel` instead of `node oriel`.
+`node oriel serve --watch`. With Bun, use `bun oriel` instead of `node oriel`.
 
 Vite renders the pages on the server too. Right after it starts, the first pages can come back rendered in the
 browser only, while `@inertiajs/vite` warms up (it says "SSR skipped").
@@ -67,6 +67,9 @@ and the `MAIL_*` settings in `.env` to send real mail.
 
 ## Tests
 
+`node oriel test` runs the suite, `pnpm test:bun` runs the same suite on Bun, and `pnpm typecheck` checks the server
+code, then the Vue components (vue-tsc):
+
     node oriel test
-    pnpm test:bun    # the same suite on Bun
-    pnpm typecheck   # the server code, then the Vue components (vue-tsc)
+    pnpm test:bun
+    pnpm typecheck

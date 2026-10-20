@@ -38,11 +38,6 @@ export class TokenGuard implements Guard {
     return found.user as T
   }
 
-  /** The user already resolved in this request (used by request.user()). */
-  currentUser(): Authenticatable | undefined {
-    return this.#user
-  }
-
   /** The token the request authenticated with. */
   currentAccessToken(): PersonalAccessToken | undefined {
     return this.#token

@@ -1,4 +1,4 @@
-import { Head, Link, type LayoutComponent, type PageModule } from '@orieljs/inertia-solid'
+import { Form, Head, InfiniteScroll, Link, usePoll, usePrefetch, useRemember, type LayoutComponent, type PageModule } from '@orieljs/inertia-solid'
 import type { JSX } from 'solid-js'
 import { pages as fixtures } from '../pages'
 import Home from '../pages/Home'
@@ -39,6 +39,24 @@ function Links() {
   )
 }
 
+/** The helpers on the server: they render their markup and leave polling, prefetch and history to the browser. */
+function Helpers() {
+  const poll = usePoll(1000)
+  const prefetch = usePrefetch()
+  const [step] = useRemember(2, 'Helpers/step')
+  return (
+    <main data-page="Ssr/Helpers">
+      <p data-testid="state">{`${poll.polling} ${prefetch.isPrefetched} ${step()}`}</p>
+      <InfiniteScroll data="items" class="list">
+        <p>Item</p>
+      </InfiniteScroll>
+      <Form action="/form" method="post" class="form">
+        {(form) => <input name="title" aria-invalid={form.hasErrors ? 'true' : 'false'} />}
+      </Form>
+    </main>
+  )
+}
+
 /** The conformance pages, with Home and Other in a shared layout, and pages only the SSR tests render. */
 export const pages: Record<string, PageModule> = {
   ...fixtures,
@@ -46,4 +64,5 @@ export const pages: Record<string, PageModule> = {
   'Conformance/Other': { default: Other, layout: SiteLayout },
   'Ssr/HeadTags': HeadTags,
   'Ssr/Links': Links,
+  'Ssr/Helpers': Helpers,
 }

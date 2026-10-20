@@ -2,12 +2,12 @@ import { Auth, AuthManager, request } from '@orieljs/framework'
 import { ConfigRepository, type Application, type Authenticatable } from '@orieljs/framework/contracts'
 import { Component, Live } from '@orieljs/live'
 
-/** A page behind auth: records who ran each action (request().user() needs the auth middleware to have run). */
+/** A page behind auth: records who ran each action. */
 export class Account extends Component {
   static calls: string[] = []
 
-  save() {
-    Account.calls.push(`save:${request().user<{ name: string }>()?.name ?? 'guest'}`)
+  async save() {
+    Account.calls.push(`save:${(await request().user<{ name: string }>())?.name ?? 'guest'}`)
   }
 
   async logout() {

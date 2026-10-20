@@ -60,11 +60,13 @@
   },
   "files": [
     "dist",
+    "docs",
     "LICENSE",
-    "NOTICE"
+    "NOTICE",
+    "TRADEMARKS.md"
   ],
   "scripts": {
-    "build": "tsup && node ../../../scripts/copy-license.mjs"
+    "build": "tsup && node ../../../scripts/copy-license.mjs && node ../../../scripts/copy-docs.mjs"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "3.1139.0",

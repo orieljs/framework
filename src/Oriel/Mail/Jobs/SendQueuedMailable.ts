@@ -1,7 +1,8 @@
+import { createHash } from 'node:crypto'
 import type { Address, Job, Mailable } from '@orieljs/contracts'
 import { inject } from '@orieljs/container'
 import { QueuedMailSender } from '../QueuedMailSender'
-import { SHOULD_QUEUE } from '../symbols'
+import { SHOULD_QUEUE, UNIQUE, uniqueSpecOf } from '../symbols'
 
 /** The ShouldQueue options copied from the mailable onto the wrapper job. */
 const QUEUE_OPTIONS = [
@@ -34,13 +35,25 @@ function copyShouldQueueFields(target: Record<PropertyKey, unknown>, source: obj
 }
 
 /**
+ * The recipients given with Mail.to(), cc() and bcc(), for a unique mailable's id: a sha1 of the three address lists,
+ * kept apart and in the order given, so the lock key stays short and holds no address. undefined when all are empty.
+ */
+function recipientsHash(to: Address[] = [], cc: Address[] = [], bcc: Address[] = []): string | undefined {
+  if (to.length + cc.length + bcc.length === 0) return undefined
+  const addresses = (list: Address[]) => list.map((recipient) => recipient.address)
+  const recipients = JSON.stringify({ to: addresses(to), cc: addresses(cc), bcc: addresses(bcc) })
+  return createHash('sha1').update(recipients).digest('hex')
+}
+
+/**
  * Dispatched by MailerImpl.queue()/later()/send() (when queueable). Runs on the worker: renders and delivers the
  * mailable through QueuedMailSender, bypassing the queueable check (it's already on the worker, not the request).
  *
  * Carries `SHOULD_QUEUE` on its own prototype, per the Queue/Bus protocol, so `BusDispatcher.dispatch()` — which
  * re-decides queued-or-now on whatever job it's handed — actually enqueues it instead of running it inline; the
  * mailable's own queueability (checked by MailerImpl) only decides whether to wrap it at all. Like Laravel's
- * SendQueuedMailable, it forwards failed(), retryUntil(), middleware() and displayName() to the mailable.
+ * SendQueuedMailable, it forwards failed(), retryUntil(), middleware() and displayName() to the mailable. Unlike
+ * Laravel's, it is unique when the mailable is (Laravel pushes a mailable straight to the queue, past the unique lock).
  */
 export class SendQueuedMailable implements Job {
   declare connection?: string
@@ -60,6 +73,14 @@ export class SendQueuedMailable implements Job {
     readonly bcc?: Address[],
   ) {
     copyShouldQueueFields(this as unknown as Record<PropertyKey, unknown>, mailable)
+    // A unique mailable (uniqueId(), uniqueFor, ...) makes this job unique, under the mailable's class; the id is
+    // `<uniqueId()>:<sha1 of the to, cc and bcc recipients>`, so the same mail to anyone else is not a duplicate.
+    const unique = uniqueSpecOf(mailable, mailable.constructor.name)
+    if (unique) {
+      const recipients = recipientsHash(to, cc, bcc)
+      if (recipients !== undefined) unique.id += `:${recipients}`
+      ;(this as unknown as Record<PropertyKey, unknown>)[UNIQUE] = unique
+    }
   }
 
   async handle(): Promise<void> {

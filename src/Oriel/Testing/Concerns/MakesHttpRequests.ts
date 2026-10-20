@@ -1,5 +1,6 @@
 import { AuthFactory, token, type Authenticatable } from '@orieljs/contracts'
 import { assert } from '../assert'
+import { clonePlain } from '../environment'
 import { HttpClient, type RequestData } from '../Http/HttpClient'
 import type { TestResponse } from '../TestResponse'
 import { InteractsWithApplication } from './InteractsWithApplication'
@@ -88,15 +89,18 @@ export abstract class MakesHttpRequests extends InteractsWithApplication {
     return this.withHeader('Referer', url)
   }
 
-  /** Puts data in the session for the following requests (Laravel's withSession()). */
+  /** Puts data in the session for the following requests, over what the stored session holds (Laravel's withSession()). */
   withSession(data: Record<string, unknown>): this {
-    this.http.session = { ...this.http.session, ...data }
+    const values = clonePlain(data)
+    this.http.session = { ...this.http.session, ...values }
+    this.http.sessionChanges.push((session) => session.put(clonePlain(values)))
     return this
   }
 
-  /** Empties the session carried between requests. */
+  /** Empties the session, the stored one included, so the next request starts with none (Laravel's flushSession()). */
   flushSession(): this {
     this.http.session = {}
+    this.http.sessionChanges.splice(0, Infinity, (session) => session.flush())
     return this
   }
 

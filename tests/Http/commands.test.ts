@@ -1,4 +1,5 @@
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { createServer, type AddressInfo, type Server } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
@@ -30,6 +31,7 @@ import {
 } from '@orieljs/http'
 import { BaseRouter } from '@orieljs/routing'
 import { afterEach, describe, expect, test } from 'vitest'
+import type { WatchedServerOptions } from '../../src/Oriel/Http/watch/WatchedServer'
 
 const dirs: string[] = []
 afterEach(() => {
@@ -162,6 +164,96 @@ describe('serve', () => {
     const { app, cli } = appWithRoutes()
     registerHttpCommands(cli, app, { serve: () => Promise.reject(new Error('never called')) })
     expect(await cli.run('serve', { port: 'abc' })).toEqual({ code: 1, lines: ['error: The --port option must be a number.'] })
+    expect(await cli.run('serve', { port: 'abc', watch: true })).toEqual({ code: 1, lines: ['error: The --port option must be a number.'] })
+  })
+})
+
+describe('serve --watch', () => {
+  const taken: Server[] = []
+  const savedPort = process.env.PORT
+  afterEach(async () => {
+    await Promise.all(taken.splice(0).map((server) => new Promise((resolve) => server.close(resolve))))
+    if (savedPort === undefined) delete process.env.PORT
+    else process.env.PORT = savedPort
+  })
+
+  /** Registers the commands with a WatchedServer stand-in that records its options and returns `code`. */
+  function watching(code = 0, base = '/tmp/oriel-http-commands') {
+    const { app, cli } = appWithRoutes(base)
+    const runs: WatchedServerOptions[] = []
+    registerHttpCommands(cli, app, {
+      serve: () => Promise.reject(new Error("serve() is the child process's job")),
+      watch: async (options) => {
+        runs.push(options)
+        return code
+      },
+    })
+    return { cli, runs }
+  }
+
+  async function occupiedPort(): Promise<number> {
+    const server = createServer()
+    taken.push(server)
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+    return (server.address() as AddressInfo).port
+  }
+
+  test('the option and its help', () => {
+    const { cli } = watching()
+    expect(cli.commands.get('serve')!.signature).toContain('{--watch : Automatically restart the server when the application is modified}')
+  })
+
+  test('runs serve in a child process on the same runtime, with the host and port, from this folder', async () => {
+    const { cli, runs } = watching(0)
+    const { code, lines } = await cli.run('serve', { host: '0.0.0.0', port: '0', watch: true })
+    expect(code).toBe(0)
+    expect(lines).toEqual([])
+    expect(runs).toHaveLength(1)
+    const [run] = runs
+    const port = Number(run!.command.at(-1)!.replace('--port=', ''))
+    expect(port).toBeGreaterThan(0)
+    expect(run!.command).toEqual([process.execPath, ...process.execArgv, process.argv[1], 'serve', '--host=0.0.0.0', `--port=${port}`])
+    expect(run!.cwd).toBe(process.cwd())
+    expect(run!.env.PATH).toBe(process.env.PATH)
+  })
+
+  test('without --port it takes PORT (then SERVER_PORT, then 8000), resolved once so every restart uses it', async () => {
+    const { cli, runs } = watching()
+    const free = await occupiedPort()
+    await new Promise((resolve) => taken.pop()!.close(resolve))
+    process.env.PORT = String(free)
+    await cli.run('serve', { host: '127.0.0.1', port: null, watch: true })
+    expect(runs[0]!.command.slice(-2)).toEqual(['--host=127.0.0.1', `--port=${free}`])
+  })
+
+  test('a port in use fails at once, with the message Laravel shows, and starts nothing', async () => {
+    const { cli, runs } = watching()
+    const port = await occupiedPort()
+    expect(await cli.run('serve', { host: '127.0.0.1', port: String(port), watch: true })).toEqual({
+      code: 1,
+      lines: [`error: Failed to listen on 127.0.0.1:${port} (reason: Address already in use)`],
+    })
+    expect(runs).toEqual([])
+  })
+
+  test("returns the watcher's exit code", async () => {
+    const { cli } = watching(3)
+    expect((await cli.run('serve', { port: '0', watch: true })).code).toBe(3)
+  })
+
+  test("the watcher's messages go to the command's output", async () => {
+    const { app, cli } = appWithRoutes()
+    registerHttpCommands(cli, app, {
+      watch: async (options) => {
+        options.info('Application change detected in [routes/web.ts]. Restarting server...')
+        options.error('The server stopped (exit code 1). Waiting for changes before restarting...')
+        return 0
+      },
+    })
+    expect((await cli.run('serve', { port: '0', watch: true })).lines).toEqual([
+      'info: Application change detected in [routes/web.ts]. Restarting server...',
+      'error: The server stopped (exit code 1). Waiting for changes before restarting...',
+    ])
   })
 })
 
@@ -267,7 +359,7 @@ export default app
     )
     expect(lines).toEqual([
       'info: Published API routes file.',
-      'info: API scaffolding installed. Run [oriel migrate] to create the personal access tokens table.',
+      'info: API scaffolding installed.',
     ])
   })
 

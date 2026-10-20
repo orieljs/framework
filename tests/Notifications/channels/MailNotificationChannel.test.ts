@@ -94,3 +94,20 @@ test('with no MailManager bound, throws MailUnavailableError', async () => {
   const notification: Notification = { via: () => ['mail'], toMail: async () => ({ lines: ['hi'] }) }
   await expect(new MailNotificationChannel().send(ann, notification)).rejects.toThrow(MailUnavailableError)
 })
+
+test("without subject(), the subject is the notification's class name in words; reply-to and attachments go through", async () => {
+  const { sent } = bootMail()
+  class InvoicePaid implements Notification {
+    via() {
+      return ['mail']
+    }
+    async toMail() {
+      return new MailMessage().line('Paid.').replyTo('billing@example.com').attachData('x', 'invoice.txt')
+    }
+  }
+  await new MailNotificationChannel().send(ann, new InvoicePaid())
+  const envelope = await sent[0]!.envelope()
+  expect(envelope.subject).toBe('Invoice Paid')
+  expect(envelope.replyTo).toEqual(['billing@example.com'])
+  expect(await sent[0]!.attachments?.()).toEqual([{ name: 'invoice.txt', data: 'x' }])
+})

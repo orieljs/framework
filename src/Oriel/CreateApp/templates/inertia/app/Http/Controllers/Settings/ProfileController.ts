@@ -15,8 +15,8 @@ export class ProfileController extends Controller {
 
   /** Update the user's profile settings. */
   async update() {
-    const user = request().user<User>()!
-    user.fill(await ProfileUpdateRequest.validate<{ name: string; email: string }>())
+    const user = (await request().user<User>())!
+    user.fill(await ProfileUpdateRequest.validate())
 
     if (user.isDirty('email')) {
       user.email_verified_at = null
@@ -33,7 +33,7 @@ export class ProfileController extends Controller {
       password: ['required', 'current_password'],
     })
 
-    const user = request().user<User>()!
+    const user = (await request().user<User>())!
 
     await Auth.logout()
 

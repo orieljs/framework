@@ -66,6 +66,8 @@ export interface DatabaseConnection {
 export interface DatabaseManager extends DatabaseConnection {
   connection(name?: string): DatabaseConnection
   disconnect(name?: string): Promise<void>
+  /** Closes every open connection and forgets them (the application's shutdown, the end of a test). */
+  disconnectAll(): Promise<void>
 }
 export const DatabaseManager = token<DatabaseManager>('Database.Manager')
 

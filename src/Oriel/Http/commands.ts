@@ -11,6 +11,10 @@ import {
 } from '@orieljs/contracts'
 import { serve } from './server/serve'
 import type { RunningServer, ServeOptions } from './server/types'
+import { serverEnvironment } from './watch/environment'
+import { watchFiles } from './watch/files'
+import { claimPort, listenFailure } from './watch/port'
+import { WatchedServer, type WatchedServerOptions } from './watch/WatchedServer'
 
 interface Io {
   option(name: string): string | undefined
@@ -144,16 +148,52 @@ export interface HttpCommandOptions {
   serve?: (app: Application, options: ServeOptions) => Promise<RunningServer>
   /** The terminal width for route:list. Default: process.stdout.columns, else 120. */
   terminalWidth?: () => number
+  /** Replaces `serve --watch`'s restarting server (tests). Resolves the command's exit code. */
+  watch?: (options: WatchedServerOptions) => Promise<number>
+}
+
+/**
+ * `serve --watch`: claims the port once (`--port`, else PORT, SERVER_PORT, 8000; 0 picks a free one), so every
+ * restart serves on the same port and a taken port fails at once, then runs `serve` on it in a child process that
+ * restarts when the app's files change. The child is this runtime with its flags and script (`node oriel`,
+ * `bun oriel`), in this folder, with the environment this process started with, so an edited .env applies.
+ */
+async function serveWatching(app: Application, out: Io, port: string | undefined, run: (options: WatchedServerOptions) => Promise<number>): Promise<number> {
+  const hostname = out.option('host') ?? '127.0.0.1'
+  const requested = port !== undefined ? Number(port) : Number(process.env.PORT ?? process.env.SERVER_PORT ?? 8000)
+  let claimed: number
+  try {
+    claimed = await claimPort(hostname, requested)
+  } catch (error) {
+    out.error(listenFailure(hostname, requested, error))
+    return 1
+  }
+  const script = process.argv[1]
+  if (script === undefined) {
+    out.error("serve --watch can't tell which script started this process, so it can't start the server.")
+    return 1
+  }
+  return run({
+    command: [process.execPath, ...process.execArgv, script, 'serve', `--host=${hostname}`, `--port=${claimed}`],
+    cwd: process.cwd(),
+    env: serverEnvironment(),
+    watch: (onChange) =>
+      watchFiles(app.basePath(), onChange, { onError: (folder, error) => out.warn(`Unable to watch [${folder}] for changes: ${error.message}`) }),
+    info: (message) => out.info(message),
+    error: (message) => out.error(message),
+  })
 }
 
 /** Registers `serve`, `route:list` and `install:api` as closure commands (PC1). */
 export function registerHttpCommands(kernel: ConsoleKernel, app: Application, options: HttpCommandOptions = {}): void {
   const serveApp = options.serve ?? serve
   const terminalWidth = options.terminalWidth ?? (() => process.stdout.columns ?? 120)
+  const runWatching = options.watch ?? ((watchOptions: WatchedServerOptions) => new WatchedServer(watchOptions).run())
 
   kernel
     .command(
-      'serve {--host=127.0.0.1 : The host address to serve the application on} {--port= : The port to serve the application on}',
+      'serve {--host=127.0.0.1 : The host address to serve the application on} {--port= : The port to serve the application on} ' +
+        '{--watch : Automatically restart the server when the application is modified}',
       async function (this: CommandContext) {
         const out = io(this)
         const port = out.option('port')
@@ -161,6 +201,7 @@ export function registerHttpCommands(kernel: ConsoleKernel, app: Application, op
           out.error('The --port option must be a number.')
           return 1
         }
+        if (out.flag('watch')) return serveWatching(app, out, port, runWatching)
         const server = await serveApp(app, {
           hostname: out.option('host') ?? '127.0.0.1',
           ...(port !== undefined && { port: Number(port) }),
@@ -237,7 +278,7 @@ export function registerHttpCommands(kernel: ConsoleKernel, app: Application, op
         await writeFile(bootstrapFile, updated)
       }
 
-      out.info('API scaffolding installed. Run [oriel migrate] to create the personal access tokens table.')
+      out.info('API scaffolding installed.')
       return 0
     })
     .purpose('Create an API routes file and prepare the application for API authentication')

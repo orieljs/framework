@@ -2,9 +2,11 @@
 
 An Oriel application that is an API only: JSON in and out, personal access tokens, no sessions, cookies or views.
 
+`pnpm start` runs the server (`node oriel serve`), and `pnpm test` runs the feature tests in `tests/Feature`:
+
 ```sh
-pnpm start             # or: node oriel serve
-pnpm test              # the feature tests (tests/Feature)
+pnpm start
+pnpm test
 ```
 
 ## Endpoints

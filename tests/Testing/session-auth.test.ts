@@ -68,7 +68,7 @@ class AppTest extends KernelTest {
       }))
       .on('GET', '/me', withSession(async () => {
         const user = await scope().make(AuthFactory).guard().user<FakeUser>()
-        const requestUser = scope().make(HttpRequest).user<FakeUser>()
+        const requestUser = await scope().make(HttpRequest).user<FakeUser>()
         return Response.json({ user: user?.name ?? null, requestUser: requestUser?.name ?? null })
       }))
       .on('GET', '/api/me', withSession(async () => Response.json({ user: (await scope().make(AuthFactory).guard('api').user<FakeUser>())?.name ?? null })))

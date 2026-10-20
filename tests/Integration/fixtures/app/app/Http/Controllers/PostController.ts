@@ -5,8 +5,8 @@ import { StorePostRequest } from '../Requests/StorePostRequest'
 
 export class PostController {
   async store() {
-    const data = await StorePostRequest.validate<{ title: string; body: string }>()
-    const user = request().user<{ id: number }>()!
+    const data = await StorePostRequest.validate()
+    const user = (await request().user<{ id: number }>())!
     const post = await Post.create({ ...data, user_id: user.id })
     await Event.dispatch(new PostCreated(post))
     return redirect().route('posts.show', { post: post.getKey() })

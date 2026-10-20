@@ -1,4 +1,4 @@
-import { app, Auth, config, raw, request, Route, url } from '@orieljs/framework'
+import { app, Auth, config, raw, request, Route, url, vite } from '@orieljs/framework'
 
 // Inlined, so the page needs nothing from public/ or a build: it is the first page of every app.
 const shapes = `<linearGradient id="o-left" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5a92e6"/><stop offset="1" stop-color="#c93be6"/></linearGradient>
@@ -16,24 +16,45 @@ const symbols = `<svg class="symbols" aria-hidden="true"><defs>${shapes}<g id="o
 const mark = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="18 14 92 100" aria-hidden="true"><use href="#oriel-mark"/></svg>`
 const favicon = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="18 14 92 100" width="32" height="32"><defs>${shapes}</defs>${arch}</svg>`
 
-// Light and dark from one set of colors: light-dark() follows color-scheme, which the `appearance` cookie can pin
-// (class "light" or "dark" on <html>); without the cookie the page follows the system setting, with no script.
+/** The page's colors, light then dark (the secondary pill sets its own, further down). */
+const colors: Record<string, [light: string, dark: string]> = {
+  ink: ['#16131f', '#fff'],
+  body: ['#4a4558', '#c3c3c3'],
+  muted: ['#68637b', '#a3a3a3'],
+  faint: ['#68637b', '#9393a2'],
+  accent: ['#7047ba', '#ba94ff'],
+  em: ['#7047ba', '#ba94ff'],
+  index: ['#7c52c9', '#a580f0'],
+  dot: ['#3fc22a', '#74ec5a'],
+  base: ['#f8f5fc', '#0a0a10'],
+  glow: ['#e2d3fb', '#3b2463'],
+  mid: ['#eee6fb', '#1c1430'],
+  edge: ['#f8f5fc', '#07070d'],
+  dawn: ['rgb(255 206 240 / .6)', 'transparent'],
+  star: ['rgb(112 71 186 / .38)', 'rgb(255 255 255 / .85)'],
+  'star-dim': ['rgb(112 71 186 / .2)', 'rgb(255 255 255 / .4)'],
+  orbit: ['rgb(76 39 142 / .22)', 'rgb(255 255 255 / .22)'],
+  rule: ['#e4dcf3', '#22222c'],
+  panel: ['rgb(255 255 255 / .72)', 'rgb(33 33 33 / .85)'],
+  'panel-border': ['#e4dcf3', 'transparent'],
+  'primary-from': ['#8a62d6', '#fff'],
+  'primary-to': ['#4c278e', '#d9c3ff'],
+  'primary-text': ['#fff', '#4c278e'],
+  'primary-drop': ['rgb(76 39 142 / .55)', 'rgb(186 148 255 / .55)'],
+  'edge-drop': ['rgb(40 24 80 / .3)', 'rgb(0 0 0 / .5)'],
+  'wordmark-from': ['#16131f', '#fff'],
+  'wordmark-to': ['#7047ba', '#b9a6dd'],
+}
+const palette = (theme: 0 | 1) => Object.entries(colors).map(([name, pair]) => `--${name}: ${pair[theme]};`).join(' ')
+
+// Light, unless the `appearance` cookie pins Dark (class "dark" on <html>) or, without the cookie, the system is dark:
+// no script, and plain custom properties, so browsers without light-dark() get both themes too.
 const css = `
-:root { color-scheme: light dark;
-  --ink: light-dark(#16131f, #fff); --body: light-dark(#4a4558, #c3c3c3); --muted: light-dark(#6b6680, #a3a3a3);
-  --faint: light-dark(#8a849c, #77778a); --accent: light-dark(#7047ba, #ba94ff); --em: light-dark(#7047ba, #ba94ff);
-  --index: light-dark(#9466e7, #9466e7); --dot: light-dark(#3fc22a, #74ec5a);
-  --base: light-dark(#f8f5fc, #0a0a10); --glow: light-dark(#e2d3fb, #3b2463); --mid: light-dark(#eee6fb, #1c1430);
-  --edge: light-dark(#f8f5fc, #07070d); --dawn: light-dark(rgb(255 206 240 / .6), transparent);
-  --star: light-dark(rgb(112 71 186 / .38), rgb(255 255 255 / .85)); --star-dim: light-dark(rgb(112 71 186 / .2), rgb(255 255 255 / .4));
-  --orbit: light-dark(rgb(76 39 142 / .22), rgb(255 255 255 / .22)); --rule: light-dark(#e4dcf3, #22222c);
-  --panel: light-dark(rgb(255 255 255 / .72), rgb(33 33 33 / .85)); --panel-border: light-dark(#e4dcf3, transparent);
-  --primary-from: light-dark(#8a62d6, #fff); --primary-to: light-dark(#4c278e, #d9c3ff); --primary-text: light-dark(#fff, #4c278e);
-  --primary-drop: light-dark(rgb(76 39 142 / .55), rgb(186 148 255 / .55)); --edge-drop: light-dark(rgb(40 24 80 / .3), rgb(0 0 0 / .5));
-  --wordmark-from: light-dark(#16131f, #fff); --wordmark-to: light-dark(#7047ba, #b9a6dd);
+:root { color-scheme: light dark; ${palette(0)}
   --sans: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
 :root.light { color-scheme: light; }
-:root.dark { color-scheme: dark; }
+:root.dark { color-scheme: dark; ${palette(1)} }
+@media (prefers-color-scheme: dark) { :root:not(.light) { ${palette(1)} } }
 * { box-sizing: border-box; margin: 0; }
 .symbols { position: absolute; width: 0; height: 0; }
 html { background: var(--base); }
@@ -111,8 +132,6 @@ footer { display: flex; justify-content: space-between; gap: 12px; color: var(--
 @media (max-width: 640px) { .top { padding: 16px 20px; } .hero { padding: 24px 20px 40px; } h1 { font-size: 60px; }
   main > .body { padding: 0 20px 40px; } .features { grid-template-columns: 1fr; } footer { padding: 20px; } }
 @media (forced-colors: active) { h1, h2 { background: none; color: CanvasText; } }
-/* Without light-dark() the headings' gradient is empty: plain text instead of transparent text on nothing. */
-@supports not (color: light-dark(#000, #fff)) { h1, h2 { background: none; color: inherit; } }
 `
 
 /** Log in and Register for guests, or Dashboard once signed in, when the app has a login route (the starter kits). */
@@ -149,7 +168,8 @@ export default function Welcome() {
         <meta name="viewport" content="width=device-width, initial-scale=1" />
         <title>{name}</title>
         <link rel="icon" href={`data:image/svg+xml,${encodeURIComponent(favicon)}`} type="image/svg+xml" />
-        <style>{raw(css)}</style>
+        {/* The request's CSP nonce, when the app sets one (vite().useCspNonce()). */}
+        <style nonce={vite().cspNonce()}>{raw(css)}</style>
       </head>
       <body>
         {raw(symbols)}
@@ -171,8 +191,8 @@ export default function Welcome() {
               and auth, typed all the way down.
             </p>
             <nav aria-label="Oriel">
-              <a class="pill primary" href="https://github.com/orieljs/framework#readme">Documentation</a>
-              <a class="pill secondary" href="https://github.com/orieljs/framework/releases">Release notes</a>
+              <a class="pill primary" href="https://orieljs.vercel.app/docs">Documentation</a>
+              <a class="pill secondary" href="https://www.npmjs.com/package/@orieljs/framework?activeTab=versions">Release notes</a>
             </nav>
           </section>
           <div class="body">

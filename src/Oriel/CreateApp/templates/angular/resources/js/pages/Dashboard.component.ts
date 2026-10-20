@@ -20,7 +20,7 @@ import { PageTitleService } from '@/services/page-title.service'
         }
       </div>
       @if (gettingStarted()) {
-        <a class="btn btn-quiet" href="https://github.com/orieljs/framework#readme">Read the docs<svg icon="external"></svg></a>
+        <a class="btn btn-quiet" href="https://orieljs.vercel.app/docs">Read the docs<svg icon="external"></svg></a>
       }
     </div>
 
@@ -50,7 +50,8 @@ import { PageTitleService } from '@/services/page-title.service'
                   }
                 </div>
                 @if (step.command) {
-                  <button copyButton [command]="step.command"></button>
+                  <button copyButton #copy="copyButton" [command]="step.command"></button>
+                  <span class="sr-only" aria-live="polite">{{ copy.copied() ? 'Copied' : '' }}</span>
                 }
               </li>
             }

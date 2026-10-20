@@ -23,7 +23,7 @@ describe('cron frequency helpers (Laravel-identical expressions)', () => {
   test('everyMinute', () => expect(event().everyMinute().expression).toBe('* * * * *'))
   test('everyFiveMinutes', () => expect(event().everyFiveMinutes().expression).toBe('*/5 * * * *'))
   test('everyFifteenMinutes', () => expect(event().everyFifteenMinutes().expression).toBe('*/15 * * * *'))
-  test('everyThirtyMinutes', () => expect(event().everyThirtyMinutes().expression).toBe('0,30 * * * *'))
+  test('everyThirtyMinutes', () => expect(event().everyThirtyMinutes().expression).toBe('*/30 * * * *'))
   test('hourly', () => expect(event().hourly().expression).toBe('0 * * * *'))
   test('hourlyAt', () => expect(event().hourlyAt(15).expression).toBe('15 * * * *'))
   test('daily', () => expect(event().daily().expression).toBe('0 0 * * *'))
@@ -40,7 +40,7 @@ describe('cron frequency helpers (Laravel-identical expressions)', () => {
     expect(event().dailyAt('9:0').weekdays().expression).toBe('0 9 * * 1-5')
   })
   test('weekends() only touches the day-of-week field', () => {
-    expect(event().hourly().weekends().expression).toBe('0 * * * 0,6')
+    expect(event().hourly().weekends().expression).toBe('0 * * * 6,0')
   })
   test('cron() sets a raw expression', () => {
     expect(event().cron('*/10 * * * *').expression).toBe('*/10 * * * *')

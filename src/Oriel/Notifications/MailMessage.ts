@@ -1,5 +1,6 @@
-import { ConfigRepository, type MailRecipient } from '@orieljs/contracts'
+import { type Attachment, ConfigRepository, type MailRecipient } from '@orieljs/contracts'
 import { currentContainer } from '@orieljs/container'
+import { type MailLevel, renderNotificationMail } from './mail/template'
 
 export interface MailMessageAction {
   text: string
@@ -7,11 +8,13 @@ export interface MailMessageAction {
 }
 
 /**
- * Laravel's Illuminate\Notifications\Messages\MailMessage: greeting/line/action/salutation, rendered to a default
- * HTML+text template with no View involved. line() appends to the intro before action() is called, and to the
- * outro afterwards — exactly like Laravel's SimpleMessage.
+ * Laravel's Illuminate\Notifications\Messages\MailMessage: greeting/line/action/salutation, rendered to Laravel's
+ * default notification mail (HTML and text) with no View involved. line() appends to the intro before action() is
+ * called, and to the outro afterwards — exactly like Laravel's SimpleMessage.
  */
 export class MailMessage {
+  /** info, success or error: the colour of the button, and error() greets with "Whoops!". Laravel's `$level`. */
+  levelName: MailLevel = 'info'
   subjectLine?: string
   greetingLine?: string
   introLines: string[] = []
@@ -22,7 +25,24 @@ export class MailMessage {
   toAddresses: MailRecipient[] = []
   ccAddresses: MailRecipient[] = []
   bccAddresses: MailRecipient[] = []
+  replyToAddresses: MailRecipient[] = []
   fromAddress?: MailRecipient
+  attachments: Attachment[] = []
+
+  /** A green button: something went well. */
+  success(): this {
+    return this.level('success')
+  }
+
+  /** A red button, and "Whoops!" when there is no greeting: something went wrong. */
+  error(): this {
+    return this.level('error')
+  }
+
+  level(level: MailLevel): this {
+    this.levelName = level
+    return this
+  }
 
   subject(subject: string): this {
     this.subjectLine = subject
@@ -43,6 +63,16 @@ export class MailMessage {
   lines(lines: string[]): this {
     for (const line of lines) this.line(line)
     return this
+  }
+
+  /** line(), when the condition holds. */
+  lineIf(condition: boolean, text: string): this {
+    return condition ? this.line(text) : this
+  }
+
+  /** lines(), when the condition holds. */
+  linesIf(condition: boolean, lines: string[]): this {
+    return condition ? this.lines(lines) : this
   }
 
   action(text: string, url: string): this {
@@ -75,40 +105,43 @@ export class MailMessage {
     return this
   }
 
-  /** Renders the default notification mail template. No ViewFactory involved. */
+  replyTo(recipients: MailRecipient | MailRecipient[]): this {
+    this.replyToAddresses.push(...(Array.isArray(recipients) ? recipients : [recipients]))
+    return this
+  }
+
+  /** Attaches a file by its path: `as` names it in the mail (its file name by default), `mime` gives its type. */
+  attach(path: string, options: { as?: string; mime?: string } = {}): this {
+    this.attachments.push({ name: options.as ?? path.slice(Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\')) + 1), path, ...(options.mime === undefined ? {} : { mime: options.mime }) })
+    return this
+  }
+
+  /** Attaches bytes or text under a file name. */
+  attachData(data: Uint8Array | string, name: string, options: { mime?: string } = {}): this {
+    this.attachments.push({ name, data, ...(options.mime === undefined ? {} : { mime: options.mime }) })
+    return this
+  }
+
+  /** Renders Laravel's default notification mail, HTML and text. No ViewFactory involved. */
   render(): { html: string; text: string } {
-    const greeting = this.greetingLine ?? 'Hello!'
-    const html: string[] = [`<p>${escapeHtml(greeting)}</p>`]
-    const text: string[] = [greeting]
-
-    for (const line of this.introLines) {
-      html.push(`<p>${escapeHtml(line)}</p>`)
-      text.push(line)
-    }
-    if (this.actionData) {
-      const { text: actionText, url } = this.actionData
-      html.push(`<p><a href="${escapeHtml(url)}" class="button" target="_blank">${escapeHtml(actionText)}</a></p>`)
-      text.push(`${actionText}: ${url}`)
-    }
-    for (const line of this.outroLines) {
-      html.push(`<p>${escapeHtml(line)}</p>`)
-      text.push(line)
-    }
-    const salutation = this.salutationLine ?? `Regards,\n${appName()}`
-    html.push(`<p>${escapeHtml(salutation).replace(/\n/g, '<br>')}</p>`)
-    text.push(salutation)
-
-    return { html: `<!doctype html><html><body>${html.join('\n')}</body></html>`, text: text.join('\n\n') }
+    return renderNotificationMail({
+      level: this.levelName,
+      greeting: this.greetingLine,
+      introLines: this.introLines,
+      actionText: this.actionData?.text,
+      actionUrl: this.actionData?.url,
+      outroLines: this.outroLines,
+      salutation: this.salutationLine,
+      appName: appConfig('app.name', 'Oriel'),
+      appUrl: appConfig('app.url', 'http://localhost'),
+      year: new Date().getFullYear(),
+    })
   }
 }
 
-/** config('app.name') when there is a container with config, else 'Oriel'. */
-function appName(): string {
+/** A config value (`app.name`, `app.url`) when there is a container with config and the value is set, else `fallback`. */
+function appConfig(key: string, fallback: string): string {
   const container = currentContainer()
-  const name = container?.bound(ConfigRepository) ? container.make(ConfigRepository).get<unknown>('app.name') : undefined
-  return typeof name === 'string' && name !== '' ? name : 'Oriel'
-}
-
-function escapeHtml(value: string): string {
-  return value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
+  const value = container?.bound(ConfigRepository) ? container.make(ConfigRepository).get<unknown>(key) : undefined
+  return typeof value === 'string' && value !== '' ? value : fallback
 }

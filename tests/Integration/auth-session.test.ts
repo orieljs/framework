@@ -9,9 +9,18 @@ test('login through the web group sets a session cookie that carries to the next
   await t.user({ email: 'ann@example.com' })
   const login = await t.post('/login', { email: 'ann@example.com', password: 'secret' }) // CSRF skipped in unit tests
   login.assertRedirect('/dashboard').assertCookie(String(t.app.make(ConfigRepository).get('session.cookie')))
-  // Only the stored cookie and the session row it points to can authenticate the next request.
-  t.flushSession()
   ;(await t.get('/dashboard')).assertOk().assertSee('Ann')
+  // As in Laravel, flushSession() empties the stored session: the next request is a guest's.
+  t.flushSession()
+  ;(await t.get('/dashboard')).assertRedirect('/login')
+})
+
+test('withSession() after a request sets keys on the stored session, as in Laravel', async () => {
+  ;(await t.withSession({ cart: [1] }).get('/session-cart')).assertJson({ cart: [1] })
+  ;(await t.withSession({ cart: [2] }).get('/session-cart')).assertJson({ cart: [2] })
+  ;(await t.get('/session-cart')).assertJson({ cart: [2] })
+  t.flushSession()
+  ;(await t.get('/session-cart')).assertJson({ cart: null })
 })
 
 test('actingAs works with the auth middleware, request.user() and inject(AuthManager)', async () => {

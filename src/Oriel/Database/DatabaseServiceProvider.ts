@@ -125,12 +125,18 @@ export class DatabaseServiceProvider extends ServiceProvider {
     Model.clearBootedModels()
     this.mergeConfigFrom(databaseConfigDefaults(this.app), 'database')
     this.app.singleton(DatabaseManager, () => new DatabaseManagerImpl(() => this.app.make(ConfigRepository).get<DatabaseConfig>('database')))
+    // At the end of the process: close every connection's pool (never builds a manager to do it).
+    this.app.onShutdown(async () => {
+      if (this.app.resolved(DatabaseManager)) await this.app.make(DatabaseManager).disconnectAll()
+    })
     this.app.singleton(ModelRegistry)
     this.app.singleton(RouteModelResolver, () => new RouteModelResolverImpl(this.app.make(ModelRegistry)))
     this.app.bind(SchemaBuilderToken, () => this.manager().getSchemaBuilder())
   }
 
   override async boot(): Promise<void> {
+    // post.author.name reads the relation method's name: warn about it while developing.
+    Model.warnOnRelationPropertyAccess(!this.app.isProduction())
     usePaginationResolvers()
     const registry = this.app.make(ModelRegistry)
     const classes = this.app.bound(ClassRegistry) ? this.app.make(ClassRegistry) : undefined

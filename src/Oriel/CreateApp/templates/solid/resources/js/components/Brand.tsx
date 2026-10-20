@@ -1,6 +1,6 @@
 import { usePage } from '@orieljs/inertia-solid'
 
-/** The mark and the app's name, linking to `href` (the welcome page, or the dashboard once signed in). */
+/** The mark and the app's name, as a link to `href`. */
 export default function Brand(props: { href: string }) {
   const page = usePage()
 

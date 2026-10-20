@@ -220,7 +220,7 @@ describe('end to end: session login and auth:token', () => {
       new Response('dashboard'),
     )
     expect(await dashboard.response.text()).toBe('dashboard')
-    expect((dashboard.request.user() as ApiUser).getAttribute('name')).toBe('Ann')
+    expect(((await dashboard.request.user()) as ApiUser).getAttribute('name')).toBe('Ann')
 
     const again = await handle(app, groups, [[RedirectIfAuthenticated]], { url: 'http://app.test/login', headers: { cookie: cookiesOf(login.response) } }, () =>
       new Response('form'),
@@ -242,7 +242,7 @@ describe('end to end: session login and auth:token', () => {
       return new Response('ok')
     })
     expect(seen).toEqual([1, true])
-    expect((request.user('token') as ApiUser).getAttribute('email')).toBe('ann@example.com')
+    expect(((await request.user('token')) as ApiUser).getAttribute('email')).toBe('ann@example.com')
     await expect(handle(app, {}, [[Authenticate, 'token']], { json: true, headers: { authorization: 'Bearer 1|wrong' } }, () => new Response('x'))).rejects.toMatchObject({
       status: 401,
       guards: ['token'],

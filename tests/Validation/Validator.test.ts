@@ -43,7 +43,7 @@ describe('passes/fails/errors', () => {
   })
 })
 
-describe('bail (Review Focus #3: stops only that field, not the whole request)', () => {
+describe('bail (stops only that field, not the whole request)', () => {
   test('without bail, every failing non-implicit rule on a present field is reported', async () => {
     const v = make({ email: 'ab' }, { email: 'required|email|min:5' })
     await v.fails()
@@ -65,7 +65,7 @@ describe('bail (Review Focus #3: stops only that field, not the whole request)',
   })
 })
 
-describe('nullable (Review Focus #5: never swallows a required failure)', () => {
+describe('nullable (never swallows a required failure)', () => {
   test('nullable skips a format rule when the value is null', async () => {
     const v = make({ age: null }, { age: 'nullable|integer' })
     expect(await v.passes()).toBe(true)
@@ -148,7 +148,7 @@ describe('sometimes', () => {
   })
 })
 
-describe('wildcards (Review Focus #4: errors keyed by the concrete path)', () => {
+describe('wildcards (errors keyed by the concrete path)', () => {
   test('validates every expanded row and keys errors by items.<index>.<field>', async () => {
     const v = make({ items: [{ name: 'a' }, { name: '' }] }, { 'items.*.name': 'required|string' })
     await v.fails()
@@ -212,9 +212,29 @@ describe('mixed string/ValidationRule-object arrays', () => {
     await v.fails()
     expect(v.errors().get('x')).toEqual(['Custom failure.'])
   })
+
+  test("a rule object's fail() message has :attribute replaced, with the custom attribute names", async () => {
+    const uppercase = {
+      validate: (_attr: string, value: unknown, fail: (m: string) => void) => {
+        if (value !== String(value).toUpperCase()) fail('The :attribute must be uppercase.')
+      },
+    }
+    const v = make(
+      { first_name: 'ada', items: [{ code: 'x' }], city: 'paris' },
+      { first_name: [uppercase], 'items.*.code': [uppercase], city: [uppercase] },
+      {},
+      { city: 'town' },
+    )
+    await v.fails()
+    expect(v.errors().toObject()).toEqual({
+      first_name: ['The first name must be uppercase.'],
+      'items.0.code': ['The items.0.code must be uppercase.'],
+      city: ['The town must be uppercase.'],
+    })
+  })
 })
 
-describe('validated() (Review Focus #1: only keys with rules, reconstructed)', () => {
+describe('validated() (only keys with rules, reconstructed)', () => {
   test('excludes any key without a rule — no mass-assignment leak', async () => {
     const v = make({ name: 'Ann', is_admin: true }, { name: 'required|string' })
     expect(await v.validated()).toEqual({ name: 'Ann' })

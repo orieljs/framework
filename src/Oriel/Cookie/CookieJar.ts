@@ -37,7 +37,7 @@ export class CookieJar implements CookieJarContract {
     }
   }
 
-  /** Five years, like Laravel. */
+  /** 400 days, as in Laravel: the longest lifetime browsers keep a cookie. */
   forever(name: string, value: string, options: CookieOptions = {}): Cookie {
     return this.make(name, value, 576000, options)
   }

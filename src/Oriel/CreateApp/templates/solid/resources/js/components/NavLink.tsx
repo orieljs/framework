@@ -11,7 +11,10 @@ interface NavLinkProps {
   children?: JSX.Element
 }
 
-/** A sidebar link (.nav-link) or a settings tab (in .seg): an Inertia visit, marked while one of its routes is current. */
+/**
+ * A sidebar link or a settings tab: an Inertia visit, marked while one of its routes is current. It adds no class of
+ * its own: a sidebar link passes class="nav-link"; a settings tab takes none (the .seg track styles its links).
+ */
 export default function NavLink(props: NavLinkProps) {
   const page = usePage()
   // Reading page.url re-checks the link after every visit: the layouts holding it stay mounted between pages.

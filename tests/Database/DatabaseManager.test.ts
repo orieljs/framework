@@ -51,6 +51,16 @@ describe('connections', () => {
     await expect(manager.select('select * from t')).rejects.toThrow(/no such table: t/)
   })
 
+  test('disconnectAll() on the contract closes every open connection (the application shutdown calls it)', async () => {
+    manager = new DatabaseManagerImpl(config())
+    await manager.connection('main').statement('create table t (id integer)')
+    await manager.connection('other').statement('create table t (id integer)')
+    const contract: DatabaseManager = manager
+    await contract.disconnectAll()
+    expect(manager.getConnections()).toEqual({})
+    await expect(manager.connection('other').select('select * from t')).rejects.toThrow(/no such table: t/)
+  })
+
   test('the migrations table name follows config (Laravel 11 array or older string form)', () => {
     expect(new DatabaseManagerImpl(config()).migrationsTable()).toBe('migrations')
     expect(new DatabaseManagerImpl({ ...config(), migrations: { table: 'schema_log' } }).migrationsTable()).toBe('schema_log')

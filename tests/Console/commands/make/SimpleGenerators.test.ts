@@ -35,6 +35,7 @@ beforeEach(() => {
   app.instance(Application, {
     appPath: (p = '') => join(base, 'app', p),
     databasePath: (p = '') => join(base, 'database', p),
+    resourcePath: (p = '') => join(base, 'resources', p),
   } as unknown as Application)
 })
 afterEach(() => rmSync(base, { recursive: true, force: true }))
@@ -52,7 +53,12 @@ const cases: Array<{ name: string; Command: new () => Command; argv: string[]; f
     Command: MakeRequestCommand,
     argv: ['make:request', 'StorePost'],
     file: 'app/Http/Requests/StorePostRequest.ts',
-    contains: [`import { FormRequest } from '@orieljs/framework'`, 'class StorePostRequest extends FormRequest'],
+    contains: [
+      `import { FormRequest } from '@orieljs/framework'`,
+      'class StorePostRequest extends FormRequest',
+      // No return type and `as const`, so validate() can type the data from the rules.
+      '  rules() {\n    return {} as const\n  }',
+    ],
   },
   {
     name: 'command',
@@ -109,7 +115,7 @@ const cases: Array<{ name: string; Command: new () => Command; argv: string[]; f
       'class OrderShipped extends Mailable',
       'override async envelope()',
       `subject: 'Order Shipped'`,
-      `view: 'order-shipped'`,
+      `view: 'mail.order-shipped'`,
     ],
   },
   {
@@ -118,7 +124,7 @@ const cases: Array<{ name: string; Command: new () => Command; argv: string[]; f
     argv: ['make:notification', 'InvoicePaid'],
     file: 'app/Notifications/InvoicePaid.ts',
     contains: [
-      `import { MailMessage, Notification } from '@orieljs/framework'`,
+      `import { MailMessage, Notification, url } from '@orieljs/framework'`,
       'class InvoicePaid extends Notification',
       'toMail(',
       'toArray(',
@@ -236,15 +242,12 @@ describe('make:command', () => {
   })
 })
 
-describe('make:policy and make:observer', () => {
-  test.each([
-    ['make:policy', MakePolicyCommand],
-    ['make:observer', MakeObserverCommand],
-  ] as const)('%s has no --model option', async (name, GeneratorUnderTest) => {
+describe('make:observer', () => {
+  test('has no --model option', async () => {
     const output = new BufferedConsoleOutput()
     const kernel = new Kernel(app, { output, input: new QueuedConsoleInput() })
-    kernel.register(GeneratorUnderTest)
-    expect(await kernel.handle([name, 'Post', '--model=Post'])).toBe(1)
+    kernel.register(MakeObserverCommand)
+    expect(await kernel.handle(['make:observer', 'Post', '--model=Post'])).toBe(1)
     expect(output.stderr).toContain('The "--model" option does not exist.')
   })
 })

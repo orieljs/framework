@@ -1,6 +1,7 @@
 <script lang="ts">
-  // A command with a Copy button: it copies the command and says "Copied" for two seconds. Where the
-  // browser offers no clipboard (plain http) or refuses the write, it stays on "Copy".
+  // A command with a Copy button: it copies the command and says "Copied" for two seconds, also in the polite live
+  // region after the button, so screen readers announce it. Where the browser offers no clipboard (plain http) or
+  // refuses the write, it stays on "Copy".
   let { command }: { command: string } = $props()
 
   let copied = $state(false)
@@ -20,3 +21,4 @@
 </script>
 
 <button type="button" class="copy" onclick={copy}><code>{command}</code><span class="copy-label">{copied ? 'Copied' : 'Copy'}</span></button>
+<span class="sr-only" aria-live="polite">{copied ? 'Copied' : ''}</span>

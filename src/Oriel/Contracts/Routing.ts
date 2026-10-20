@@ -1,6 +1,7 @@
 import { token, type Class } from './Container'
 import type { Responsable } from './Support'
 import type { HttpRequest, Middleware, MiddlewareClass } from './Http'
+import type { MessageBag } from './Validation'
 
 /** Public method names of a controller (excludes non-function members). */
 export type ActionMethods<C> = {
@@ -116,6 +117,31 @@ export interface RouteList {}
 /** A route name: the generated ones, or any string before `oriel route:types` has run. */
 export type RouteName = [keyof RouteList] extends [never] ? string : Extract<keyof RouteList, string>
 
+/** A route parameter's value: a scalar, or a model (its route key, or the `{post:slug}` column, goes in the URL). */
+export type RouteParameter = string | number | bigint | boolean | { getRouteKey(): unknown }
+
+type GeneratedParameters<N extends keyof RouteList> = { [K in keyof RouteList[N]]: RouteParameter }
+type RequiredParameters<P> = { [K in keyof P]-?: Record<never, never> extends Pick<P, K> ? never : K }[keyof P]
+
+/**
+ * A named route's parameters: named (`{ post }`, extra keys become the query string), one value (it fills the first
+ * parameter), or values in URI order (`[post, comment]`).
+ */
+export type RouteParameters<N extends string> = N extends keyof RouteList
+  ? (GeneratedParameters<N> & Record<string, unknown>) | RouteParameter | readonly RouteParameter[]
+  : unknown
+
+/**
+ * The arguments after a route name in route() and redirect().route(): the parameters, required when the route has a
+ * required one, then `Rest` (route()'s `absolute`, redirect().route()'s `status`). Before `oriel route:types` has
+ * named the route, anything is accepted.
+ */
+export type RouteArguments<N extends string, Rest extends unknown[] = [absolute?: boolean]> = N extends keyof RouteList
+  ? [RequiredParameters<RouteList[N]>] extends [never]
+    ? [parameters?: RouteParameters<N>, ...rest: Rest]
+    : [parameters: RouteParameters<N>, ...rest: Rest]
+  : [parameters?: unknown, ...rest: Rest]
+
 export interface UrlGenerator {
   to(path: string, query?: Record<string, unknown>, absolute?: boolean): string
   route(name: string, parameters?: unknown, absolute?: boolean): string
@@ -135,16 +161,23 @@ export const UrlGenerator = token<UrlGenerator>('Routing.UrlGenerator')
 export interface RedirectResponse extends Responsable {
   readonly targetUrl: string
   with(key: string | Record<string, unknown>, value?: unknown): this
-  withErrors(errors: Record<string, string | string[]>, bag?: string): this
+  /** Flashes the errors (a record, or a validator's `errors()`) into the bag, `default` unless named. */
+  withErrors(errors: Record<string, string | string[]> | MessageBag, bag?: string): this
   withInput(input?: Record<string, unknown>): this
   withCookie(name: string, value: string, minutes?: number): this
+  header(name: string, value: string): this
 }
 
 export interface Redirector {
   to(path: string, status?: number): RedirectResponse
   route(name: string, parameters?: unknown, status?: number): RedirectResponse
   back(fallback?: string, status?: number): RedirectResponse
-  intended(fallback?: string): RedirectResponse
+  intended(fallback?: string, status?: number): RedirectResponse
   away(url: string, status?: number): RedirectResponse
+  /** Remembers the URL a guest was going to (for intended()), then redirects to `path`. */
+  guest(path: string, status?: number): RedirectResponse
+  /** Redirects to the current URL. */
+  refresh(status?: number): RedirectResponse
+  setIntendedUrl(url: string): void
 }
 export const Redirector = token<Redirector>('Routing.Redirector')

@@ -12,7 +12,14 @@ export {
   PropertyNotUpdatableError,
   LiveComponentNotFoundError,
   InvalidLiveRequestError,
+  InvalidUploadSignatureError,
+  TemporaryFileNotFoundError,
+  FileNotPreviewableError,
+  UploadValidationError,
 } from './errors'
+export { TemporaryUploadedFile, TEMPORARY_UPLOAD_DEFAULTS, type TemporaryFileData } from './TemporaryUploadedFile'
+export { UPLOAD_URI, PREVIEW_URI } from './uploads'
 export { PERSISTENT_MIDDLEWARE, persistentMiddleware, type PersistentMiddleware } from './persistent'
 export { WithPagination, type Paginated } from './WithPagination'
+export { WithFileUploads } from './WithFileUploads'
 export { Pagination, type PaginationProps, type PaginationSource } from './Pagination'

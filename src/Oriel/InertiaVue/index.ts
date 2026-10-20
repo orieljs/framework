@@ -1,6 +1,6 @@
 // The official Vue adapter, unchanged: createInertiaApp, Link, Head, useForm, Form, Deferred, WhenVisible, router, …
 // (@inertiajs/vite recognises createInertiaApp imported from here through @orieljs/vite).
-// Precognition (useForm(...).withPrecognition(), validate()) is exported with it but not supported yet: Oriel has no Precognition middleware.
+// Precognition (useForm('post', url, data).validate('title'), withPrecognition()) asks routes that have the `precognitive` middleware.
 import type { SharedProps } from '@orieljs/inertia-client'
 export * from '@inertiajs/vue3'
 // Local exports shadow the star export: usePage is the typed one.

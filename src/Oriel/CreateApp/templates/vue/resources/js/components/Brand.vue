@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// The mark and the app's name, linking to href (the welcome page, or the dashboard once signed in).
+// The mark and the app's name, as a link to href.
 defineProps<{ href: string }>()
 </script>
 

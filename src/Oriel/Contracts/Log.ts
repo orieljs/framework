@@ -19,5 +19,7 @@ export interface Logger {
 export interface LogManager extends Logger {
   channel(name?: string): Logger
   stack(channels: string[]): Logger
+  /** Writes out and closes the channels opened so far (log files are written asynchronously); a script awaits it last. */
+  flush(): Promise<void>
 }
 export const LogManager = token<LogManager>('Log.Manager')

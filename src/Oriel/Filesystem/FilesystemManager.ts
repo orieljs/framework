@@ -45,6 +45,7 @@ export class FilesystemManager implements FilesystemManagerToken {
   private s3Config(config: DiskConfig) {
     return {
       bucket: String(config.bucket ?? ''),
+      region: config.region as string | undefined,
       url: config.url as string | undefined,
       endpoint: config.endpoint as string | undefined,
       usePathStyleEndpoint: config.usePathStyleEndpoint as boolean | undefined,

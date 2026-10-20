@@ -4,13 +4,15 @@ import { onModel, setOffline } from './features'
 import { bind, initialize, unbindAll } from './lifecycle'
 import { navigate, onNavigateEvent, onPopState } from './navigate'
 import { config, settled } from './request'
+import { onFileInput } from './uploads'
 
-export type { Component, Effects, Snapshot } from './component'
+export type { Component, Effects, Snapshot, UploadCallbacks } from './component'
 
 const onOffline = () => setOffline(document.body, true)
 const onOnline = () => setOffline(document.body, false)
 const NAVIGATION = ['click', 'mousedown', 'mouseover'] as const
 const MODEL = ['input', 'change', 'focusout'] as const
+const FILES = ['change', 'click'] as const
 let started = false
 
 /** The Live client runtime: `import { Live } from '@orieljs/live-client'; Live.start()`. */
@@ -18,11 +20,16 @@ export const Live = {
   /** Starts every component on the page and listens for directives. Also sets window.Live. */
   start(options: { updateUri?: string } = {}): void {
     if (started) return
+    // Another copy of the client already runs the page (a new build's, which o:navigate loaded after a deploy): one
+    // runtime only, or every action would be sent twice.
+    const running = (window as unknown as { Live?: unknown }).Live
+    if (running !== undefined && running !== Live) return
     started = true
     if (options.updateUri !== undefined) config.updateUri = options.updateUri
     ;(window as unknown as { Live: typeof Live }).Live = Live
     for (const type of NAVIGATION) document.addEventListener(type, onNavigateEvent)
     for (const type of MODEL) document.addEventListener(type, onModel)
+    for (const type of FILES) document.addEventListener(type, onFileInput)
     bind('submit')
     window.addEventListener('offline', onOffline)
     window.addEventListener('online', onOnline)
@@ -37,6 +44,7 @@ export const Live = {
     started = false
     for (const type of NAVIGATION) document.removeEventListener(type, onNavigateEvent)
     for (const type of MODEL) document.removeEventListener(type, onModel)
+    for (const type of FILES) document.removeEventListener(type, onFileInput)
     unbindAll()
     window.removeEventListener('offline', onOffline)
     window.removeEventListener('online', onOnline)
@@ -66,6 +74,6 @@ export const Live = {
   dispatchTo,
   on,
   navigate,
-  /** Resolves once no request is queued or running. */
+  /** Resolves once no request or upload is queued or running. */
   settled,
 }

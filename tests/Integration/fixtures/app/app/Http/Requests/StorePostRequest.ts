@@ -5,7 +5,7 @@ export class StorePostRequest extends FormRequest {
     return true
   }
 
-  rules(): Record<string, string> {
-    return { title: 'required|string|max:255', body: 'required|string' }
+  rules() {
+    return { title: 'required|string|max:255', body: 'required|string' } as const
   }
 }

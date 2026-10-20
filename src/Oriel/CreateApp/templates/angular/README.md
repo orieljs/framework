@@ -18,7 +18,7 @@ yourself:
     node oriel serve
 
 Then open http://localhost:8000. With Bun, use `bun oriel` instead of `node oriel`. While you work on the pages, run
-`pnpm dev` next to `node oriel serve`: Vite serves the Angular code and reloads it as you edit.
+`pnpm dev` next to `node oriel serve --watch`: Vite serves the Angular code and reloads it as you edit.
 
 New accounts must verify their email address before they reach the dashboard. Out of the box the mailer is `log`, so
 the verification and password reset mails, links included, are written to `storage/logs/oriel.log` instead of being
@@ -45,6 +45,9 @@ only, no component `styles`. The Angular kit renders in the browser only: it has
 
 ## Checks
 
-    pnpm typecheck   # the server code, then the Angular code with strict templates
+`pnpm typecheck` checks the server code, then the Angular code with strict templates. `node oriel test` runs the
+suite, and `pnpm test:bun` runs the same suite on Bun:
+
+    pnpm typecheck
     node oriel test
-    pnpm test:bun    # the same suite on Bun
+    pnpm test:bun

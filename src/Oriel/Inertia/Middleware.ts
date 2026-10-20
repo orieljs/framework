@@ -82,7 +82,9 @@ export class InertiaMiddleware implements Middleware {
     if (this.withoutSsr.length > 0) withoutSsr(request, this.withoutSsr)
 
     let response = await next(request)
-    response = rebuild(response, { headers: { Vary: 'X-Inertia' } })
+    // Added to what Vary lists already (the precognitive middleware's Precognition), not in its place.
+    const vary = (response.headers.get('Vary') ?? '').split(',').map((value) => value.trim()).filter((value) => value !== '' && value !== 'X-Inertia')
+    response = rebuild(response, { headers: { Vary: [...vary, 'X-Inertia'].join(', ') } })
     const redirect = isRedirect(response)
     const session = optionalSession()
     if (redirect && session !== undefined) this.reflash(session)

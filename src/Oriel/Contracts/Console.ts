@@ -48,6 +48,9 @@ export interface ConsoleKernel {
 }
 export const ConsoleKernel = token<ConsoleKernel>('Console.Kernel')
 
+/** A callback a scheduled event runs before or after itself (before(), after(), onSuccess(), onFailure()). */
+export type ScheduleHook = () => unknown
+
 export interface ScheduledEvent {
   readonly expression: string
   /**
@@ -60,24 +63,69 @@ export interface ScheduledEvent {
   /** Minutes the withoutOverlapping() lock is kept at most (1440 unless withoutOverlapping() says). Laravel's `$event->expiresAt`. */
   readonly expiresAt: number
   cron(expression: string): this
+  /**
+   * Runs every N seconds: the event is due every minute, and schedule:run (or schedule:work) keeps running it until
+   * the minute ends. N divides 60.
+   */
+  everySecond(): this
+  everyTwoSeconds(): this
+  everyFiveSeconds(): this
+  everyTenSeconds(): this
+  everyFifteenSeconds(): this
+  everyTwentySeconds(): this
+  everyThirtySeconds(): this
   everyMinute(): this
+  everyTwoMinutes(): this
+  everyThreeMinutes(): this
+  everyFourMinutes(): this
   everyFiveMinutes(): this
+  everyTenMinutes(): this
   everyFifteenMinutes(): this
   everyThirtyMinutes(): this
   hourly(): this
-  hourlyAt(minute: number): this
+  /** At these minutes past every hour. */
+  hourlyAt(minute: number | readonly number[]): this
+  /** Every odd hour (1, 3, … 23), at `minute` past (0 by default). */
+  everyOddHour(minute?: number | readonly number[]): this
+  everyTwoHours(minute?: number | readonly number[]): this
+  everyThreeHours(minute?: number | readonly number[]): this
+  everyFourHours(minute?: number | readonly number[]): this
+  everySixHours(minute?: number | readonly number[]): this
   daily(): this
+  /** The same as dailyAt(). */
+  at(time: string): this
   dailyAt(time: string): this
   twiceDaily(first?: number, second?: number): this
-  weekly(): this
-  weeklyOn(day: number, time?: string): this
-  monthly(): this
-  monthlyOn(day: number, time?: string): this
-  yearly(): this
+  /** At hours `first` and `second`, `minute` past. */
+  twiceDailyAt(first?: number, second?: number, minute?: number): this
   weekdays(): this
   weekends(): this
+  mondays(): this
+  tuesdays(): this
+  wednesdays(): this
+  thursdays(): this
+  fridays(): this
+  saturdays(): this
+  sundays(): this
+  weekly(): this
+  /** On these days of the week (0 = Sunday … 6 = Saturday), at `time` ('0:0' by default). */
+  weeklyOn(day: number | readonly number[], time?: string): this
+  monthly(): this
+  monthlyOn(day?: number, time?: string): this
+  twiceMonthly(first?: number, second?: number, time?: string): this
+  /** On the last day of every month, at `time`. */
+  lastDayOfMonth(time?: string): this
+  quarterly(): this
+  /** On day `day` of the first month of each quarter, at `time`. */
+  quarterlyOn(day?: number, time?: string): this
+  yearly(): this
+  yearlyOn(month?: number, day?: number, time?: string): this
+  /** On these days of the week (0 = Sunday … 6 = Saturday): `days([1, 3])` or `days(1, 3)`. */
+  days(days: number | readonly number[], ...more: number[]): this
   timezone(timezone: string): this
   between(start: string, end: string): this
+  /** Skips the event between these times (a window may cross midnight: '23:00', '4:00'). */
+  unlessBetween(start: string, end: string): this
   when(callback: () => boolean | Promise<boolean>): this
   skip(callback: () => boolean | Promise<boolean>): this
   /** Uses a cache lock (default 1440 minutes). */
@@ -87,6 +135,15 @@ export interface ScheduledEvent {
   runInBackground(): this
   name(name: string): this
   description(description: string): this
+  /** Runs before the event, once its filters and locks let it run. */
+  before(callback: ScheduleHook): this
+  /** Runs after the event, whether it succeeded or failed (also then()). */
+  after(callback: ScheduleHook): this
+  then(callback: ScheduleHook): this
+  /** Runs after the event when it succeeded: a command exited 0, a closure neither threw nor returned false. */
+  onSuccess(callback: ScheduleHook): this
+  /** Runs after the event when it failed: a command exited non-zero, a closure threw or returned false. */
+  onFailure(callback: ScheduleHook): this
   /** The name, else the description: the command, the job's class, or 'Closure'. schedule:list shows it. */
   getSummaryForDisplay(): string
   /**

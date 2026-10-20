@@ -1,6 +1,6 @@
 import { Collection } from '@orieljs/collections'
 import { ClassRegistry } from '@orieljs/contracts'
-import { LogicError, Model, Pivot, Relation } from '@orieljs/database'
+import { LogicError, Model, Pivot, Relation, type EloquentCollection } from '@orieljs/database'
 import { afterAll, beforeAll, beforeEach, expect, expectTypeOf, test } from 'vitest'
 import { describeEachDriver } from './support/drivers'
 import { useDatabase, type TestDatabase } from './support/models'
@@ -200,7 +200,7 @@ describeEachDriver('advanced relations', (driver, config) => {
     const posts = await Post.with('tags').orderBy('id').get()
     expect(t.queries()).toHaveLength(2)
     expect(posts.all().map((p) => names(p.getRelation('tags')))).toEqual([['js', 'php'], ['js']])
-    expectTypeOf(posts.first()!.getRelation('tags')).toEqualTypeOf<Collection<Tag>>()
+    expectTypeOf(posts.first()!.getRelation('tags')).toEqualTypeOf<EloquentCollection<Tag>>()
     expect((await Post.withCount('tags').orderBy('id').get()).all().map((p) => p.getAttribute('tags_count'))).toEqual([2, 1])
     expect((await Post.whereHas('tags', (q) => q.where('name', 'php')).get()).all().map((p) => p.title)).toEqual(['Hello'])
     expect((await Tag.doesntHave('posts').get()).all().map((tag) => tag.name)).toEqual(['sql'])

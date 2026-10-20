@@ -1,5 +1,6 @@
 import { runInNewContext } from 'node:vm'
-import { Route } from '@orieljs/framework'
+import { Route, vite } from '@orieljs/framework'
+import type { HttpRequest, Middleware, Next } from '@orieljs/framework/contracts'
 import { RefreshDatabase } from '@orieljs/framework/testing'
 import { expect, test } from 'vitest'
 import { appearance, HandleAppearance } from '../../app/Http/Middleware/HandleAppearance'
@@ -61,6 +62,20 @@ test('the script comes first in <head>, before the icon and the stylesheet, so t
   const script = content.indexOf('<script>')
   expect(script).toBeGreaterThan(-1)
   expect(script).toBeLessThan(content.indexOf('<link rel="icon"'))
+})
+
+/** What an app's Content-Security-Policy middleware does first: a nonce for this request (Laravel's useCspNonce()). */
+class UseCspNonce implements Middleware {
+  async handle(request: HttpRequest, next: Next): Promise<Response> {
+    vite().useCspNonce('test-nonce')
+    return next(request)
+  }
+}
+
+test('with a CSP nonce the System script carries it, so a nonce-based policy lets it run', async () => {
+  Route.pushMiddlewareToGroup('web', UseCspNonce)
+  const content = String((await t.get('/login')).assertOk().getContent())
+  expect(content).toMatch(/<script nonce="test-nonce">if\(window\.matchMedia/)
 })
 
 test('each request keeps its own appearance, even when they overlap', async () => {

@@ -1,9 +1,9 @@
 import type { MessageBag } from '@orieljs/contracts'
 
 export class MessageBagImpl implements MessageBag {
-  private readonly items: Record<string, string[]> = {}
+  // No prototype: a field named `constructor` or `toString` is a key like any other.
+  private readonly items: Record<string, string[]> = Object.create(null) as Record<string, string[]>
 
-  /** Not part of the MessageBag contract — used internally by ValidatorImpl and by after() hooks. */
   add(key: string, message: string): void {
     ;(this.items[key] ??= []).push(message)
   }

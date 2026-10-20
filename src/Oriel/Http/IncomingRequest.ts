@@ -1,8 +1,10 @@
 import {
+  AuthFactory,
   CurrentRoute,
   Session,
   ValidationFactory,
   type HttpRequest,
+  type InferValidatedType,
   type Rules,
   type UploadedFile,
 } from '@orieljs/contracts'
@@ -418,21 +420,31 @@ export class IncomingRequest implements HttpRequest {
     return inject(Session)
   }
 
-  user<T = unknown>(guard?: string): T | undefined {
-    return this.#userResolver?.(guard) as T | undefined
+  /**
+   * The signed-in user, through the resolver Auth sets, else the current scope's guard (the default, or `guard`).
+   * The guard keeps the user it found, so it is looked up once per request. Undefined for a guest or without auth.
+   */
+  async user<T = unknown>(guard?: string): Promise<T | undefined> {
+    if (this.#userResolver !== undefined) return (await this.#userResolver(guard)) as T | undefined
+    const container = currentContainer()
+    if (container === undefined || !container.bound(AuthFactory)) return undefined
+    return (await container.make(AuthFactory).guard(guard).user()) as T | undefined
   }
 
   setUserResolver(resolver: (guard?: string) => unknown): void {
     this.#userResolver = resolver
   }
 
-  /** Validates all() through the ValidationFactory; throws its Validation error on failure. */
-  validate<T = Record<string, unknown>>(
-    rules: Rules,
+  /**
+   * Validates all() through the ValidationFactory; throws its Validation error on failure. The data is typed from the
+   * rules: `validate({ title: 'required|string' })` is `{ title: string }`.
+   */
+  validate<const R extends Rules>(
+    rules: R,
     messages?: Record<string, string>,
     attributes?: Record<string, string>,
-  ): Promise<T> {
-    return inject(ValidationFactory).make(this.all(), rules, messages, attributes).validated<T>()
+  ): Promise<InferValidatedType<R>> {
+    return inject(ValidationFactory).make(this.all(), rules, messages, attributes).validated<InferValidatedType<R>>()
   }
 
   #currentRoute() {

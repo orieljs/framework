@@ -36,7 +36,7 @@ export function devServerIndex(appUrl: string | undefined): string {
   <main>
     <h1>Oriel Vite</h1>
     <p>This is the Vite development server that provides Hot Module Replacement for your Oriel application.</p>
-    <p>To access your Oriel application, run the Oriel development server: <code>node oriel serve</code>.</p>
+    <p>To access your Oriel application, run the Oriel development server: <code>node oriel serve --watch</code>.</p>
     <p>Your application's configured APP_URL is: <code>${url}</code></p>
   </main>
 </body>

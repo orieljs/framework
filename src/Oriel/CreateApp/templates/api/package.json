@@ -1,0 +1,5 @@
+{
+  "scripts": {
+    "typecheck": "node oriel route:types && tsc --noEmit"
+  }
+}

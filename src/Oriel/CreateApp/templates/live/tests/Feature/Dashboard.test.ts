@@ -47,6 +47,8 @@ test('in the local environment it shows the checklist and the app details', asyn
     .assertSee('<progress class="progress" max="5" value="2" aria-labelledby="getting-started"></progress>', false)
     .assertSee('data-copy="node oriel make:model Post -m"', false)
     .assertSee('data-copy="node oriel test"', false)
+    // Each Copy button is followed by its polite live region, empty until something is copied.
+    .assertSee('<span class="copy-label">Copy</span></button><span class="sr-only" aria-live="polite"></span>', false)
     .assertSee('<input class="check" id="step-tests" type="checkbox">', false)
     .assertSee('<li class="step" data-done="">', false)
     .assertSee('<span class="step-title">Create your account<span class="sr-only"> (done)</span></span>', false)

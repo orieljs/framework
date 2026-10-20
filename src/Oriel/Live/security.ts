@@ -4,7 +4,7 @@ import { computedOf, lockedOf } from './metadata'
 import { isModel } from './synthesizers'
 
 /** Lifecycle hooks and the render method: never actions (Livewire's protected method list). */
-const HOOKS = new Set(['constructor', 'render', 'mount', 'boot', 'booted', 'hydrate', 'dehydrate', 'updating', 'updated', 'rendering', 'rendered', 'exception'])
+const HOOKS = new Set(['constructor', 'render', 'placeholder', 'mount', 'boot', 'booted', 'hydrate', 'dehydrate', 'updating', 'updated', 'rendering', 'rendered', 'exception'])
 const HOOK_PREFIX = /^(updating|updated|hydrate|dehydrate)[A-Z_]/
 /** Path segments that could reach a prototype. */
 const UNSAFE_SEGMENTS = new Set(['__proto__', 'prototype', 'constructor'])

@@ -1,5 +1,5 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
-import { DatabaseManager, type ModelInstance, type Row } from '@orieljs/contracts'
+import { DatabaseManager, Hasher, type ModelInstance, type Row } from '@orieljs/contracts'
 import { Collection, type LazyCollection } from '@orieljs/collections'
 import { currentContainer, inject } from '@orieljs/container'
 import { Str } from '@orieljs/support'
@@ -8,10 +8,11 @@ import { DatabaseConfigError, LogicError, MassAssignmentError, RelationNotFoundE
 import type { CursorPaginator, Cursor } from '../Pagination/CursorPaginator'
 import type { LengthAwarePaginator } from '../Pagination/LengthAwarePaginator'
 import type { Paginator } from '../Pagination/Paginator'
-import type { Direction, Truthy } from '../Query/Builder'
+import type { DateWhereArgs, Direction, Truthy } from '../Query/Builder'
 import type { Expression } from '../Query/Expression'
 import { Builder, type EagerLoadSpec, type RelationConstraint } from './Builder'
-import { castGet, castSet, isEquivalent, isJsonCast, type CastDefinition } from './casts'
+import { castGet, castSet, isEquivalent, isHashedCast, isJsonCast, type CastDefinition } from './casts'
+import { EloquentCollection } from './Collection'
 import { Factory, type Many, type State } from './Factories/Factory'
 import {
   eventDispatcher, MODEL_EVENTS, modelEventName, modelEventsMuted, requireEventDispatcher, withoutModelEvents,
@@ -40,7 +41,13 @@ type AnyFunction = (...args: unknown[]) => unknown
  */
 const handler: ProxyHandler<Model> = {
   get(target, key, receiver) {
-    if (typeof key === 'symbol' || key in target) return Reflect.get(target, key, receiver)
+    if (typeof key === 'symbol' || key in target) {
+      const value: unknown = Reflect.get(target, key, receiver)
+      if (relationGuard.enabled && typeof key === 'string' && typeof value === 'function' && !(key in Model.prototype) && !Object.hasOwn(target, key)) {
+        return guardedMethod(target.constructor as typeof Model, key, value as AnyFunction)
+      }
+      return value
+    }
     return (receiver as Model).getAttribute(key)
   },
   set(target, key, value, receiver) {
@@ -48,6 +55,47 @@ const handler: ProxyHandler<Model> = {
     ;(receiver as Model).setAttribute(key, value)
     return true
   },
+}
+
+/**
+ * The relation guard: `post.author` is the relation method, so `post.author.name` is the function's name ('author')
+ * and `post.author.email` is undefined, with no error. While the guard is on (outside production), a model's own
+ * methods are handed out wrapped, and reading `name`, `length` or a property a function doesn't have from one warns
+ * once per class, method and property. Calling, binding and comparing the methods are untouched.
+ */
+const relationGuard = { enabled: true, warned: new Set<string>() }
+const guardedMethods = new WeakMap<AnyFunction, Map<typeof Model, AnyFunction>>()
+
+function guardedMethod(cls: typeof Model, key: string, method: AnyFunction): AnyFunction {
+  let byClass = guardedMethods.get(method)
+  if (!byClass) guardedMethods.set(method, (byClass = new Map()))
+  let guarded = byClass.get(cls)
+  if (!guarded) {
+    guarded = new Proxy(method, {
+      get(target, property, receiver) {
+        if (typeof property === 'string' && (property === 'name' || property === 'length' || !(property in target))) {
+          warnRelationPropertyAccess(cls.name, key, property)
+        }
+        // bind() reads name and length, and a proxied function's toString() prints [native code]: use the method itself.
+        if (property === 'bind') return (thisArg: unknown, ...args: unknown[]) => Function.prototype.bind.call(target, thisArg, ...args)
+        if (property === 'toString') return () => Function.prototype.toString.call(target)
+        return Reflect.get(target, property, receiver)
+      },
+    })
+    byClass.set(cls, guarded)
+  }
+  return guarded
+}
+
+function warnRelationPropertyAccess(model: string, method: string, property: string): void {
+  const id = `${model}.${method}.${property}`
+  if (relationGuard.warned.has(id)) return
+  relationGuard.warned.add(id)
+  console.warn(
+    `[${model}] ${method} is a method, so ${method}.${property} reads the function, not an attribute of a related model. ` +
+      `Read a loaded relation with getRelation('${method}') (after with('${method}') or load('${method}')), or query it with ` +
+      `await ${method}().first().`,
+  )
 }
 
 const bootedModels = new Set<typeof Model>()
@@ -88,6 +136,13 @@ function installScopeProxies(cls: typeof Model): void {
 function methodOf(model: Model, name: string): AnyFunction | undefined {
   const value: unknown = Reflect.get(Object.getPrototypeOf(model) as object, name)
   return typeof value === 'function' ? (value as AnyFunction) : undefined
+}
+
+/** The application's Hasher, for the hashed cast. */
+function hasher(): Hasher {
+  const container = currentContainer()
+  if (!container?.bound(Hasher)) throw new LogicError('The hashed cast needs a Hasher: register HashingServiceProvider (or bind the Hasher contract).')
+  return container.make(Hasher)
 }
 
 /** The models whose toArray() is running: a model met again inside it (a chaperone() cycle) gives its attributes only. */
@@ -151,6 +206,8 @@ export class Model implements ModelInstance {
   protected relations: Record<string, unknown> = {}
   /** Decoded json/array/object/collection values, so in-place changes are seen by save(). */
   protected castCache = new Map<string, { raw: unknown; value: unknown }>()
+  /** Attributes with the hashed cast that were assigned a value since the last save; save() hashes them. */
+  protected pendingHashes = new Set<string>()
 
   constructor() {
     ;(this.constructor as typeof Model).bootIfNotBooted()
@@ -318,6 +375,20 @@ export class Model implements ModelInstance {
     }
   }
 
+  /**
+   * Turns the relation guard on or off: while it is on, reading a property of a relation method as if it were the
+   * related model (`post.author.name`) warns once with how to read the relation. DatabaseServiceProvider turns it on
+   * outside production. Turning it on again forgets which warnings were given.
+   */
+  static warnOnRelationPropertyAccess(enabled = true): void {
+    relationGuard.enabled = enabled
+    if (enabled) relationGuard.warned.clear()
+  }
+
+  static warnsOnRelationPropertyAccess(): boolean {
+    return relationGuard.enabled
+  }
+
   /** Runs fn with model events off, for this async context only. */
   static withoutEvents<R>(fn: () => R): R {
     return withoutModelEvents(fn)
@@ -384,6 +455,27 @@ export class Model implements ModelInstance {
     return this.query().whereNotLike(column, value, caseSensitive)
   }
 
+  /** Post.whereDate('published_at', '2026-01-05'), Post.whereDate('published_at', '<', new Date()). */
+  static whereDate<C extends typeof Model>(this: C, column: Column<Instance<C>> | Expression, ...args: DateWhereArgs): ModelBuilder<C> {
+    return this.query().whereDate(column, ...args)
+  }
+
+  static whereTime<C extends typeof Model>(this: C, column: Column<Instance<C>> | Expression, ...args: DateWhereArgs): ModelBuilder<C> {
+    return this.query().whereTime(column, ...args)
+  }
+
+  static whereDay<C extends typeof Model>(this: C, column: Column<Instance<C>> | Expression, ...args: DateWhereArgs): ModelBuilder<C> {
+    return this.query().whereDay(column, ...args)
+  }
+
+  static whereMonth<C extends typeof Model>(this: C, column: Column<Instance<C>> | Expression, ...args: DateWhereArgs): ModelBuilder<C> {
+    return this.query().whereMonth(column, ...args)
+  }
+
+  static whereYear<C extends typeof Model>(this: C, column: Column<Instance<C>> | Expression, ...args: DateWhereArgs): ModelBuilder<C> {
+    return this.query().whereYear(column, ...args)
+  }
+
   static whereColumn<C extends typeof Model>(this: C, first: Column<Instance<C>>, operatorOrSecond: string, second?: Column<Instance<C>>): ModelBuilder<C> {
     return this.query().whereColumn(first, operatorOrSecond, second)
   }
@@ -437,6 +529,31 @@ export class Model implements ModelInstance {
     return this.query().withCount(...relations)
   }
 
+  /** Post.withSum('orders', 'price'): adds orders_sum_price. */
+  static withSum<C extends typeof Model>(this: C, relations: EagerLoadSpec | EagerLoadSpec[], column: string | Expression): ModelBuilder<C> {
+    return this.query().withSum(relations, column)
+  }
+
+  static withAvg<C extends typeof Model>(this: C, relations: EagerLoadSpec | EagerLoadSpec[], column: string | Expression): ModelBuilder<C> {
+    return this.query().withAvg(relations, column)
+  }
+
+  static withMin<C extends typeof Model>(this: C, relations: EagerLoadSpec | EagerLoadSpec[], column: string | Expression): ModelBuilder<C> {
+    return this.query().withMin(relations, column)
+  }
+
+  static withMax<C extends typeof Model>(this: C, relations: EagerLoadSpec | EagerLoadSpec[], column: string | Expression): ModelBuilder<C> {
+    return this.query().withMax(relations, column)
+  }
+
+  static withExists<C extends typeof Model>(this: C, ...relations: EagerLoadSpec[]): ModelBuilder<C> {
+    return this.query().withExists(...relations)
+  }
+
+  static withAggregate<C extends typeof Model>(this: C, relations: EagerLoadSpec | EagerLoadSpec[], column: string | Expression, fn?: string): ModelBuilder<C> {
+    return this.query().withAggregate(relations, column, fn)
+  }
+
   static has<C extends typeof Model>(this: C, relation: string, operator = '>=', count = 1): ModelBuilder<C> {
     return this.query().has(relation, operator, count)
   }
@@ -467,7 +584,7 @@ export class Model implements ModelInstance {
     return this.query().withoutTrashed()
   }
 
-  static all<C extends typeof Model>(this: C): Promise<Collection<Instance<C>>> {
+  static all<C extends typeof Model>(this: C): Promise<EloquentCollection<Instance<C>>> {
     return this.query().get()
   }
 
@@ -475,13 +592,13 @@ export class Model implements ModelInstance {
     return this.query().find(id)
   }
 
-  static findOrFail<C extends typeof Model>(this: C, ids: readonly unknown[]): Promise<Collection<Instance<C>>>
+  static findOrFail<C extends typeof Model>(this: C, ids: readonly unknown[]): Promise<EloquentCollection<Instance<C>>>
   static findOrFail<C extends typeof Model>(this: C, id: unknown): Promise<Instance<C>>
-  static findOrFail<C extends typeof Model>(this: C, id: unknown): Promise<Instance<C> | Collection<Instance<C>>> {
+  static findOrFail<C extends typeof Model>(this: C, id: unknown): Promise<Instance<C> | EloquentCollection<Instance<C>>> {
     return this.query().findOrFail(id)
   }
 
-  static findMany<C extends typeof Model>(this: C, ids: readonly unknown[]): Promise<Collection<Instance<C>>> {
+  static findMany<C extends typeof Model>(this: C, ids: readonly unknown[]): Promise<EloquentCollection<Instance<C>>> {
     return this.query().findMany(ids)
   }
 
@@ -521,11 +638,11 @@ export class Model implements ModelInstance {
     return this.query().cursorPaginate(perPage, columns, cursorName, cursor)
   }
 
-  static chunk<C extends typeof Model>(this: C, count: number, callback: (models: Collection<Instance<C>>, page: number) => unknown): Promise<boolean> {
+  static chunk<C extends typeof Model>(this: C, count: number, callback: (models: EloquentCollection<Instance<C>>, page: number) => unknown): Promise<boolean> {
     return this.query().chunk(count, callback)
   }
 
-  static chunkById<C extends typeof Model>(this: C, count: number, callback: (models: Collection<Instance<C>>, page: number) => unknown): Promise<boolean> {
+  static chunkById<C extends typeof Model>(this: C, count: number, callback: (models: EloquentCollection<Instance<C>>, page: number) => unknown): Promise<boolean> {
     return this.query().chunkById(count, callback)
   }
 
@@ -673,6 +790,10 @@ export class Model implements ModelInstance {
     const cast = this.getCasts()[key]
     this.castCache.delete(key)
     this.attributes[key] = cast === undefined ? value : castSet(this, key, cast, value, this.attributes, this.constructor.name)
+    if (isHashedCast(cast)) {
+      if (value === null || value === undefined) this.pendingHashes.delete(key)
+      else this.pendingHashes.add(key)
+    }
     return this
   }
 
@@ -698,6 +819,12 @@ export class Model implements ModelInstance {
     return { ...implied, ...this.casts }
   }
 
+  /** Adds casts to this instance only (Laravel's mergeCasts()); withCasts() on a query does it for each result. */
+  mergeCasts(casts: Readonly<Record<string, CastDefinition>>): this {
+    this.casts = { ...this.casts, ...casts }
+    return this
+  }
+
   hasCast(key: string, types?: string[]): boolean {
     const cast = this.getCasts()[key]
     if (cast === undefined) return false
@@ -714,6 +841,7 @@ export class Model implements ModelInstance {
   setRawAttributes(attributes: Row, sync = false): this {
     this.attributes = { ...attributes }
     this.castCache.clear()
+    this.pendingHashes.clear()
     if (sync) this.syncOriginal()
     return this
   }
@@ -1030,12 +1158,36 @@ export class Model implements ModelInstance {
    */
   async save(): Promise<boolean> {
     const query = this.newModelQuery()
+    await this.hashPendingAttributes()
     if ((await this.fireModelEvent('saving')) === false) return false
     let saved: boolean
     if (this.exists) saved = this.isDirty() ? await this.performUpdate(query) : true
     else saved = await this.performInsert(query)
     if (saved) await this.finishSave()
     return saved
+  }
+
+  /**
+   * Laravel's hashed cast (castAttributeAsHashedString()), run when the model is saved because the Hasher is
+   * asynchronous: each newly assigned value is hashed before the saving event, so every listener sees the hash, and
+   * again just before the write (after the creating or updating event), so a value a listener assigns is hashed too.
+   * A value that is already a hash is kept when it matches the configured algorithm and options, and refused
+   * otherwise. Only strings and numbers are hashed (null stays null); any other value is refused.
+   */
+  protected async hashPendingAttributes(): Promise<void> {
+    if (!this.pendingHashes.size) return
+    const hashing = hasher()
+    for (const key of this.pendingHashes) {
+      const value = this.attributes[key]
+      if (value === null || value === undefined) continue
+      if (typeof value !== 'string' && typeof value !== 'number' && typeof value !== 'bigint') {
+        throw new LogicError(`The hashed cast on [${key}] needs a string, got ${Array.isArray(value) ? 'array' : typeof value}.`)
+      }
+      const text = String(value)
+      if (hashing.info(text).algorithm === 'unknown') this.attributes[key] = await hashing.make(text)
+      else if (hashing.needsRehash(text)) throw new LogicError("Could not verify the hashed value's configuration.")
+    }
+    this.pendingHashes.clear()
   }
 
   /** Fills and saves an existing model. */
@@ -1175,6 +1327,7 @@ export class Model implements ModelInstance {
     if (this.usesUniqueIds()) this.setUniqueIds()
     if ((await this.fireModelEvent('creating')) === false) return false
     if (this.usesTimestamps()) this.updateTimestamps()
+    await this.hashPendingAttributes()
     const attributes = this.getAttributes()
     if (this.getIncrementing()) {
       const id = await query.insertGetId(attributes, this.getKeyName())
@@ -1192,6 +1345,7 @@ export class Model implements ModelInstance {
   protected async performUpdate(query: Builder<this>): Promise<boolean> {
     if ((await this.fireModelEvent('updating')) === false) return false
     if (this.usesTimestamps()) this.updateTimestamps()
+    await this.hashPendingAttributes()
     const dirty = this.getDirty()
     if (Object.keys(dirty).length) {
       await this.setKeysForSaveQuery(query).update(dirty)
@@ -1409,7 +1563,7 @@ export class Model implements ModelInstance {
 
   /**
    * A loaded relation, typed from the relation method: post.getRelation('author') is User | null,
-   * post.getRelation('comments') is Collection<Comment>. Throws RelationNotLoadedError when it isn't loaded
+   * post.getRelation('comments') is EloquentCollection<Comment>. Throws RelationNotLoadedError when it isn't loaded
    * (JavaScript can't lazy-load synchronously: use with(), load() or post.comments().get()).
    */
   getRelation<K extends RelationNames<this>>(name: K): RelationValue<this, K> {
@@ -1419,28 +1573,56 @@ export class Model implements ModelInstance {
 
   /** Eager loads relations onto this model: await post.load('comments.author'). */
   async load(...relations: EagerLoadSpec[]): Promise<this> {
-    await this.newQueryWithoutRelationships().with(...relations).eagerLoadRelations([this])
+    await this.newCollection([this]).load(...relations)
     return this
   }
 
   /** Loads only the relations that aren't loaded yet (nested paths are followed into loaded relations). */
   async loadMissing(...relations: string[]): Promise<this> {
-    await loadMissingOn([this], relations)
+    await this.newCollection([this]).loadMissing(...relations)
     return this
   }
 
   /** Loads <relation>_count attributes: await post.loadCount('comments'). */
   async loadCount(...relations: EagerLoadSpec[]): Promise<this> {
-    const row = await this.newQueryWithoutRelationships()
-      .whereKey(this.getKey())
-      .select(this.getKeyName() as Column<this>)
-      .withCount(...relations)
-      .first()
-    if (row) {
-      const counts = Object.fromEntries(Object.entries(row.getAttributes()).filter(([key]) => key !== this.getKeyName()))
-      this.forceFill(counts).syncOriginalAttributes(...Object.keys(counts))
-    }
+    await this.newCollection([this]).loadCount(...relations)
     return this
+  }
+
+  /** Loads an aggregate of a relation as an attribute (Laravel's loadAggregate()): see withAggregate(). */
+  async loadAggregate(relations: EagerLoadSpec | EagerLoadSpec[], column: string | Expression, fn?: string): Promise<this> {
+    await this.newCollection([this]).loadAggregate(relations, column, fn)
+    return this
+  }
+
+  /** Loads <relation>_sum_<column>: await user.loadSum('orders', 'price'). */
+  loadSum(relations: EagerLoadSpec | EagerLoadSpec[], column: string | Expression): Promise<this> {
+    return this.loadAggregate(relations, column, 'sum')
+  }
+
+  loadAvg(relations: EagerLoadSpec | EagerLoadSpec[], column: string | Expression): Promise<this> {
+    return this.loadAggregate(relations, column, 'avg')
+  }
+
+  loadMin(relations: EagerLoadSpec | EagerLoadSpec[], column: string | Expression): Promise<this> {
+    return this.loadAggregate(relations, column, 'min')
+  }
+
+  loadMax(relations: EagerLoadSpec | EagerLoadSpec[], column: string | Expression): Promise<this> {
+    return this.loadAggregate(relations, column, 'max')
+  }
+
+  /** Loads a boolean <relation>_exists. */
+  loadExists(...relations: EagerLoadSpec[]): Promise<this> {
+    return this.loadAggregate(relations, '*', 'exists')
+  }
+
+  /**
+   * The collection queries of this model return (Laravel's newCollection()): an EloquentCollection. Override it to
+   * return a subclass with your own methods.
+   */
+  newCollection<T extends Model>(this: T, models: T[] = []): EloquentCollection<T> {
+    return new EloquentCollection(models)
   }
 
   // ---------------------------------------------------------------- relations storage
@@ -1586,21 +1768,6 @@ export async function loadRelations<M extends Model>(models: Iterable<M>, ...rel
   if (!list.length) return list
   await list[0]!.newQueryWithoutRelationships().with(...relations).eagerLoadRelations(list)
   return list
-}
-
-async function loadMissingOn(models: Model[], paths: string[]): Promise<void> {
-  for (const path of paths) {
-    const [head = '', ...rest] = path.split('.')
-    const missing = models.filter((model) => !model.relationLoaded(head))
-    if (missing.length) await loadRelations(missing, path)
-    if (!rest.length) continue
-    const related = models.flatMap((model) => {
-      const value = model.getRelations()[head]
-      if (value instanceof Collection) return value.all() as Model[]
-      return value instanceof Model ? [value] : []
-    })
-    if (related.length) await loadMissingOn(related, [rest.join('.')])
-  }
 }
 
 /** A row of a belongsToMany pivot table, available as related.pivot (unguarded, no key, no timestamps by default). */

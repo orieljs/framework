@@ -16,20 +16,27 @@ clone, run:
     node oriel migrate
     pnpm build
 
-Then start the app and its server-side rendering server, each in its own terminal:
+Then start the app, and open http://localhost:8000. With Bun, use `bun oriel` instead of `node oriel`:
 
     node oriel serve
-    node oriel inertia:start-ssr
 
-and open http://localhost:8000. With Bun, use `bun oriel` instead of `node oriel`, and
-`bun oriel inertia:start-ssr --runtime=bun`.
-
-While you work on the pages, run Vite's dev server next to `node oriel serve` instead of `pnpm build`:
+While you work on the pages, run Vite's dev server next to `node oriel serve --watch` instead of `pnpm build`:
 
     pnpm dev
 
 Vite renders the pages on the server too. Right after it starts, the first pages can come back rendered in the
 browser only, while `@inertiajs/vite` warms up (it says "SSR skipped").
+
+## Server-side rendering
+
+`pnpm build` builds the browser bundle and the SSR bundle (`bootstrap/ssr`). In production, run the SSR server next
+to the app (on Bun, `bun oriel inertia:start-ssr --runtime=bun`):
+
+    node oriel inertia:start-ssr
+    node oriel serve
+
+`INERTIA_SSR_URL` sets where it listens (default `http://127.0.0.1:13714`), and `INERTIA_SSR_ENABLED=false` turns
+server-side rendering off. Without the SSR server the pages still render in the browser.
 
 ## Mail in development
 
@@ -57,5 +64,7 @@ Page props are typed. `node oriel inertia:types` writes `resources/js/oriel/page
 
 ## Tests
 
+`node oriel test` runs the suite, and `pnpm test:bun` runs the same suite on Bun:
+
     node oriel test
-    pnpm test:bun    # the same suite on Bun
+    pnpm test:bun

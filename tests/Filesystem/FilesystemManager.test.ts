@@ -105,6 +105,27 @@ describe('s3 driver', () => {
     expect(manager.disk('s3').path).toBeDefined()
   })
 
+  test('url() is the address the SDK itself signs: same host, region and key encoding as temporaryUrl()', async () => {
+    const credentials = { key: 'AKIDEXAMPLE', secret: 'secret' }
+    container.instance(
+      ConfigRepository,
+      config({
+        london: { driver: 's3', bucket: 'my-bucket', region: 'eu-west-2', ...credentials },
+        local9000: { driver: 's3', bucket: 'my-bucket', endpoint: 'http://localhost:9000', usePathStyleEndpoint: true, ...credentials },
+        fallback: { driver: 's3', bucket: 'my-bucket', ...credentials },
+      }),
+    )
+    const manager = new FilesystemManager(container)
+    const keys = ["photos/summer 2026/a b#c+d%é?x=1~(1)it's*!.jpg", '/a.txt']
+    for (const name of ['london', 'local9000', 'fallback']) {
+      const disk = manager.disk(name)
+      for (const key of keys) {
+        const signed = await disk.temporaryUrl(key, new Date(Date.now() + 60_000))
+        expect(disk.url(key)).toBe(signed.split('?')[0])
+      }
+    }
+  })
+
   test('temporaryUrl() produces a real presigned URL for the s3 disk, without any network call', async () => {
     container.instance(
       ConfigRepository,

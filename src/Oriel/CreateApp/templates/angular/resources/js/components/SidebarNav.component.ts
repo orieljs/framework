@@ -17,8 +17,8 @@ import { NavLink } from '@/components/NavLink.directive'
       </a>
     </nav>
     <nav aria-label="Resources" class="side-nav-end">
-      <a class="nav-link" href="https://github.com/orieljs/framework#readme"><svg icon="docs"></svg>Documentation</a>
-      <a class="nav-link" href="https://github.com/orieljs/framework"><svg icon="repository"></svg>Repository</a>
+      <a class="nav-link" href="https://orieljs.vercel.app/docs"><svg icon="docs"></svg>Documentation</a>
+      <a class="nav-link" href="https://www.npmjs.com/package/@orieljs/framework"><svg icon="repository"></svg>Repository</a>
     </nav>
   `,
 })

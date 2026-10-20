@@ -30,7 +30,11 @@ const upload = (name: string, contents: string, mimeType = 'image/png'): Uploade
   mimeType,
   size: contents.length,
   extension: () => name.split('.').pop() ?? '',
+  clientExtension: () => name.split('.').pop() ?? '',
+  hashName: () => 'not-used',
   arrayBuffer: async () => new TextEncoder().encode(contents).buffer as ArrayBuffer,
+  text: async () => contents,
+  stream: () => new Blob([contents]).stream(),
   store: async () => '',
   storeAs: async () => '',
 })

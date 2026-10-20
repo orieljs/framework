@@ -2,9 +2,11 @@ import type { Operator, Row } from '@orieljs/contracts'
 import { Collection } from '@orieljs/collections'
 import { Str } from '@orieljs/support'
 import { ModelNotFoundError, QueryError } from '../errors'
-import { Builder as QueryBuilder, type ColumnRef, type Direction, type Where, type WhereBoolean } from '../Query/Builder'
-import type { Expression } from '../Query/Expression'
+import { Builder as QueryBuilder, type ColumnRef, type DateWhereArgs, type Direction, type Where, type WhereBoolean } from '../Query/Builder'
+import { Expression } from '../Query/Expression'
 import { formatDateTime } from '../Query/values'
+import type { CastDefinition } from './casts'
+import type { EloquentCollection } from './Collection'
 import type { Model } from './Model'
 import { withoutRelationConstraints } from './Relations/constraints'
 import type { Relation } from './Relations/Relation'
@@ -48,6 +50,8 @@ export class Builder<M extends Model = Model> extends QueryBuilder<M> {
   protected scopes = new Map<string, GlobalScope>()
   protected removedScopes: string[] = []
   protected eagerLoad = new Map<string, RelationConstraint | undefined>()
+  /** Casts for the selected columns (withCasts()), merged into every model this query hydrates. */
+  protected selectCasts: Record<string, CastDefinition> = {}
 
   constructor(model: M) {
     super(model.getConnection(), model.getTable())
@@ -171,6 +175,46 @@ export class Builder<M extends Model = Model> extends QueryBuilder<M> {
     return super.whereBetween(column, values)
   }
 
+  override whereDate(column: Column<M> | Expression, ...args: DateWhereArgs): this {
+    return super.whereDate(column, ...args)
+  }
+
+  override orWhereDate(column: Column<M> | Expression, ...args: DateWhereArgs): this {
+    return super.orWhereDate(column, ...args)
+  }
+
+  override whereTime(column: Column<M> | Expression, ...args: DateWhereArgs): this {
+    return super.whereTime(column, ...args)
+  }
+
+  override orWhereTime(column: Column<M> | Expression, ...args: DateWhereArgs): this {
+    return super.orWhereTime(column, ...args)
+  }
+
+  override whereDay(column: Column<M> | Expression, ...args: DateWhereArgs): this {
+    return super.whereDay(column, ...args)
+  }
+
+  override orWhereDay(column: Column<M> | Expression, ...args: DateWhereArgs): this {
+    return super.orWhereDay(column, ...args)
+  }
+
+  override whereMonth(column: Column<M> | Expression, ...args: DateWhereArgs): this {
+    return super.whereMonth(column, ...args)
+  }
+
+  override orWhereMonth(column: Column<M> | Expression, ...args: DateWhereArgs): this {
+    return super.orWhereMonth(column, ...args)
+  }
+
+  override whereYear(column: Column<M> | Expression, ...args: DateWhereArgs): this {
+    return super.whereYear(column, ...args)
+  }
+
+  override orWhereYear(column: Column<M> | Expression, ...args: DateWhereArgs): this {
+    return super.orWhereYear(column, ...args)
+  }
+
   override whereLike(column: Column<M> | Expression, value: string, caseSensitive = false, boolean: WhereBoolean = 'and', not = false): this {
     return super.whereLike(column, value, caseSensitive, boolean, not)
   }
@@ -217,11 +261,29 @@ export class Builder<M extends Model = Model> extends QueryBuilder<M> {
 
   // ---------------------------------------------------------------- reading
 
+  /** The models, in the model's collection (an EloquentCollection). */
+  override async get(): Promise<EloquentCollection<M>> {
+    return (await super.get()) as EloquentCollection<M>
+  }
+
+  protected override newCollection(models: M[]): EloquentCollection<M> {
+    return this.model.newCollection(models)
+  }
+
+  /** chunk() with each chunk in the model's collection. */
+  override chunk(count: number, callback: (models: EloquentCollection<M>, page: number) => unknown): Promise<boolean> {
+    return super.chunk(count, callback as (results: Collection<M>, page: number) => unknown)
+  }
+
+  override chunkById(count: number, callback: (models: EloquentCollection<M>, page: number) => unknown, column?: string, alias?: string): Promise<boolean> {
+    return super.chunkById(count, callback as (results: Collection<M>, page: number) => unknown, column, alias)
+  }
+
   /** Runs the query, hydrates models, fires their retrieved events and eager loads the with() relations. */
   override async runSelect(): Promise<M[]> {
     const query = this.applyScopes()
     const rows = (await QueryBuilder.prototype.runSelect.call(query)) as unknown as Row[]
-    const models = this.hydrate(rows)
+    const models = query.hydrate(rows)
     if (models.length && this.model.hasModelListeners('retrieved')) {
       for (const model of models) await model.fireModelEvent('retrieved', false)
     }
@@ -313,15 +375,73 @@ export class Builder<M extends Model = Model> extends QueryBuilder<M> {
    * withCount('comments as approved_count'). Global scopes of the related model (soft deletes) apply.
    */
   withCount(...relations: EagerLoadSpec[]): this {
+    return this.withAggregate(relations, '*', 'count')
+  }
+
+  /** Adds `<relation>_sum_<column>`: withSum('orders', 'price'), withSum({ 'orders as paid': (q) => … }, 'price'). */
+  withSum(relations: EagerLoadSpec | EagerLoadSpec[], column: string | Expression): this {
+    return this.withAggregate(relations, column, 'sum')
+  }
+
+  /** Adds `<relation>_avg_<column>`. */
+  withAvg(relations: EagerLoadSpec | EagerLoadSpec[], column: string | Expression): this {
+    return this.withAggregate(relations, column, 'avg')
+  }
+
+  /** Adds `<relation>_min_<column>`. */
+  withMin(relations: EagerLoadSpec | EagerLoadSpec[], column: string | Expression): this {
+    return this.withAggregate(relations, column, 'min')
+  }
+
+  /** Adds `<relation>_max_<column>`. */
+  withMax(relations: EagerLoadSpec | EagerLoadSpec[], column: string | Expression): this {
+    return this.withAggregate(relations, column, 'max')
+  }
+
+  /** Adds a boolean `<relation>_exists`: withExists('comments'). */
+  withExists(...relations: EagerLoadSpec[]): this {
+    return this.withAggregate(relations, '*', 'exists')
+  }
+
+  /**
+   * Laravel's withAggregate(): a correlated subquery per relation, `select <fn>(<related column>) … as <alias>`, the
+   * alias being `<relation>_<fn>_<column>` unless the relation is named `'orders as alias'`. The relation's
+   * constraint and the related model's global scopes apply; orderings are dropped. 'exists' selects
+   * `exists (…)`, cast to a boolean. Without a function the column's first value is selected.
+   */
+  withAggregate(relations: EagerLoadSpec | EagerLoadSpec[], column: string | Expression, fn?: string): this {
+    const specs = this.normalizeRelationSpecs([relations].flat() as EagerLoadSpec[])
+    if (!specs.length) return this
     if (!this.columns.length) this.columns = [`${this.model.getTable()}.*`]
-    for (const [spec, constraint] of this.normalizeRelationSpecs(relations)) {
-      const [name = '', alias] = spec.split(/\s+as\s+/i)
-      const relation = this.getRelation(name.trim())
-      const query = relation.getRelationExistenceCountQuery(relation.getRelated().newQueryWithoutRelationships(), this)
+    for (const [spec, constraint] of specs) {
+      const [rawName = '', as] = spec.split(/\s+as\s+/i)
+      const name = rawName.trim()
+      const relation = this.getRelation(name)
+      const target = column instanceof Expression
+        ? column
+        : new Expression(column === '*' ? '*' : this.connection.compile(this.grammar.wrap(relation.getRelated().qualifyColumn(column))).sql)
+      const expression = fn && fn !== 'exists' ? new Expression(`${fn}(${target.value})`, target.bindings) : target
+      const query = relation.getRelationExistenceQuery(relation.getRelated().newQueryWithoutRelationships(), this, [expression])
       query.wheres.push(...relation.wheres)
       if (constraint) query.callScope((q) => constraint(q as unknown as AnyRelation))
-      this.selectSub(query.applyScopes(), alias?.trim() ?? `${Str.snake(name.trim())}_count`)
+      const scoped = query.applyScopes()
+      scoped.orders = []
+      if (scoped.columns.length > 1) scoped.columns = [scoped.columns[0]!]
+      const columnName = (column instanceof Expression ? column.value : column).toLowerCase()
+      const alias = as?.trim() ?? Str.snake(`${name} ${fn ?? ''} ${columnName}`.replace(/[^\p{L}\p{N}\s_]/gu, ''))
+      if (fn === 'exists') {
+        this.columns.push({ query: scoped, as: alias, exists: true })
+        this.withCasts({ [alias]: 'bool' })
+      } else {
+        this.selectSub(fn ? scoped : scoped.limit(1), alias)
+      }
     }
+    return this
+  }
+
+  /** Casts for selected columns, as if the model declared them: withCasts({ orders_sum_price: 'float' }). */
+  withCasts(casts: Readonly<Record<string, CastDefinition>>): this {
+    this.selectCasts = { ...this.selectCasts, ...casts }
     return this
   }
 
@@ -392,7 +512,11 @@ export class Builder<M extends Model = Model> extends QueryBuilder<M> {
 
   /** Models from raw rows, marked as existing. */
   hydrate(rows: readonly Row[]): M[] {
-    return rows.map((row) => this.model.newFromBuilder(row) as M)
+    const casts = Object.keys(this.selectCasts).length ? this.selectCasts : undefined
+    return rows.map((row) => {
+      const model = this.model.newFromBuilder(row) as M
+      return casts ? model.mergeCasts(casts) : model
+    })
   }
 
   override async aggregate(fn: 'count' | 'min' | 'max' | 'sum' | 'avg', column: ColumnRef): Promise<unknown> {
@@ -422,16 +546,16 @@ export class Builder<M extends Model = Model> extends QueryBuilder<M> {
     return this.clone().whereKey(id).first()
   }
 
-  async findMany(ids: readonly unknown[]): Promise<Collection<M>> {
+  async findMany(ids: readonly unknown[]): Promise<EloquentCollection<M>> {
     const keys = ids.filter((id) => !this.isMalformedKey(id))
-    if (!keys.length) return new Collection<M>()
+    if (!keys.length) return this.model.newCollection<M>([])
     return this.clone().whereKey(keys).get()
   }
 
   /** find(), or ModelNotFoundError (a 404). With an array, every id must exist. */
-  async findOrFail(ids: readonly unknown[]): Promise<Collection<M>>
+  async findOrFail(ids: readonly unknown[]): Promise<EloquentCollection<M>>
   async findOrFail(id: unknown): Promise<M>
-  async findOrFail(id: unknown): Promise<M | Collection<M>> {
+  async findOrFail(id: unknown): Promise<M | EloquentCollection<M>> {
     if (Array.isArray(id)) {
       const models = await this.findMany(id)
       if (models.count() !== new Set(id.map(String)).size) throw new ModelNotFoundError(this.model.constructor.name, id)
@@ -578,6 +702,7 @@ export class Builder<M extends Model = Model> extends QueryBuilder<M> {
     copy.scopes = new Map(this.scopes)
     copy.removedScopes = [...this.removedScopes]
     copy.eagerLoad = new Map(this.eagerLoad)
+    copy.selectCasts = { ...this.selectCasts }
     return new Proxy(copy, handler as ProxyHandler<Builder<M>>)
   }
 

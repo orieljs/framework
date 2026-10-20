@@ -6,6 +6,8 @@ import { stateOf, type Component } from './Component'
 import { trackFlash } from './flash'
 import { escapeAttribute, stripTags } from './html'
 import type { ComponentResult, LiveComponentManager } from './LiveComponentManager'
+import { uploadedFileFrom } from './uploads'
+import { uploadForTest } from './WithFileUploads'
 
 const fail = (message: string, actual?: unknown, expected?: unknown): never => {
   throw new AssertionError({ message, actual, expected, operator: 'live' })
@@ -60,11 +62,14 @@ export class Testable<C extends Component = Component> {
     this.#instance = result.instance as C
   }
 
-  /** Mounts `component` with `params`, as `<Live component={…} {...params} />` would. */
+  /**
+   * Mounts `component` with `params`, as `<Live component={…} {...params} />` would. A lazy component mounts at once
+   * (Livewire's withoutLazyLoading()); `{ lazy: true }` renders its placeholder, and `call('__lazyLoad', …)` loads it.
+   */
   static async create<C extends Component>(component: Class<C> | string, params: Record<string, unknown> = {}): Promise<Testable<C>> {
     const scope = requestScope()
     const manager = inject(LiveManager) as unknown as LiveComponentManager
-    return new Testable<C>(manager, scope, await scope(() => manager.mountComponent(component, params)))
+    return new Testable<C>(manager, scope, await scope(() => manager.mountComponent(component, { lazy: false, ...params })))
   }
 
   /** The component instance after the last request. */
@@ -87,8 +92,24 @@ export class Testable<C extends Component = Component> {
     return this.#effects
   }
 
+  /**
+   * Sets public properties through an update. A file (a FakeFile) or an array of files is uploaded as `o:model` on a
+   * file input does it: the upload rules, the temporary disk, then a TemporaryUploadedFile (or an array) in the
+   * property, or the upload's errors on it (Livewire's).
+   */
   async set(path: string | Record<string, unknown>, value?: unknown): Promise<this> {
+    const files = [value].flat()
+    if (typeof path === 'string' && files.length > 0 && files.every((file) => file instanceof Blob)) return this.upload(path, files as Blob[], Array.isArray(value))
     return this.#update(typeof path === 'string' ? { [path]: value } : path, [])
+  }
+
+  /** Uploads `files` into the property `name` (an array when `multiple`), as the browser's upload calls do. */
+  async upload(name: string, files: readonly Blob[], multiple = false): Promise<this> {
+    const info = files.map((file) => ({ name: (file as { name?: string }).name ?? '', size: file.size, type: file.type }))
+    await this.#update({}, [{ method: '_startUpload', params: [name, info, multiple] }])
+    const outcome = await this.scope(async () => uploadForTest(await Promise.all(files.map((file) => uploadedFileFrom(file)))))
+    if ('errors' in outcome) return this.#update({}, [{ method: '_uploadErrored', params: [name, outcome.errors, multiple] }])
+    return this.#update({}, [{ method: '_finishUpload', params: [name, outcome.references, multiple] }])
   }
 
   async call(method: string, ...params: unknown[]): Promise<this> {

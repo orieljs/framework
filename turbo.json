@@ -1,10 +1,16 @@
 {
   "$schema": "https://turborepo.com/schema.json",
+  "globalDependencies": ["LICENSE", "NOTICE", "TRADEMARKS.md"],
   "tasks": {
-    "build": { "dependsOn": ["^build"], "outputs": ["dist/**"] },
+    "build": { "dependsOn": ["^build"], "outputs": ["dist/**", "LICENSE", "NOTICE", "TRADEMARKS.md"] },
+    "@orieljs/framework#build": {
+      "dependsOn": ["^build"],
+      "outputs": ["dist/**", "docs/**", "LICENSE", "NOTICE", "TRADEMARKS.md"],
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/docs/**", "$TURBO_ROOT$/scripts/copy-docs.mjs"]
+    },
     "create-oriel-app#build": {
       "dependsOn": ["^build"],
-      "outputs": ["dist/**"],
+      "outputs": ["dist/**", "LICENSE", "NOTICE", "TRADEMARKS.md"],
       "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/package.json"]
     }
   }

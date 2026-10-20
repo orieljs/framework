@@ -18,7 +18,18 @@ function settle(): void {
   if (!scheduled && active === 0 && waiting.size === 0) for (const resolve of idle.splice(0)) resolve()
 }
 
-/** Resolves once no request is queued or running. */
+/** Counts `work` (an upload) as running until it settles, so settled() waits for it too. */
+export async function track<T>(work: Promise<T>): Promise<T> {
+  active++
+  try {
+    return await work
+  } finally {
+    active--
+    settle()
+  }
+}
+
+/** Resolves once no request (or upload) is queued or running. */
 export function settled(): Promise<void> {
   return new Promise((resolve) => {
     idle.push(resolve)
@@ -26,7 +37,10 @@ export function settled(): Promise<void> {
   })
 }
 
-/** Everything queued in one tick goes out in one request; a component with a request in flight waits for it. */
+/**
+ * Everything queued in one tick goes out in one request, except an isolated component's (a lazy load), which goes in
+ * its own; a component with a request in flight waits for it.
+ */
 scheduler.schedule = (component) => {
   waiting.add(component)
   if (scheduled) return
@@ -39,12 +53,14 @@ async function flush(): Promise<void> {
   const batch = [...waiting].filter((component) => !component.inFlight)
   for (const component of batch) waiting.delete(component)
   const commits = batch.filter((component) => component.hasWork()).map((component) => component.take())
-  if (commits.length > 0) await send(commits)
+  const shared = commits.filter(({ component }) => !component.isolate)
+  const requests = [...(shared.length > 0 ? [shared] : []), ...commits.filter(({ component }) => component.isolate).map((commit) => [commit])]
+  await Promise.all(requests.map((group) => send(group)))
   settle()
 }
 
 /** The XSRF-TOKEN cookie VerifyCsrfToken sets on every response (sent back as X-XSRF-TOKEN). */
-function xsrfToken(): string | undefined {
+export function xsrfToken(): string | undefined {
   const match = /(?:^|;\s*)XSRF-TOKEN=([^;]*)/.exec(document.cookie)
   return match === null ? undefined : decodeURIComponent(match[1]!)
 }

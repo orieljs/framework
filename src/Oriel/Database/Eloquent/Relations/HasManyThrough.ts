@@ -1,7 +1,7 @@
-import { Collection } from '@orieljs/collections'
 import type { Row } from '@orieljs/contracts'
 import type { ColumnRef } from '../../Query/Builder'
 import { Builder } from '../Builder'
+import type { EloquentCollection } from '../Collection'
 import type { Model } from '../Model'
 import type { Column } from '../types'
 import { Relation } from './Relation'
@@ -12,7 +12,7 @@ const THROUGH_KEY = 'laravel_through_key'
  * Related rows reached through an intermediate model: country.posts() → hasManyThrough(Post, User):
  * posts join users on users.id = posts.user_id where users.country_id = countries.id.
  */
-export class HasManyThrough<R extends Model, P extends Model = Model, T extends Model = Model> extends Relation<R, P, Collection<R>> {
+export class HasManyThrough<R extends Model, P extends Model = Model, T extends Model = Model> extends Relation<R, P, EloquentCollection<R>> {
   /** The through key of each loaded model (kept off its attributes, so it never reaches toJSON()). */
   private readonly throughKeys = new WeakMap<Model, unknown>()
 
@@ -81,17 +81,17 @@ export class HasManyThrough<R extends Model, P extends Model = Model, T extends 
     return models
   }
 
-  async getResults(): Promise<Collection<R>> {
+  async getResults(): Promise<EloquentCollection<R>> {
     const key = this.parent.getAttribute(this.localKey)
-    return key === null || key === undefined ? new Collection<R>() : this.get()
+    return key === null || key === undefined ? this.getRelated().newCollection<R>() : this.get()
   }
 
-  override async getEager(): Promise<Collection<R>> {
+  override async getEager(): Promise<EloquentCollection<R>> {
     return this.get()
   }
 
   initRelation(models: P[], relation: string): P[] {
-    for (const model of models) model.setRelation(relation, new Collection<R>())
+    for (const model of models) model.setRelation(relation, this.getRelated().newCollection<R>())
     return models
   }
 
@@ -103,7 +103,7 @@ export class HasManyThrough<R extends Model, P extends Model = Model, T extends 
       if (group) group.push(result)
       else dictionary.set(key, [result])
     }
-    for (const model of models) model.setRelation(relation, new Collection(dictionary.get(String(model.getAttribute(this.localKey))) ?? []))
+    for (const model of models) model.setRelation(relation, this.getRelated().newCollection(dictionary.get(String(model.getAttribute(this.localKey))) ?? []))
     return models
   }
 

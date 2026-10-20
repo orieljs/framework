@@ -120,6 +120,7 @@ export class FakeDatabase implements DatabaseManager {
 
   connection(): DatabaseConnection { return this }
   async disconnect(): Promise<void> {}
+  async disconnectAll(): Promise<void> {}
   getName(): string { return 'fake' }
   getDriverName(): DriverName { return 'sqlite' }
   table<T = Row>(table: string): QueryBuilder<T> { return new FakeQuery(this, table) as unknown as QueryBuilder<T> }

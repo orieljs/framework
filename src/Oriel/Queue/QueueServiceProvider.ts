@@ -37,6 +37,11 @@ export class QueueServiceProvider extends ServiceProvider {
     // inject(QueueManager) with the concrete class gets the same singleton, not a second manager.
     this.app.singleton(QueueManager, (container) => container.make(QueueManagerToken) as QueueManager)
     this.app.singleton(FailedJobProvider, (container) => makeFailedJobProvider(container))
+    // At the end of the process: close the redis connections the queues opened (never builds a manager to do it).
+    this.app.onShutdown(async () => {
+      if (!this.app.resolved(QueueManagerToken)) return
+      await (this.app.make(QueueManagerToken) as { disconnectAll?(): Promise<void> }).disconnectAll?.()
+    })
     // Application providers register Database before Queue; without it, leave BatchRepository unbound so Bus
     // throws its own BatchingUnavailableError later.
     if (this.app.bound(DatabaseManager)) {

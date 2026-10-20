@@ -37,8 +37,8 @@ export class Dashboard extends Component {
     seen.hooks.push('hydrate')
   }
 
-  publish() {
-    seen.actions.push(`publish:${request().user<{ name: string }>()?.name ?? 'guest'}`)
+  async publish() {
+    seen.actions.push(`publish:${(await request().user<{ name: string }>())?.name ?? 'guest'}`)
     seen.routes.push({ name: Route.currentRouteName(), parameters: request().route() })
   }
 

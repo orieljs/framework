@@ -33,6 +33,18 @@ export type State = Row | ((attributes: Row, context: StateContext) => Row)
 type AnyFactory = Factory<any>
 
 /**
+ * What has() and for() need from a factory: its model, create(), createOne() and state(). A factory of any model,
+ * counted or not, has them; Factory<any> itself would refuse a counted one, whose make(), create() and raw() return
+ * lists.
+ */
+export interface RelatedFactory {
+  readonly model: new () => Model
+  create(attributes?: Row): Promise<unknown>
+  createOne(attributes?: Row): Promise<Model>
+  state(state: State): RelatedFactory
+}
+
+/**
  * A model's factory() typed as its own factory class (Laravel's `@use HasFactory<UserFactory>`): declare it in the
  * model, `declare static factory: HasFactory<UserFactory>` (with `import type`), and User.factory().unverified()
  * type-checks. The factory is still found at run time by name (database/factories/UserFactory.ts).
@@ -43,13 +55,13 @@ export type HasFactory<F> = {
 } & (typeof Model)['factory']
 
 interface HasRelationship {
-  factory: AnyFactory
+  factory: RelatedFactory
   relationship: string
   pivot: Row
 }
 
 interface ForRelationship {
-  parent: AnyFactory | Model
+  parent: RelatedFactory | Model
   relationship: string
   resolved?: Model
 }
@@ -134,13 +146,13 @@ export abstract class Factory<M extends Model = Model> {
   }
 
   /** Creates related models for each created model: has(Post.factory().count(3)) (relationship default: 'posts'). */
-  has(factory: AnyFactory, relationship?: string, pivot: Row = {}): this {
+  has(factory: RelatedFactory, relationship?: string, pivot: Row = {}): this {
     const name = relationship ?? Str.camel(Str.plural(new factory.model().constructor.name))
     return this.newInstance({ hasRelations: [...this.hasRelations, { factory, relationship: name, pivot }] })
   }
 
   /** Sets a belongsTo parent: for(User.factory()) or for(user) (relationship default: 'user'). Created once. */
-  for(parent: AnyFactory | Model, relationship?: string): this {
+  for(parent: RelatedFactory | Model, relationship?: string): this {
     const cls = parent instanceof Model ? parent.constructor : new parent.model().constructor
     return this.newInstance({ forRelations: [...this.forRelations, { parent, relationship: relationship ?? Str.camel(cls.name) }] })
   }
@@ -241,7 +253,7 @@ export abstract class Factory<M extends Model = Model> {
       const relation = this.relationOn(model, relationship)
       if (relation instanceof BelongsToMany) {
         const related = await factory.create()
-        await relation.attach(related instanceof Collection ? related.all() : related, pivot)
+        await relation.attach(related instanceof Collection ? related.all() : (related as Model), pivot)
       } else if (relation instanceof HasOneOrMany) {
         const foreign: Row = { [relation.getForeignKeyName()]: relation.getParentKey() }
         if (relation.morph) foreign[relation.getMorphType()!] = relation.getMorphClass()

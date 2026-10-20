@@ -108,6 +108,8 @@ export const MESSAGES = {
   wrongPassword: 'The password is incorrect.',
   /** Live's Delete account asks with the browser's dialog first (o:confirm). */
   confirmDelete: 'Are you sure you want to delete your account?',
+  /** A Copy button's label for two seconds after a copy, also said in the polite live region beside it. */
+  copied: 'Copied',
   /** The dashboard's progress line, in the local environment. */
   steps: (done: number) => `${done} of 5 steps done. Each one ticks itself off.`,
 } as const

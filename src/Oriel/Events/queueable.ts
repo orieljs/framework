@@ -22,8 +22,8 @@ export function isQueueableListener(cls: Class<unknown>, instance: object): bool
   const statics = cls as unknown as Record<string, unknown>
   if (members.shouldQueue === true || statics.shouldQueue === true || members[SHOULD_QUEUE] === true) return true
   if (QUEUE_OPTION_KEYS.some((key) => members[key] !== undefined || statics[key] !== undefined)) return true
-  // Laravel doesn't support ShouldBeUnique on listeners: a `uniqueId`/`retryUntil` method only marks the listener as
-  // queued here — it is never forwarded to the wrapper job (see queueOptionsOf and CallQueuedListener.retryUntil).
+  // A `uniqueId` method also makes the queued job unique (uniqueSpecOf); `retryUntil` is forwarded by
+  // CallQueuedListener.retryUntil().
   return (
     typeof members.uniqueId === 'function' ||
     typeof members.retryUntil === 'function' ||
@@ -69,4 +69,51 @@ export function queueOptionsOf(cls: Class<unknown>, instance: object): Partial<R
     if (VALIDATORS[key](value)) options[key] = value
   }
   return options
+}
+
+/** Bus's UNIQUE key, the same `Symbol.for` (Events can't import Bus): the spec a CallQueuedListener carries. */
+export const UNIQUE: unique symbol = Symbol.for('oriel:bus.unique')
+
+/** Bus's UniqueSpec, declared again here: the lock is `oriel_unique_job:<name>:<id>`. */
+export interface UniqueSpec {
+  name: string
+  id: string
+  for?: number
+  untilProcessing?: boolean
+  via?: string
+}
+
+/**
+ * Laravel 13's unique queued listeners (Laravel 12 has none): the listener's uniqueId(...data), uniqueFor,
+ * uniqueUntilProcessing and uniqueVia(...data), read off the instance and else the class, as queueOptionsOf does,
+ * and resolved now, at dispatch. `name` is the listener's registered name, which CallQueuedListener.displayName()
+ * shows. undefined when the listener declares none of them.
+ */
+export function uniqueSpecOf(cls: Class<unknown>, instance: object, name: string, data: unknown[]): UniqueSpec | undefined {
+  const statics = cls as unknown as Record<string, unknown>
+  const members = instance as Record<string, unknown>
+  const read = (key: string): { value: unknown; on: unknown } | undefined => {
+    if (members[key] !== undefined) return { value: members[key], on: instance }
+    if (statics[key] !== undefined) return { value: statics[key], on: cls }
+    return undefined
+  }
+  const resolve = (key: string): unknown => {
+    const found = read(key)
+    if (found === undefined) return undefined
+    return typeof found.value === 'function' ? (found.value as (...args: unknown[]) => unknown).apply(found.on, data) : found.value
+  }
+  const declared =
+    typeof read('uniqueId')?.value === 'function' ||
+    read('uniqueFor') !== undefined ||
+    read('uniqueUntilProcessing')?.value === true ||
+    typeof read('uniqueVia')?.value === 'function'
+  if (!declared) return undefined
+  const id = typeof read('uniqueId')?.value === 'function' ? resolve('uniqueId') : undefined
+  const spec: UniqueSpec = { name, id: id === undefined || id === null ? '' : String(id) }
+  const uniqueFor = resolve('uniqueFor')
+  if (typeof uniqueFor === 'number') spec.for = uniqueFor
+  if (read('uniqueUntilProcessing')?.value === true) spec.untilProcessing = true
+  const via = typeof read('uniqueVia')?.value === 'function' ? resolve('uniqueVia') : undefined
+  if (typeof via === 'string') spec.via = via
+  return spec
 }

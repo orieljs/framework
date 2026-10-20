@@ -6,7 +6,8 @@ import { inject } from '@orieljs/container'
 import { Str } from '@orieljs/support'
 import { Command } from '../../Command'
 
-function render(stub: string, replacements: Record<string, string>): string {
+/** Fills a stub's {{ placeholder }} tokens; an unknown one renders as ''. */
+export function render(stub: string, replacements: Record<string, string>): string {
   return stub.replace(/\{\{\s*(\w+)\s*\}\}/g, (_match, key: string) => replacements[key] ?? '')
 }
 
@@ -24,6 +25,11 @@ export abstract class GeneratorCommand extends Command {
   protected extraPlaceholders(_rawName: string): Record<string, string> {
     return {}
   }
+  /**
+   * Runs once the target is known to be free (or --force is set) and before the file is rendered: where a generator
+   * makes the files its own file imports (make:controller --model --requests), as Laravel does inside buildClass().
+   */
+  protected async prepare(_rawName: string): Promise<void> {}
 
   protected qualifyClass(rawName: string): { directories: string[]; className: string } {
     const segments = rawName
@@ -65,6 +71,21 @@ export abstract class GeneratorCommand extends Command {
     return specifier.startsWith('.') ? specifier : `./${specifier}`
   }
 
+  /** A --model value as studly segments: 'Admin/blog_post' -> ['Admin', 'BlogPost']; undefined when there is none. */
+  protected modelSegments(value: unknown): string[] | undefined {
+    if (typeof value !== 'string') return undefined
+    const segments = value
+      .split(/[/\\]/)
+      .filter(Boolean)
+      .map((part) => Str.studly(part))
+    return segments.length > 0 ? segments : undefined
+  }
+
+  /** The model's file under app/Models, without the extension (Laravel's qualifyModel() into App\Models). */
+  protected modelPath(segments: string[]): string {
+    return inject(Application).appPath(['Models', ...segments].join('/'))
+  }
+
   override async handle(): Promise<number> {
     const rawName = this.argument('name') as string | undefined
     if (!rawName) {
@@ -76,6 +97,7 @@ export abstract class GeneratorCommand extends Command {
       this.error(`${this.kind()} already exists.`)
       return 1
     }
+    await this.prepare(rawName)
     const { className } = this.qualifyClass(rawName)
     const rendered = render(this.stub(), { class: className, ...this.extraPlaceholders(rawName) })
     await mkdir(dirname(target), { recursive: true })

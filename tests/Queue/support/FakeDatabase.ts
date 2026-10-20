@@ -204,6 +204,7 @@ export class FakeDatabaseManager implements DatabaseManager {
     return this
   }
   async disconnect(): Promise<void> {}
+  async disconnectAll(): Promise<void> {}
   getName(): string {
     return 'fake'
   }

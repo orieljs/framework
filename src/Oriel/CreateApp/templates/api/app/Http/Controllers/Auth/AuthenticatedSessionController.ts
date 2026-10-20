@@ -14,7 +14,9 @@ export class AuthenticatedSessionController extends Controller {
 
   /** Revoke the token the request was made with. */
   async destroy() {
-    await request().user<User>()!.currentAccessToken()?.delete()
+    const user = (await request().user<User>())!
+
+    await user.currentAccessToken()?.delete()
 
     return response().noContent()
   }

@@ -11,6 +11,7 @@
     "test": "vitest run",
     "test:bun": "bun --bun vitest run",
     "typecheck": "node scripts/typecheck.mjs",
+    "docs:check": "node scripts/docs-typecheck.mjs docs src/Oriel/*/README.md",
     "lint": "eslint . --max-warnings 0",
     "format": "prettier --write .",
     "verify:bundle": "node scripts/verify-framework-bundle.mjs",

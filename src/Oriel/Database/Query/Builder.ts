@@ -24,13 +24,22 @@ export type Where =
   | { type: 'nested'; query: Builder<unknown>; not: boolean; boolean: WhereBoolean }
   | { type: 'exists'; query: Builder<unknown>; not: boolean; boolean: WhereBoolean }
   | { type: 'raw'; sql: string; bindings: readonly unknown[]; boolean: WhereBoolean }
+  | { type: 'date'; part: DatePart; column: ColumnRef; operator: string; value: unknown; boolean: WhereBoolean }
+
+/** The part of a date or time column a date where clause compares (whereDate() → 'date', whereYear() → 'year', …). */
+export type DatePart = 'date' | 'time' | 'day' | 'month' | 'year'
+/** What a date where clause compares with: a Date (read in UTC), a string, a number, or DB.raw(). */
+export type DateWhereValue = Date | string | number | Expression
+/** whereDate('published_at', '2026-01-05') or whereDate('published_at', '>=', new Date()). */
+export type DateWhereArgs = [value: DateWhereValue] | [operator: string, value: DateWhereValue]
 
 export type Having =
   | { column: ColumnRef; operator: string; value: unknown; boolean: WhereBoolean }
   | { raw: Expression; boolean: WhereBoolean }
 
 export type Order = { column: ColumnRef; direction: Direction } | { raw: Expression }
-export type SelectColumn = ColumnRef | { query: Builder<unknown>; as: string }
+/** A column, an expression, or `(subquery) as alias` (`exists (subquery) as alias` with exists). */
+export type SelectColumn = ColumnRef | { query: Builder<unknown>; as: string; exists?: boolean }
 
 type NestedCallback<Q> = (query: Q) => unknown
 
@@ -64,6 +73,26 @@ function keyOf(item: unknown, alias: string): unknown {
     throw new LogicError(`The chunkById operation was aborted because the [${alias}] column is not present in the query result.`)
   }
   return value
+}
+
+const pad = (value: number, width = 2): string => String(value).padStart(width, '0')
+
+/**
+ * Laravel's date where values: a Date becomes the compared part in UTC (the storage time zone), days and months are
+ * zero-padded (sprintf('%02d')) so SQLite's strftime() text compares equal, and other numbers are sent as text (SQLite
+ * binds a JavaScript number as a real, and cast(2026.0 as text) is '2026.0'). Expressions pass through.
+ */
+function dateWhereValue(part: DatePart, value: DateWhereValue): unknown {
+  if (value instanceof Expression) return value
+  if (value instanceof Date) {
+    if (part === 'date') return `${pad(value.getUTCFullYear(), 4)}-${pad(value.getUTCMonth() + 1)}-${pad(value.getUTCDate())}`
+    if (part === 'time') return `${pad(value.getUTCHours())}:${pad(value.getUTCMinutes())}:${pad(value.getUTCSeconds())}`
+    if (part === 'day') return pad(value.getUTCDate())
+    if (part === 'month') return pad(value.getUTCMonth() + 1)
+    return String(value.getUTCFullYear())
+  }
+  if (part === 'day' || part === 'month') return pad(Math.trunc(Number(value)) || 0)
+  return typeof value === 'number' ? String(value) : value
 }
 
 const isRow = (value: unknown): value is Row =>
@@ -214,6 +243,51 @@ export class Builder<T = Row> implements QueryBuilder<T> {
   whereNotBetween(column: ColumnRef, values: readonly [unknown, unknown]): this {
     this.wheres.push({ type: 'between', column, values, not: true, boolean: 'and' })
     return this
+  }
+
+  /** Compares the date part of a column: whereDate('published_at', '2026-01-05'), whereDate('published_at', '<', new Date()). */
+  whereDate(column: ColumnRef, ...args: DateWhereArgs): this {
+    return this.addDateBasedWhere('date', column, args, 'and')
+  }
+
+  orWhereDate(column: ColumnRef, ...args: DateWhereArgs): this {
+    return this.addDateBasedWhere('date', column, args, 'or')
+  }
+
+  /** Compares the time of day: whereTime('published_at', '>=', '09:00:00'). */
+  whereTime(column: ColumnRef, ...args: DateWhereArgs): this {
+    return this.addDateBasedWhere('time', column, args, 'and')
+  }
+
+  orWhereTime(column: ColumnRef, ...args: DateWhereArgs): this {
+    return this.addDateBasedWhere('time', column, args, 'or')
+  }
+
+  /** Compares the day of the month: whereDay('published_at', 5). */
+  whereDay(column: ColumnRef, ...args: DateWhereArgs): this {
+    return this.addDateBasedWhere('day', column, args, 'and')
+  }
+
+  orWhereDay(column: ColumnRef, ...args: DateWhereArgs): this {
+    return this.addDateBasedWhere('day', column, args, 'or')
+  }
+
+  /** Compares the month: whereMonth('published_at', 12). */
+  whereMonth(column: ColumnRef, ...args: DateWhereArgs): this {
+    return this.addDateBasedWhere('month', column, args, 'and')
+  }
+
+  orWhereMonth(column: ColumnRef, ...args: DateWhereArgs): this {
+    return this.addDateBasedWhere('month', column, args, 'or')
+  }
+
+  /** Compares the year: whereYear('published_at', '>=', 2026). */
+  whereYear(column: ColumnRef, ...args: DateWhereArgs): this {
+    return this.addDateBasedWhere('year', column, args, 'and')
+  }
+
+  orWhereYear(column: ColumnRef, ...args: DateWhereArgs): this {
+    return this.addDateBasedWhere('year', column, args, 'or')
   }
 
   /**
@@ -428,7 +502,12 @@ export class Builder<T = Row> implements QueryBuilder<T> {
   // ---------------------------------------------------------------- reading
 
   async get(): Promise<Collection<T>> {
-    return new Collection(await this.runSelect())
+    return this.newCollection(await this.runSelect())
+  }
+
+  /** The collection get() and chunk() hand out (Eloquent's builder makes the model's collection). */
+  protected newCollection(items: T[]): Collection<T> {
+    return new Collection(items)
   }
 
   /** The raw rows, without a Collection around them. */
@@ -612,7 +691,7 @@ export class Builder<T = Row> implements QueryBuilder<T> {
     for (let page = 1; ; page++) {
       const results = await this.clone().forPage(page, count).runSelect()
       if (!results.length) return true
-      if ((await callback(new Collection(results), page)) === false) return false
+      if ((await callback(this.newCollection(results), page)) === false) return false
       if (results.length < count) return true
     }
   }
@@ -630,7 +709,7 @@ export class Builder<T = Row> implements QueryBuilder<T> {
     for (let page = 1; ; page++) {
       const results = await this.clone().forPageAfterId(count, lastId, key).runSelect()
       if (!results.length) return true
-      if ((await callback(new Collection(results), page)) === false) return false
+      if ((await callback(this.newCollection(results), page)) === false) return false
       if (results.length < count) return true
       lastId = keyOf(results.at(-1), aliasName)
     }
@@ -778,6 +857,14 @@ export class Builder<T = Row> implements QueryBuilder<T> {
     }
     this.grammar.operator(operator)
     this.wheres.push({ type: 'basic', column: ref, operator, value, boolean })
+    return this
+  }
+
+  /** Laravel's addDateBasedWhere(): one value means '='; the operator is checked against the whitelist. */
+  private addDateBasedWhere(part: DatePart, column: ColumnRef, args: DateWhereArgs, boolean: WhereBoolean): this {
+    const [operator, value] = args.length === 1 ? ['=', args[0]] : [args[0].toLowerCase(), args[1]]
+    this.grammar.operator(operator)
+    this.wheres.push({ type: 'date', part, column, operator, value: dateWhereValue(part, value), boolean })
     return this
   }
 

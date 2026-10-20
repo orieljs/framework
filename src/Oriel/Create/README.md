@@ -18,10 +18,16 @@ npm create @orieljs@latest blog -- --inertia=vue
 pnpm create @orieljs blog --live
 ```
 
-`--help` lists them all.
+`--help` lists them all. The installer works with npm, pnpm, Yarn 1, Yarn 4 and Bun, and uses the one that runs it.
+When it is done, it prints the commands to run while you work: with npm, `cd blog`, `npm run dev` (the kits with
+pages), then `node oriel serve --watch`. A Bun app runs `bun oriel`.
+
+Documentation: https://orieljs.vercel.app/docs/installation
 
 Status: early alpha. APIs will change.
 
 ## License
 
-Oriel is open-source software licensed under the Apache License 2.0 (Apache-2.0; see `LICENSE` and `NOTICE`). The Oriel name and logo are trademarks; see [`TRADEMARKS.md`](https://github.com/orieljs/framework/blob/main/TRADEMARKS.md).
+Oriel is open-source software licensed under the Apache License 2.0 (Apache-2.0; see `LICENSE` and `NOTICE`). The Oriel name and logo are trademarks; see `TRADEMARKS.md`.
+
+Website: https://orieljs.vercel.app

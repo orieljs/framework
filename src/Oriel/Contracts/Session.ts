@@ -6,14 +6,26 @@ export interface Session {
   start(): Promise<void>
   save(): Promise<void>
   all(): Record<string, unknown>
+  only(keys: string[]): Record<string, unknown>
+  except(keys: string[]): Record<string, unknown>
+  /** Whether every key is present, even with a null value. */
+  exists(...keys: string[]): boolean
+  missing(...keys: string[]): boolean
+  /** Whether the key is present and not null. */
   has(key: string): boolean
   get<T = unknown>(key: string, defaultValue?: T): T
   put(key: string | Record<string, unknown>, value?: unknown): void
   push(key: string, value: unknown): void
+  /** Adds `amount` (default 1) to the number under the key and returns the new value. */
+  increment(key: string, amount?: number): number
+  decrement(key: string, amount?: number): number
   pull<T = unknown>(key: string, defaultValue?: T): T
+  /** Forgets the key and returns its value. */
+  remove<T = unknown>(key: string): T
   forget(...keys: string[]): void
   flush(): void
-  flash(key: string, value: unknown): void
+  /** Puts the value (true when omitted) for the next request only. */
+  flash(key: string, value?: unknown): void
   now(key: string, value: unknown): void
   reflash(): void
   keep(...keys: string[]): void

@@ -20,6 +20,7 @@ export type BuiltInCast =
   | 'int' | 'integer' | 'float' | 'double' | 'real' | 'string' | 'bool' | 'boolean'
   | 'array' | 'json' | 'object' | 'collection'
   | 'date' | 'datetime' | 'immutable_date' | 'immutable_datetime' | 'timestamp'
+  | 'hashed'
   | `decimal:${number}`
 
 export type CastDefinition = BuiltInCast | EnumLike | CastsAttributes | (new () => CastsAttributes)
@@ -27,6 +28,8 @@ export type CastDefinition = BuiltInCast | EnumLike | CastsAttributes | (new () 
 const JSON_CASTS = new Set(['array', 'json', 'object', 'collection'])
 const DATE_CASTS = new Set(['date', 'datetime', 'immutable_date', 'immutable_datetime'])
 const PRIMITIVE_CASTS = new Set(['int', 'integer', 'float', 'double', 'real', 'string', 'bool', 'boolean', 'timestamp'])
+/** Laravel's hashed cast: the model hashes the assigned value when it is saved (Model.save()). */
+const HASHED_CAST = 'hashed'
 
 const isCustom = (cast: CastDefinition): cast is CastsAttributes =>
   typeof cast === 'object' && typeof (cast as Partial<CastsAttributes>).get === 'function' && typeof (cast as Partial<CastsAttributes>).set === 'function'
@@ -53,13 +56,14 @@ export function enumValues(cast: EnumLike): Array<string | number> {
 
 export const isJsonCast = (cast: CastDefinition | undefined): boolean => typeof cast === 'string' && JSON_CASTS.has(cast)
 export const isDateCast = (cast: CastDefinition | undefined): boolean => typeof cast === 'string' && DATE_CASTS.has(cast)
+export const isHashedCast = (cast: CastDefinition | undefined): boolean => cast === HASHED_CAST
 /** A cast whose value is a class instance, so dirty checks and serialization go through custom logic. */
 export const isCustomCast = (cast: CastDefinition | undefined): boolean => cast !== undefined && (isCustom(cast) || isCustomClass(cast))
 
 const decimalPlaces = (cast: string): number | undefined => (cast.startsWith('decimal:') ? Number(cast.slice(8)) : undefined)
 
 const isBuiltInCast = (cast: string): boolean =>
-  JSON_CASTS.has(cast) || DATE_CASTS.has(cast) || PRIMITIVE_CASTS.has(cast) || /^decimal:\d+$/.test(cast)
+  JSON_CASTS.has(cast) || DATE_CASTS.has(cast) || PRIMITIVE_CASTS.has(cast) || cast === HASHED_CAST || /^decimal:\d+$/.test(cast)
 
 /** Throws InvalidCastError for a cast string that isn't one of the built-in casts. */
 function assertBuiltInCast(cast: string, key: string, className: string): void {

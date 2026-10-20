@@ -13,13 +13,15 @@
   "bin": {
     "create-oriel-app": "./dist/index.js"
   },
+  "preferUnplugged": true,
   "engines": {
     "node": ">=22"
   },
   "files": [
     "dist",
     "LICENSE",
-    "NOTICE"
+    "NOTICE",
+    "TRADEMARKS.md"
   ],
   "publishConfig": {
     "access": "public"

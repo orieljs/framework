@@ -36,6 +36,9 @@ export default class Confirmations extends Component {
         <button id="once" type="button" o:click-once="remove('once')" o:confirm="Only once?">
           Once
         </button>
+        <button id="typed-once" type="button" o:click-once="remove('typed-once')" o:confirm-prompt="Type DELETE to confirm|DELETE">
+          Delete once
+        </button>
         <aside id="escape" o:keydown-escape-window="remove('escape')" o:confirm="Close everything?" />
         <form id="form" o:submit="remove('form')" o:confirm="Send it?">
           <button id="send" type="submit">

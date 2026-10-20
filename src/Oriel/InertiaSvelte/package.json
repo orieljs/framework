@@ -47,7 +47,8 @@
   "files": [
     "dist",
     "LICENSE",
-    "NOTICE"
+    "NOTICE",
+    "TRADEMARKS.md"
   ],
   "scripts": {
     "build": "tsup && node ../../../scripts/copy-license.mjs"

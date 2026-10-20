@@ -233,7 +233,7 @@ describe('with the AuthManager', () => {
     return app
   }
 
-  test('auth.guard("token") is a TokenGuard; request.user("token") works after the check', async () => {
+  test('auth.guard("token") is a TokenGuard; await request.user("token") gives its user', async () => {
     const app = makeApp()
     const ann = await ApiUser.create({ name: 'Ann', email: 'ann@example.com', password: 'x' })
     const { plainTextToken } = await app.run(() => ann.createToken('cli'))
@@ -245,7 +245,7 @@ describe('with the AuthManager', () => {
       const guard = auth.guard('token')
       expect(guard).toBeInstanceOf(TokenGuard)
       expect(await guard.check()).toBe(true)
-      expect((request.user('token') as ApiUser).getAttribute('email')).toBe('ann@example.com')
+      expect(((await request.user('token')) as ApiUser).getAttribute('email')).toBe('ann@example.com')
       expect((await ann.tokens()).map((t) => t.name)).toEqual(['cli'])
       expect((await createToken(ann, 'second')).plainTextToken).toMatch(/^2\|/)
     })

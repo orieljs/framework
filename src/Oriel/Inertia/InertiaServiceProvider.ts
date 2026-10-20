@@ -2,12 +2,14 @@ import { ConsoleKernel, InertiaFactory, InertiaSsrGateway, Router } from '@oriel
 import { ServiceProvider } from '@orieljs/support'
 import { DEFAULT_EXCEPT_ROUTES, registerInertiaCommands } from './commands'
 import { EncryptHistory } from './EncryptHistory'
+import { HandlePrecognitiveRequests } from './HandlePrecognitiveRequests'
 import { ResponseFactory } from './ResponseFactory'
 import { HttpGateway } from './ssr/HttpGateway'
 
 /**
  * Binds the Inertia factory (one root factory, plus a scoped child per request), the SSR gateway and the
- * `inertia.encrypt` middleware alias, merges config/inertia defaults and registers the inertia:* commands.
+ * `inertia.encrypt` and `precognitive` middleware aliases, merges config/inertia defaults and registers the inertia:*
+ * commands.
  */
 export class InertiaServiceProvider extends ServiceProvider {
   override register(): void {
@@ -45,7 +47,7 @@ export class InertiaServiceProvider extends ServiceProvider {
   }
 
   override boot(): void {
-    if (this.app.bound(Router)) this.app.make(Router).aliasMiddleware('inertia.encrypt', EncryptHistory)
+    if (this.app.bound(Router)) this.app.make(Router).aliasMiddleware('inertia.encrypt', EncryptHistory).aliasMiddleware('precognitive', HandlePrecognitiveRequests)
     if (this.app.bound(ConsoleKernel)) registerInertiaCommands(this.app.make(ConsoleKernel), this.app, this.app.make(HttpGateway))
   }
 }

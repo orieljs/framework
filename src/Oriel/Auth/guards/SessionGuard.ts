@@ -63,11 +63,6 @@ export class SessionGuard implements StatefulGuard {
     return this.#user as T | undefined
   }
 
-  /** The user already resolved in this request, without touching the provider (used by request.user()). */
-  currentUser(): Authenticatable | undefined {
-    return this.#loggedOut ? undefined : this.#user
-  }
-
   async id(): Promise<unknown> {
     if (this.#loggedOut) return undefined
     return this.#user?.getAuthIdentifier() ?? this.#session()?.get<unknown>(this.getName()) ?? undefined

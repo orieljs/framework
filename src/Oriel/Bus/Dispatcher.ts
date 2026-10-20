@@ -11,14 +11,8 @@ import { currentContainer } from '@orieljs/container'
 import { QueueUnavailableError, UniqueJobsNeedCacheError } from './errors'
 import { PendingBatch } from './PendingBatch'
 import { PendingChain } from './PendingChain'
-import { isQueueable, isUnique, optionalString, setSymbol, UNIQUE_LOCK } from './symbols'
+import { delaySeconds, isQueueable, isUnique, optionalString, setSymbol, UNIQUE_LOCK } from './symbols'
 import { UniqueLock } from './UniqueLock'
-
-/** Seconds from a delay given as seconds or a Date. */
-export function delaySeconds(delay: unknown): number {
-  if (delay instanceof Date) return Math.max(0, (delay.getTime() - Date.now()) / 1000)
-  return typeof delay === 'number' && delay > 0 ? delay : 0
-}
 
 /** Laravel's Illuminate\Bus\Dispatcher. */
 export class Dispatcher implements BusDispatcher {

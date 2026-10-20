@@ -87,6 +87,23 @@ export class CacheManager implements CacheManagerToken {
     return repository
   }
 
+  /**
+   * Closes the redis clients of the stores resolved so far and forgets the stores, so the next use builds them again
+   * (the app's shutdown calls it). Stores without a connection to close are only forgotten. A store that fails to
+   * close doesn't keep the others open: all are closed, then its error is thrown (several: an AggregateError).
+   */
+  async disconnectAll(): Promise<void> {
+    const stores = [...this.stores.values()]
+    this.stores.clear()
+    const results = await Promise.allSettled(
+      stores.map(async (store) => (store as CacheRepository & { disconnect?(): Promise<void> }).disconnect?.()),
+    )
+    // A set: two stores sharing a client whose QUIT failed report that one error once.
+    const errors = [...new Set(results.flatMap((result) => (result.status === 'rejected' ? [result.reason as unknown] : [])))]
+    if (errors.length === 1) throw errors[0]
+    if (errors.length > 1) throw new AggregateError(errors, `${errors.length} cache stores failed to close.`)
+  }
+
   extend(driver: string, factory: Driver): void {
     this.drivers.set(driver, factory)
   }

@@ -30,8 +30,9 @@ function showChecklist(): void {
 }
 
 /**
- * A command's Copy button: copies it, then says "Copied" for two seconds. Where the browser offers no clipboard
- * (plain http) or refuses the write, it stays on "Copy".
+ * A command's Copy button: copies it, then says "Copied" for two seconds, on the button and in the polite live region
+ * after it (screen readers announce that one). Where the browser offers no clipboard (plain http) or refuses the
+ * write, it stays on "Copy".
  */
 async function copy(button: HTMLElement): Promise<void> {
   const copied = await navigator.clipboard?.writeText(button.dataset.copy ?? '').then(
@@ -40,9 +41,13 @@ async function copy(button: HTMLElement): Promise<void> {
   )
   if (copied !== true) return
   const label = button.querySelector('.copy-label')
-  if (label === null) return
-  label.textContent = 'Copied'
-  setTimeout(() => (label.textContent = 'Copy'), 2000)
+  const region = button.nextElementSibling?.matches('[aria-live]') ? button.nextElementSibling : null
+  if (label !== null) label.textContent = 'Copied'
+  if (region !== null) region.textContent = 'Copied'
+  setTimeout(() => {
+    if (label !== null) label.textContent = 'Copy'
+    if (region !== null) region.textContent = ''
+  }, 2000)
 }
 
 document.addEventListener('click', (event) => {

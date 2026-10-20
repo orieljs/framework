@@ -14,8 +14,17 @@ import { Application } from '@orieljs/framework'
 import { HttpKernel } from '@orieljs/framework/contracts'
 ```
 
+`@orieljs/framework` exports the app-facing API (routing, models, the facades and helpers, Live), `/contracts` the
+contracts and their container tokens, `/testing` the test helpers (`TestCase`, `RefreshDatabase`, the fakes and
+`Live.test()`), and `/jsx-runtime` the TSX runtime that views use. PostgreSQL needs `pg` and MySQL `mysql2`, which are
+optional peer dependencies. The package also carries the docs of its own version, as Markdown in `docs/`.
+
+Documentation: https://orieljs.vercel.app/docs/installation
+
 Status: early alpha. APIs will change.
 
 ## License
 
-Oriel is open-source software licensed under the Apache License 2.0 (Apache-2.0; see `LICENSE` and `NOTICE`). The Oriel name and logo are trademarks; see [`TRADEMARKS.md`](https://github.com/orieljs/framework/blob/main/TRADEMARKS.md).
+Oriel is open-source software licensed under the Apache License 2.0 (Apache-2.0; see `LICENSE` and `NOTICE`). The Oriel name and logo are trademarks; see `TRADEMARKS.md`.
+
+Website: https://orieljs.vercel.app

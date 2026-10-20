@@ -102,8 +102,8 @@ describe('vite build', () => {
     expect(entry.isEntry).toBe(true)
     expect(entry.css).toHaveLength(1)
     const tags = new Vite(new Application(root)).tags('resources/js/app.js').toHtml()
-    expect(tags).toContain(`<script type="module" src="/build/${entry.file}"></script>`)
-    expect(tags).toContain(`<link rel="stylesheet" href="/build/${entry.css![0]}" />`)
+    expect(tags).toContain(`<script type="module" src="/build/${entry.file}" data-navigate-track></script>`)
+    expect(tags).toContain(`<link rel="stylesheet" href="/build/${entry.css![0]}" data-navigate-track />`)
   }, 60_000)
 })
 
@@ -140,7 +140,7 @@ describe('dev server', () => {
     const url = await start()
     expect(readFileSync(join(root, 'public', 'hot'), 'utf8')).toBe(url)
     expect(new Vite(new Application(root)).tags('resources/js/app.js').toHtml()).toBe(
-      `<script type="module" src="${url}/@vite/client"></script><script type="module" src="${url}/resources/js/app.js"></script>`,
+      `<script type="module" src="${url}/@vite/client" data-navigate-track></script><script type="module" src="${url}/resources/js/app.js" data-navigate-track></script>`,
     )
   })
 
@@ -151,11 +151,13 @@ describe('dev server', () => {
     expect(code).not.toContain(PLACEHOLDER_ORIGIN)
   })
 
-  test('answers /index.html with a 404 page that points at the Oriel server', async () => {
+  test('answers /index.html with a 404 page that points at the Oriel server, run with --watch', async () => {
     const url = await start()
     const response = await fetch(`${url}/index.html`)
     expect(response.status).toBe(404)
-    expect(await response.text()).toContain('This is the Vite development server')
+    const page = await response.text()
+    expect(page).toContain('This is the Vite development server')
+    expect(page).toContain('<code>node oriel serve --watch</code>')
   })
 })
 

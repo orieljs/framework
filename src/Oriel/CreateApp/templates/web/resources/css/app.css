@@ -97,7 +97,8 @@
 
 /*
  * The light and dark tokens. Every surface is lit from above: a top highlight and a light drop; wells (inputs, the
- * segmented track) are pressed in; raised items (the current pill, the current link) sit on them.
+ * segmented track) are pressed in; raised items (the current pill, the current link) sit on them. Each text colour,
+ * --faint included, keeps 4.5:1 (WCAG AA) on the page, cards, the top bar, the sidebar and inputs.
  */
 @layer base {
   :root {
@@ -107,7 +108,7 @@
     --ink: #16131f;
     --body: #4a4558;
     --muted: #6b6680;
-    --faint: #8a849c;
+    --faint: #6e687e;
     --line: #e4e0ee;
     --line-soft: #efecf5;
     --accent: #7047ba;
@@ -167,7 +168,7 @@
     --ink: #ffffff;
     --body: #c3c3c3;
     --muted: #a3a3a3;
-    --faint: #77778a;
+    --faint: #9393a2;
     --line: #30303b;
     --line-soft: #2a2a33;
     --accent: #ba94ff;
@@ -288,8 +289,9 @@
     font-weight: 500;
     box-shadow: var(--quiet-shadow), inset 0 0 0 1px var(--quiet-border);
   }
+  /* Dark enough for white text at 4.5:1 from the top of the button, and behind the label when hovered. */
   .btn-danger {
-    background: linear-gradient(to bottom, #ff6b76, #c41f2c);
+    background: linear-gradient(to bottom, #da3542, #9a0e17);
     color: #ffffff;
     box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.35), var(--danger-drop);
   }

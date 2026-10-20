@@ -16,7 +16,7 @@ describe('required', () => {
     expect(await builtinRules.required!.validate(ctx({ value: false }))).toBe(true)
   })
 
-  test('is marked implicit (runs under nullable — Review Focus #5)', () => {
+  test('is marked implicit (runs under nullable)', () => {
     expect(builtinRules.required!.implicit).toBe(true)
   })
 })

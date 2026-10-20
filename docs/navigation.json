@@ -1,0 +1,273 @@
+{
+  "sections": [
+    {
+      "title": "Getting started",
+      "pages": [
+        {
+          "slug": "installation",
+          "title": "Installation"
+        },
+        {
+          "slug": "configuration",
+          "title": "Configuration"
+        },
+        {
+          "slug": "structure",
+          "title": "Directory structure"
+        },
+        {
+          "slug": "starter-kits",
+          "title": "Starter kits"
+        },
+        {
+          "slug": "deployment",
+          "title": "Deployment"
+        }
+      ]
+    },
+    {
+      "title": "Architecture",
+      "pages": [
+        {
+          "slug": "lifecycle",
+          "title": "Request lifecycle"
+        },
+        {
+          "slug": "container",
+          "title": "Service container"
+        },
+        {
+          "slug": "providers",
+          "title": "Service providers"
+        },
+        {
+          "slug": "facades",
+          "title": "Facades"
+        }
+      ]
+    },
+    {
+      "title": "The basics",
+      "pages": [
+        {
+          "slug": "routing",
+          "title": "Routing"
+        },
+        {
+          "slug": "middleware",
+          "title": "Middleware"
+        },
+        {
+          "slug": "csrf",
+          "title": "CSRF protection"
+        },
+        {
+          "slug": "controllers",
+          "title": "Controllers"
+        },
+        {
+          "slug": "requests",
+          "title": "Requests"
+        },
+        {
+          "slug": "session",
+          "title": "Session"
+        },
+        {
+          "slug": "responses",
+          "title": "Responses"
+        },
+        {
+          "slug": "views",
+          "title": "Views"
+        },
+        {
+          "slug": "validation",
+          "title": "Validation"
+        },
+        {
+          "slug": "errors",
+          "title": "Error handling"
+        },
+        {
+          "slug": "logging",
+          "title": "Logging"
+        }
+      ]
+    },
+    {
+      "title": "Digging deeper",
+      "pages": [
+        {
+          "slug": "console",
+          "title": "Console"
+        },
+        {
+          "slug": "cache",
+          "title": "Cache"
+        },
+        {
+          "slug": "collections",
+          "title": "Collections"
+        },
+        {
+          "slug": "events",
+          "title": "Events"
+        },
+        {
+          "slug": "storage",
+          "title": "File storage"
+        },
+        {
+          "slug": "helpers",
+          "title": "Helpers"
+        },
+        {
+          "slug": "mail",
+          "title": "Mail"
+        },
+        {
+          "slug": "notifications",
+          "title": "Notifications"
+        },
+        {
+          "slug": "queues",
+          "title": "Queues"
+        },
+        {
+          "slug": "scheduling",
+          "title": "Task scheduling"
+        }
+      ]
+    },
+    {
+      "title": "Security",
+      "pages": [
+        {
+          "slug": "authentication",
+          "title": "Authentication"
+        },
+        {
+          "slug": "authorization",
+          "title": "Authorization"
+        },
+        {
+          "slug": "verification",
+          "title": "Email verification"
+        },
+        {
+          "slug": "encryption",
+          "title": "Encryption"
+        },
+        {
+          "slug": "hashing",
+          "title": "Hashing"
+        },
+        {
+          "slug": "passwords",
+          "title": "Password reset"
+        }
+      ]
+    },
+    {
+      "title": "Database",
+      "pages": [
+        {
+          "slug": "database",
+          "title": "Getting started"
+        },
+        {
+          "slug": "queries",
+          "title": "Query builder"
+        },
+        {
+          "slug": "pagination",
+          "title": "Pagination"
+        },
+        {
+          "slug": "migrations",
+          "title": "Migrations"
+        },
+        {
+          "slug": "seeding",
+          "title": "Seeding"
+        }
+      ]
+    },
+    {
+      "title": "Models",
+      "pages": [
+        {
+          "slug": "eloquent",
+          "title": "Getting started"
+        },
+        {
+          "slug": "eloquent-relationships",
+          "title": "Relationships"
+        },
+        {
+          "slug": "eloquent-collections",
+          "title": "Collections"
+        },
+        {
+          "slug": "eloquent-mutators",
+          "title": "Accessors and casts"
+        },
+        {
+          "slug": "eloquent-factories",
+          "title": "Factories"
+        },
+        {
+          "slug": "eloquent-observers",
+          "title": "Observers"
+        }
+      ]
+    },
+    {
+      "title": "Frontend",
+      "pages": [
+        {
+          "slug": "inertia",
+          "title": "Inertia"
+        },
+        {
+          "slug": "live",
+          "title": "Live"
+        },
+        {
+          "slug": "vite",
+          "title": "Vite"
+        }
+      ]
+    },
+    {
+      "title": "Testing",
+      "pages": [
+        {
+          "slug": "testing",
+          "title": "Getting started"
+        },
+        {
+          "slug": "http-tests",
+          "title": "HTTP tests"
+        },
+        {
+          "slug": "live-tests",
+          "title": "Live tests"
+        },
+        {
+          "slug": "mocking",
+          "title": "Fakes"
+        },
+        {
+          "slug": "database-testing",
+          "title": "Database"
+        },
+        {
+          "slug": "time-travel",
+          "title": "Time travel"
+        }
+      ]
+    }
+  ]
+}

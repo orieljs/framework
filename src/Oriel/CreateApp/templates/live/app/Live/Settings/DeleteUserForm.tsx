@@ -13,7 +13,7 @@ export default class DeleteUserForm extends Component {
       password: ['required', 'string', 'current_password'],
     })
 
-    const user = request().user<User>()!
+    const user = (await request().user<User>())!
 
     await Logout.run()
 

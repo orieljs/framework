@@ -7,8 +7,8 @@ import Brand from '../brand'
  * The guest pages' document (log in, register, password reset, email verification): the sky, the brand with Log in
  * and Register (except the page's own, and none once signed in), then the page's card (auth-page).
  */
-export default function AuthLayout({ title, children }: { title?: string; children?: Renderable }) {
-  const guest = request().user() === undefined
+export default async function AuthLayout({ title, children }: { title?: string; children?: Renderable }) {
+  const guest = (await request().user()) === undefined
 
   return (
     <html lang="en" class={appearanceClass()}>

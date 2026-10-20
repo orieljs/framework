@@ -1,5 +1,5 @@
 import { Collection } from '@orieljs/collections'
-import { loadRelations, Model, RelationNotFoundError, RelationNotLoadedError, type Builder } from '@orieljs/database'
+import { loadRelations, Model, RelationNotFoundError, RelationNotLoadedError, type Builder, type EloquentCollection } from '@orieljs/database'
 import { afterAll, beforeAll, beforeEach, expect, expectTypeOf, test } from 'vitest'
 import { describeEachDriver } from './support/drivers'
 import { useDatabase, type TestDatabase } from './support/models'
@@ -214,7 +214,7 @@ describeEachDriver('relations', (driver, config) => {
     expect(b!.getRelation('comments').count()).toBe(0)
     expect(c!.getRelation('author')).toBeNull()
     expectTypeOf(a!.getRelation('author')).toEqualTypeOf<User | null>()
-    expectTypeOf(a!.getRelation('comments')).toEqualTypeOf<Collection<Comment>>()
+    expectTypeOf(a!.getRelation('comments')).toEqualTypeOf<EloquentCollection<Comment>>()
 
     const users = await User.with('profile').orderBy('id').get()
     expect(users.all().map((user) => user.getRelation('profile')?.bio ?? null)).toEqual(['Creator', null])

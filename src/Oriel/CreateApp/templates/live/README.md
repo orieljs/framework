@@ -20,7 +20,7 @@ clone, run:
 
 Then open http://localhost:8000. With Bun, use `bun oriel` instead of `node oriel`.
 
-While you work on the pages, run Vite's dev server next to `node oriel serve` instead of `pnpm build`:
+While you work on the pages, run Vite's dev server next to `node oriel serve --watch` instead of `pnpm build`:
 
     pnpm dev
 
@@ -46,15 +46,17 @@ the password reset link are in there. Set the `MAIL_*` variables in `.env` to se
 
 A component's public fields are its state and its public methods are the actions the browser can call
 (`o:submit="login"`); `o:model` binds an input to a field. Helpers that the browser must not call are `#private`.
-Every update runs behind the page route's `auth`, `verified` or `guest` middleware again, so a signed-out tab can't
+Every update runs behind the page route's `auth`, `verified`, `guest` or `can` middleware again, so a signed-out tab can't
 run an action. TypeScript `private` and `protected` don't hide a method from the browser (only `#private` does), a
-field the browser must not set goes in `static locked` (as `ResetPassword`'s `token`), and `can:` middleware isn't
-checked again on updates, so authorize inside the action.
+field the browser must not set goes in `static locked` (as `ResetPassword`'s `token`), and every update runs the page
+route's `can` middleware again too.
 
 ## Tests
 
+`node oriel test` runs the suite, and `pnpm test:bun` runs the same suite on Bun:
+
     node oriel test
-    pnpm test:bun    # the same suite on Bun
+    pnpm test:bun
 
 The component tests drive the components as the browser does, with `Live.test(Login)`, `set()`, `call()` and
 `t.actingAs(user)`.

@@ -90,6 +90,7 @@ describe('database driver', () => {
         return fakeConnection
       },
       disconnect: async () => {},
+      disconnectAll: async () => {},
       getName: () => 'fake',
       getDriverName: () => 'sqlite',
       table: () => {

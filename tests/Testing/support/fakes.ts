@@ -17,6 +17,17 @@ export class MemorySession implements Session {
   }
   all(): Record<string, unknown> { return this.attributes }
   has(key: string): boolean { return Arr.get(this.attributes, key) !== undefined }
+  only(keys: string[]): Record<string, unknown> { return Arr.only(this.attributes, keys) }
+  except(keys: string[]): Record<string, unknown> { return Arr.except(this.attributes, keys) }
+  exists(...keys: string[]): boolean { return keys.every((key) => Arr.has(this.attributes, key)) }
+  missing(...keys: string[]): boolean { return !this.exists(...keys) }
+  increment(key: string, amount = 1): number {
+    const value = Number(this.get(key, 0)) + amount
+    this.put(key, value)
+    return value
+  }
+  decrement(key: string, amount = 1): number { return this.increment(key, -amount) }
+  remove<T = unknown>(key: string): T { return this.pull<T>(key) }
   get<T = unknown>(key: string, defaultValue?: T): T { return Arr.get(this.attributes, key, defaultValue) }
   put(key: string | Record<string, unknown>, value?: unknown): void {
     for (const [k, v] of typeof key === 'string' ? [[key, value] as const] : Object.entries(key)) Arr.set(this.attributes, k, v)
@@ -29,7 +40,7 @@ export class MemorySession implements Session {
   }
   forget(...keys: string[]): void { for (const key of keys) Arr.forget(this.attributes, key) }
   flush(): void { this.attributes = {} }
-  flash(key: string, value: unknown): void {
+  flash(key: string, value: unknown = true): void {
     this.put(key, value)
     this.push('_flash.new', key)
   }
@@ -84,7 +95,7 @@ class FakeGuard implements StatefulGuard {
   }
 }
 
-/** Mirrors Auth's AuthManager: a root singleton keeping one set of guards per scope, installing request.user() on creation. */
+/** Mirrors Auth's AuthManager: a root singleton keeping one set of guards per scope, installing request.user()'s resolver on creation. */
 interface ScopeState {
   guards: Map<string, FakeGuard>
   defaultGuard?: string
@@ -102,7 +113,7 @@ export class FakeAuth implements AuthFactory {
     if (guard === undefined) {
       const created = new FakeGuard(guardName, scope, this.users)
       state.guards.set(guardName, (guard = created))
-      if (scope.bound(HttpRequest)) scope.make(HttpRequest).setUserResolver(() => created.current())
+      if (scope.bound(HttpRequest)) scope.make(HttpRequest).setUserResolver((name?: string) => scope.run(() => this.guard(name).user()))
     }
     return guard
   }
