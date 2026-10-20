@@ -1,6 +1,6 @@
 {
   "name": "@orieljs/encryption",
-  "version": "0.1.0-alpha.7",
+  "version": "0.1.0-alpha.8",
   "description": "The Oriel Encryption component.",
   "type": "module",
   "license": "Apache-2.0",

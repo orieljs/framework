@@ -1,5 +1,11 @@
 # @orieljs/collections
 
+## 0.1.0-alpha.8
+
+### Patch Changes
+
+- @orieljs/contracts@0.1.0-alpha.8
+
 ## 0.1.0-alpha.7
 
 ### Patch Changes
