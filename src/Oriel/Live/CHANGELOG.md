@@ -1,5 +1,14 @@
 # @orieljs/live
 
+## 0.1.0-alpha.7
+
+### Patch Changes
+
+- @orieljs/collections@0.1.0-alpha.7
+  - @orieljs/container@0.1.0-alpha.7
+  - @orieljs/contracts@0.1.0-alpha.7
+  - @orieljs/support@0.1.0-alpha.7
+
 ## 0.1.0-alpha.6
 
 ### Patch Changes
