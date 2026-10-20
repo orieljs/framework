@@ -88,6 +88,8 @@ jobs:
         if: matrix.runtime == 'bun'
         env:
           ORIEL_REQUIRE_BROWSER: ${{ matrix.runtime != 'node22' && '1' || '' }}
-      - run: pnpm build
+      # Two packages at a time: each type build may take the heap above, and the runner has 7 GB. With turbo's default,
+      # ten at once, the Bun row's build stalled after its suite and was cancelled.
+      - run: pnpm build --concurrency=2
       - run: pnpm verify:bundle
       - run: pnpm vitest run tests/Framework/dist.test.ts tests/Framework/dist-jsx.test.ts tests/Framework/dist-types.test.ts --maxWorkers=2
