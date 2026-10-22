@@ -1,6 +1,6 @@
 {
   "name": "@orieljs/create",
-  "version": "0.1.0-alpha.9",
+  "version": "0.1.0-alpha.10",
   "description": "Create a new Oriel application with npm create @orieljs: runs create-oriel-app at the same version.",
   "type": "module",
   "license": "Apache-2.0",

@@ -1,6 +1,6 @@
 {
   "name": "@orieljs/support",
-  "version": "0.1.0-alpha.9",
+  "version": "0.1.0-alpha.10",
   "description": "Oriel support utilities: Str, Arr, service providers, facades and helpers.",
   "type": "module",
   "license": "Apache-2.0",
