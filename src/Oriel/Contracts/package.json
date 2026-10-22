@@ -1,6 +1,6 @@
 {
   "name": "@orieljs/contracts",
-  "version": "0.1.0-alpha.8",
+  "version": "0.1.0-alpha.9",
   "description": "Interfaces and container tokens shared by every Oriel component.",
   "type": "module",
   "license": "Apache-2.0",

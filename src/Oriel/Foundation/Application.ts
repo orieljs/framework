@@ -20,7 +20,7 @@ type LifecycleCallback = (app: ApplicationContract) => void | Promise<void>
 const SHUTDOWN_TIMEOUT_MS = 10_000
 
 export class Application extends Container implements ApplicationContract {
-  readonly version = '0.1.0-alpha.8'
+  readonly version = '0.1.0-alpha.9'
 
   private readonly providers: ServiceProvider[] = []
   private readonly bootingCallbacks: LifecycleCallback[] = []
