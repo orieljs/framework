@@ -203,7 +203,7 @@ describe('the real templates', () => {
     expect(JSON.parse(text(tree, 'tsconfig.json')!).include).toContain('resources/views')
     expect(JSON.parse(text(tree, 'tsconfig.json')!).include).not.toContain('resources')
     expect(text(tree, 'config/http.ts')).not.toContain('redirect_users_to')
-    expect(text(tree, 'tests/Feature/Boot.test.ts')).toContain('toHaveLength(23)')
+    expect(text(tree, 'tests/Feature/Boot.test.ts')).toContain('toHaveLength(24)')
     expect(text(tree, 'config/logging.ts')).toContain("mail: { driver: 'single', path: join(basePath, 'storage/logs/mail.log'), level }")
     expect(text(tree, '.env.example')).toContain('# MAIL_LOG_CHANNEL=mail')
     // Laravel's line: the browser entries name the tab after the app (Vite expands ${APP_NAME} when it reads .env).
