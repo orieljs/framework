@@ -18,6 +18,7 @@
     "tests/InertiaAngular",
     "tests/LiveClient",
     "tests/Integration/Live",
+    "tests/Appearance",
     "src/Oriel/CreateApp/templates",
     "e2e"
   ]

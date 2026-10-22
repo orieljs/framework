@@ -30,8 +30,12 @@ function stored(): Appearance | undefined {
   }
 }
 
-function remember(appearance: Appearance): void {
+function setCookie(appearance: Appearance): void {
   document.cookie = `${NAME}=${appearance}; path=/; max-age=31536000; SameSite=Lax`
+}
+
+function remember(appearance: Appearance): void {
+  setCookie(appearance)
   try {
     localStorage.setItem(NAME, appearance)
   } catch {
@@ -81,6 +85,9 @@ export function initializeAppearance(): void {
   window.addEventListener('storage', (event) => {
     const appearance = event.key === NAME ? parse(event.newValue) : undefined
     if (appearance === undefined) return
+    // The browser can tell this tab of the other tab's storage write before its cookie write, and getAppearance()
+    // reads the cookie first: write it here too, so the switches told below read the new choice.
+    setCookie(appearance)
     applyAppearance(appearance)
     for (const listener of listeners) listener(appearance)
   })
