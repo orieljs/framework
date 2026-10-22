@@ -15,6 +15,11 @@ export class ValidationFactoryImpl implements ValidationFactory {
     return new ValidatorImpl(data, rules, messages, attributes, { ...builtinRules, ...this.extended })
   }
 
+  /** Every rule this factory knows, built-in and extend()ed, sorted (for editors: `oriel ide:info`). */
+  ruleNames(): string[] {
+    return [...new Set([...Object.keys(builtinRules), ...Object.keys(this.extended)])].sort()
+  }
+
   extend(name: string, callback: RuleCallback, message?: string): void {
     this.extended[name] = {
       validate: (ctx) => callback(ctx.attribute, ctx.value, ctx.parameters, ctx.data),

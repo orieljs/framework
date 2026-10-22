@@ -62,6 +62,7 @@ These are the commands every app has. A new app adds one of its own, `inspire`, 
 | `tinker` | Opens Node's REPL with your app in it |
 | `db:seed` | Seeds the database, with `DatabaseSeeder` or the seeder you name |
 | `event:list` | Lists your events and their listeners |
+| `ide:info` | Prints your app's routes, commands, config keys, `.env` names, views, Live components, rules and Inertia pages as JSON, for editors (the OrielJS extension for VS Code reads it); secret values are left out |
 | `inertia:check-ssr` | Checks that the Inertia SSR server is up |
 | `inertia:middleware` | Writes an Inertia middleware class, `HandleInertiaRequests` unless you name another |
 | `inertia:start-ssr` | Starts the Inertia SSR server |

@@ -1,5 +1,5 @@
-import { existsSync } from 'node:fs'
-import { join } from 'node:path'
+import { existsSync, readdirSync } from 'node:fs'
+import { join, relative, sep } from 'node:path'
 import {
   ConfigRepository,
   ExceptionHandler,
@@ -141,6 +141,27 @@ export class Response<C extends string = string, P extends Obj = Obj> implements
   #config<T>(scope: Container | undefined, key: string, fallback: T): T {
     return scope?.bound(ConfigRepository) ? scope.make(ConfigRepository).get<T>(key, fallback) : fallback
   }
+}
+
+/**
+ * The pages under the page paths, named as inertia() takes them ('Posts/Show'), sorted by name; a page in two paths is
+ * listed once, from the first. A file takes its longest matching extension, so `Show.component.ts` is 'Show'.
+ */
+export function pageNames(paths: string[], extensions: string[]): Array<{ name: string; file: string }> {
+  const byLength = [...extensions].sort((a, b) => b.length - a.length)
+  const pages = new Map<string, string>()
+  for (const path of paths) {
+    if (!existsSync(path)) continue
+    for (const entry of readdirSync(path, { recursive: true, withFileTypes: true })) {
+      if (!entry.isFile()) continue
+      const file = join(entry.parentPath, entry.name)
+      const extension = byLength.find((candidate) => entry.name.endsWith(`.${candidate}`))
+      if (extension === undefined) continue
+      const name = relative(path, file).slice(0, -(extension.length + 1)).split(sep).join('/')
+      if (!pages.has(name)) pages.set(name, file)
+    }
+  }
+  return [...pages].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).map(([name, file]) => ({ name, file }))
 }
 
 /** Is there a file for `component` ('Posts/Index') under a page path, with one of the extensions? */

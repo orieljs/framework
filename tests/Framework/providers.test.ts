@@ -14,7 +14,7 @@ test('defaultProviders() follows the ruled order', () => {
     'FilesystemServiceProvider', 'DatabaseServiceProvider', 'QueueServiceProvider', 'BusServiceProvider',
     'MailServiceProvider', 'NotificationsServiceProvider', 'ValidationServiceProvider', 'AuthServiceProvider',
     'ViewServiceProvider', 'InertiaServiceProvider', 'LiveServiceProvider', 'RoutingServiceProvider', 'HttpServiceProvider',
-    'ConsoleServiceProvider',
+    'ConsoleServiceProvider', 'IdeServiceProvider',
   ])
 })
 

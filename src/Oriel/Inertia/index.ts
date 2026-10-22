@@ -4,7 +4,7 @@ export { AlwaysProp, DeferProp, isProp, MergeProp, OnceProp, OptionalProp, Scrol
 export { PropsResolver, type PropsMetadata, type PropsResolverOptions } from './PropsResolver'
 export { currentRequest, isInertiaRequest, isPrefetch, isRedirect, optionalSession, rebuild, requestScope } from './context'
 export { ComponentNotFoundError, InertiaError, SsrError } from './errors'
-export { defaultUrl, pageExists, Response as InertiaPageResponse, SessionKey, type ResponseSettings, type UrlResolver } from './Response'
+export { defaultUrl, pageExists, pageNames, Response as InertiaPageResponse, SessionKey, type ResponseSettings, type UrlResolver } from './Response'
 export { ResponseFactory as InertiaResponseFactory } from './ResponseFactory'
 export { Inertia, inertia, inertiaFactory } from './helpers'
 export { InertiaHtml, inertiaBody, inertiaHead, pageJson, pageMarkup } from './html'

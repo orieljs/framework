@@ -21,6 +21,7 @@ import { RoutingServiceProvider } from '@orieljs/routing'
 import { SessionServiceProvider } from '@orieljs/session'
 import { ValidationServiceProvider } from '@orieljs/validation'
 import { ViewServiceProvider } from '@orieljs/view'
+import { IdeServiceProvider } from './ide/IdeServiceProvider'
 
 /**
  * The framework's providers, in dependency order: each one's register() and boot() may rely on the ones before it
@@ -34,6 +35,6 @@ export function defaultProviders(): ServiceProviderClass[] {
     FilesystemServiceProvider, DatabaseServiceProvider, QueueServiceProvider, BusServiceProvider,
     MailServiceProvider, NotificationsServiceProvider, ValidationServiceProvider, AuthServiceProvider,
     ViewServiceProvider, InertiaServiceProvider, LiveServiceProvider, RoutingServiceProvider, HttpServiceProvider,
-    ConsoleServiceProvider,
+    ConsoleServiceProvider, IdeServiceProvider,
   ]
 }
