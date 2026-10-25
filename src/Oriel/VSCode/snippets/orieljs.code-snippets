@@ -1,0 +1,182 @@
+{
+  "Controller": {
+    "prefix": "oriel-controller",
+    "scope": "typescript",
+    "description": "A controller, as make:controller writes it",
+    "body": [
+      "import { Controller } from './Controller'",
+      "",
+      "export class ${1:Name}Controller extends Controller {",
+      "  $0",
+      "}"
+    ]
+  },
+  "Resource controller": {
+    "prefix": "oriel-resource-controller",
+    "scope": "typescript",
+    "description": "A resource controller with the seven actions, as make:controller --resource writes it",
+    "body": [
+      "import { Controller } from './Controller'",
+      "",
+      "export class ${1:Name}Controller extends Controller {",
+      "  async index() {",
+      "    $0",
+      "  }",
+      "",
+      "  async create() {",
+      "    //",
+      "  }",
+      "",
+      "  async store() {",
+      "    //",
+      "  }",
+      "",
+      "  async show(${2:id}: unknown) {",
+      "    //",
+      "  }",
+      "",
+      "  async edit(${2:id}: unknown) {",
+      "    //",
+      "  }",
+      "",
+      "  async update(${2:id}: unknown) {",
+      "    //",
+      "  }",
+      "",
+      "  async destroy(${2:id}: unknown) {",
+      "    //",
+      "  }",
+      "}"
+    ]
+  },
+  "Model": {
+    "prefix": "oriel-model",
+    "scope": "typescript",
+    "description": "An Eloquent model, as make:model writes it",
+    "body": [
+      "import { Model } from '@orieljs/framework'",
+      "",
+      "export class ${1:Name} extends Model {",
+      "  protected override fillable: string[] = [$0]",
+      "}"
+    ]
+  },
+  "Migration": {
+    "prefix": "oriel-migration",
+    "scope": "typescript",
+    "description": "A migration that creates a table, as make:migration writes it",
+    "body": [
+      "import { Migration, Schema } from '@orieljs/framework'",
+      "",
+      "export default class extends Migration {",
+      "  async up() {",
+      "    await Schema.create('${1:table}', (table) => {",
+      "      table.id()",
+      "      $0",
+      "      table.timestamps()",
+      "    })",
+      "  }",
+      "",
+      "  async down() {",
+      "    await Schema.dropIfExists('${1:table}')",
+      "  }",
+      "}"
+    ]
+  },
+  "Form request": {
+    "prefix": "oriel-request",
+    "scope": "typescript",
+    "description": "A form request, as make:request writes it",
+    "body": [
+      "import { FormRequest } from '@orieljs/framework'",
+      "",
+      "export class ${1:Name}Request extends FormRequest {",
+      "  override authorize(): boolean {",
+      "    return true",
+      "  }",
+      "",
+      "  /** Get the validation rules that apply to the request. */",
+      "  rules() {",
+      "    return {",
+      "      $0",
+      "    } as const",
+      "  }",
+      "}"
+    ]
+  },
+  "Live component": {
+    "prefix": "oriel-live",
+    "scope": "typescriptreact",
+    "description": "A Live component, as make:live writes it",
+    "body": [
+      "import { Component } from '@orieljs/framework'",
+      "",
+      "export default class ${1:Name} extends Component {",
+      "  render() {",
+      "    return <div>$0</div>",
+      "  }",
+      "}"
+    ]
+  },
+  "Route group": {
+    "prefix": "oriel-route-group",
+    "scope": "typescript,typescriptreact",
+    "description": "Routes that share middleware",
+    "body": [
+      "Route.middleware([${1:'auth'}]).group(() => {",
+      "  $0",
+      "})"
+    ]
+  },
+  "Mailable": {
+    "prefix": "oriel-mail",
+    "scope": "typescript",
+    "description": "A queued mailable, as make:mail writes it",
+    "body": [
+      "import { Mailable } from '@orieljs/framework'",
+      "import type { Content, Envelope, ShouldQueue } from '@orieljs/framework/contracts'",
+      "",
+      "export class ${1:Name} extends Mailable implements ShouldQueue {",
+      "  /** Sent by the queue worker (node oriel queue:work): remove this line and `implements ShouldQueue` to send it right away. */",
+      "  readonly shouldQueue = true",
+      "",
+      "  override async envelope(): Promise<Envelope> {",
+      "    return { subject: '${2:Subject}' }",
+      "  }",
+      "",
+      "  override async content(): Promise<Content> {",
+      "    return { view: '${3:mail.name}' }",
+      "  }",
+      "}"
+    ]
+  },
+  "Notification": {
+    "prefix": "oriel-notification",
+    "scope": "typescript",
+    "description": "A queued notification sent by mail, as make:notification writes it",
+    "body": [
+      "import { MailMessage, Notification, url } from '@orieljs/framework'",
+      "import type { Notifiable, ShouldQueue } from '@orieljs/framework/contracts'",
+      "",
+      "export class ${1:Name} extends Notification implements ShouldQueue {",
+      "  /** Sent by the queue worker (node oriel queue:work): remove this line and `implements ShouldQueue` to send it right away. */",
+      "  readonly shouldQueue = true",
+      "",
+      "  via(_notifiable: Notifiable): string[] {",
+      "    return ['mail']",
+      "  }",
+      "",
+      "  toMail(_notifiable: Notifiable): MailMessage {",
+      "    return new MailMessage()",
+      "      .line('${2:The introduction to the notification.}')",
+      "      .action('${3:Notification Action}', url('/'))",
+      "      .line('Thank you for using our application!')",
+      "  }",
+      "",
+      "  toArray(_notifiable: Notifiable): Record<string, unknown> {",
+      "    return {$0}",
+      "  }",
+      "}"
+    ]
+  }
+}

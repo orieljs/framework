@@ -24,6 +24,12 @@ const BUNDLER = 'Framework'
  */
 const TOOLING = 'CreateApp'
 
+/**
+ * The VS Code extension isn't on npm: VS Code provides `vscode`, and tsup bundles everything else into one file, so
+ * what it imports is a devDependency and it has no runtime dependencies.
+ */
+const EXTENSION = 'VSCode'
+
 /** The untouched scaffold written by scripts/new-component.mjs: nothing has been implemented yet. */
 const SCAFFOLD_INDEX = 'export {}\n'
 
@@ -31,12 +37,13 @@ const SCAFFOLD_INDEX = 'export {}\n'
 const packageOf = (specifier: string) => specifier.split('/').slice(0, specifier.startsWith('@') ? 2 : 1).join('/')
 
 /**
- * Package source files. Tests are excluded, and so is tsup.config.ts: it is build tooling run from the
- * monorepo root, so `tsup` is a root devDependency rather than a dependency of the published package.
+ * Package source files. Tests and the apps in templates/ and fixture-app/ are excluded, and so is tsup.config.ts: it
+ * is build tooling run from the monorepo root, so `tsup` is a root devDependency rather than a dependency of the
+ * published package.
  */
 function sourceFiles(folder: string, base = root): string[] {
   return readdirSync(join(base, folder), { recursive: true, encoding: 'utf8' })
-    .filter((file) => /\.tsx?$/.test(file) && !/(^|\/)(dist|node_modules|templates)\//.test(file))
+    .filter((file) => /\.tsx?$/.test(file) && !/(^|\/)(dist|node_modules|templates|fixture-app)\//.test(file))
     .filter((file) => !/\.test(-d)?\.tsx?$/.test(file) && file !== 'tsup.config.ts')
     .map((file) => join(base, folder, file))
 }
@@ -110,7 +117,14 @@ test('create-oriel-app imports only node:* and @clack/prompts (bundled), and has
   expect(manifest(TOOLING).devDependencies?.['@clack/prompts']).toBeDefined()
 })
 
-describe.each(folders.filter((folder) => folder !== BUNDLER && folder !== TOOLING))('src/Oriel/%s', (folder) => {
+test('the VS Code extension imports only node:*, the host\'s vscode and its bundled devDependencies', () => {
+  const pkg = manifest(EXTENSION)
+  const bundled = [...importedPackages(EXTENSION)].filter((name) => name !== 'vscode')
+  expect(bundled.filter((name) => !pkg.devDependencies?.[name])).toEqual([])
+  expect(pkg.dependencies ?? {}).toEqual({})
+})
+
+describe.each(folders.filter((folder) => folder !== BUNDLER && folder !== TOOLING && folder !== EXTENSION))('src/Oriel/%s', (folder) => {
   const pkg = manifest(folder)
   const declared = new Set([...Object.keys(pkg.dependencies ?? {}), ...Object.keys(pkg.peerDependencies ?? {})])
   const imported = importedPackages(folder)

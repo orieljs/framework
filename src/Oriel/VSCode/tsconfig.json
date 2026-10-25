@@ -1,0 +1,10 @@
+{
+  "extends": "../../../tsconfig.base.json",
+  "compilerOptions": {
+    "types": ["node", "vscode"],
+    "noEmit": true,
+    "declaration": false
+  },
+  "include": ["**/*.ts"],
+  "exclude": ["dist", "node_modules", "test-integration/fixture-app"]
+}

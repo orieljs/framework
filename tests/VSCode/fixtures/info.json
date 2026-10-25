@@ -1,0 +1,2972 @@
+{
+  "schema": 1,
+  "oriel": {
+    "version": "0.1.0-alpha.10",
+    "runtime": "node",
+    "runtimeVersion": "24.19.0",
+    "environment": "local",
+    "basePath": "/app"
+  },
+  "commands": [
+    {
+      "name": "about",
+      "description": "Display basic information about your application",
+      "arguments": [],
+      "options": []
+    },
+    {
+      "name": "db:seed",
+      "description": "Seed the database with records",
+      "arguments": [
+        {
+          "name": "class",
+          "description": "",
+          "required": false,
+          "variadic": false
+        }
+      ],
+      "options": [
+        {
+          "name": "class",
+          "description": "",
+          "mode": "value",
+          "default": "DatabaseSeeder"
+        },
+        {
+          "name": "database",
+          "description": "",
+          "mode": "value"
+        },
+        {
+          "name": "force",
+          "description": "",
+          "mode": "flag",
+          "default": false
+        }
+      ]
+    },
+    {
+      "name": "event:list",
+      "description": "List the application's events and listeners",
+      "arguments": [],
+      "options": []
+    },
+    {
+      "name": "help",
+      "description": "Display help for a command",
+      "arguments": [
+        {
+          "name": "command_name",
+          "description": "The command to show help for",
+          "required": false,
+          "variadic": false
+        }
+      ],
+      "options": []
+    },
+    {
+      "name": "ide:info",
+      "description": "Describe the application for editors, as JSON",
+      "arguments": [],
+      "options": [
+        {
+          "name": "pretty",
+          "description": "Indent the JSON",
+          "mode": "flag",
+          "default": false
+        }
+      ]
+    },
+    {
+      "name": "inertia:check-ssr",
+      "description": "Check the Inertia SSR server health status",
+      "arguments": [],
+      "options": []
+    },
+    {
+      "name": "inertia:middleware",
+      "description": "Create a new Inertia middleware",
+      "arguments": [
+        {
+          "name": "name",
+          "description": "The middleware class name",
+          "required": false,
+          "variadic": false,
+          "default": "HandleInertiaRequests"
+        }
+      ],
+      "options": [
+        {
+          "name": "force",
+          "description": "Overwrite an existing file",
+          "mode": "flag",
+          "default": false
+        }
+      ]
+    },
+    {
+      "name": "inertia:start-ssr",
+      "description": "Start the Inertia SSR server",
+      "arguments": [],
+      "options": [
+        {
+          "name": "runtime",
+          "description": "The runtime that runs the SSR bundle (node or bun)",
+          "mode": "value"
+        }
+      ]
+    },
+    {
+      "name": "inertia:stop-ssr",
+      "description": "Stop the Inertia SSR server",
+      "arguments": [],
+      "options": []
+    },
+    {
+      "name": "inertia:types",
+      "description": "Generate TypeScript types for the Inertia page props",
+      "arguments": [],
+      "options": [
+        {
+          "name": "output",
+          "description": "Where to write the page types",
+          "mode": "value"
+        }
+      ]
+    },
+    {
+      "name": "inspire",
+      "description": "Display an inspiring quote",
+      "arguments": [],
+      "options": []
+    },
+    {
+      "name": "install:api",
+      "description": "Create an API routes file and prepare the application for API authentication",
+      "arguments": [],
+      "options": [
+        {
+          "name": "force",
+          "description": "Overwrite any existing API routes file",
+          "mode": "flag",
+          "default": false
+        }
+      ]
+    },
+    {
+      "name": "key:generate",
+      "description": "Set the application key",
+      "arguments": [],
+      "options": [
+        {
+          "name": "show",
+          "description": "Display the key instead of modifying files",
+          "mode": "flag",
+          "default": false
+        },
+        {
+          "name": "force",
+          "description": "Force the operation to run when in production",
+          "mode": "flag",
+          "default": false
+        }
+      ]
+    },
+    {
+      "name": "list",
+      "description": "List commands",
+      "arguments": [
+        {
+          "name": "namespace",
+          "description": "Only list commands in this namespace",
+          "required": false,
+          "variadic": false
+        }
+      ],
+      "options": []
+    },
+    {
+      "name": "make:cast",
+      "description": "Create a new custom cast class",
+      "arguments": [
+        {
+          "name": "name",
+          "description": "",
+          "required": true,
+          "variadic": false
+        }
+      ],
+      "options": [
+        {
+          "name": "force",
+          "description": "",
+          "mode": "flag",
+          "default": false
+        }
+      ]
+    },
+    {
+      "name": "make:command",
+      "description": "Create a new Artisan command",
+      "arguments": [
+        {
+          "name": "name",
+          "description": "",
+          "required": true,
+          "variadic": false
+        }
+      ],
+      "options": [
+        {
+          "name": "command",
+          "description": "",
+          "mode": "value"
+        },
+        {
+          "name": "force",
+          "description": "",
+          "mode": "flag",
+          "default": false
+        }
+      ]
+    },
+    {
+      "name": "make:controller",
+      "description": "Create a new controller class",
+      "arguments": [
+        {
+          "name": "name",
+          "description": "",
+          "required": true,
+          "variadic": false
+        }
+      ],
+      "options": [
+        {
+          "name": "api",
+          "description": "Exclude the create and edit methods from the controller",
+          "mode": "flag",
+          "default": false
+        },
+        {
+          "name": "force",
+          "description": "Create the class even if the controller already exists",
+          "mode": "flag",
+          "default": false
+        },
+        {
+          "name": "invokable",
+          "shortcut": "i",
+          "description": "Generate a single method, invokable controller class",
+          "mode": "flag",
+          "default": false
+        },
+        {
+          "name": "model",
+          "shortcut": "m",
+          "description": "Generate a resource controller for the given model",
+          "mode": "value"
+        },
+        {
+          "name": "resource",
+          "shortcut": "r",
+          "description": "Generate a resource controller class",
+          "mode": "flag",
+          "default": false
+        },
+        {
+          "name": "requests",
+          "shortcut": "R",
+          "description": "Generate FormRequest classes for store and update",
+          "mode": "flag",
+          "default": false
+        }
+      ]
+    },
+    {
+      "name": "make:event",
+      "description": "Create a new event class",
+      "arguments": [
+        {
+          "name": "name",
+          "description": "",
+          "required": true,
+          "variadic": false
+        }
+      ],
+      "options": [
+        {
+          "name": "force",
+          "description": "",
+          "mode": "flag",
+          "default": false
+        }
+      ]
+    },
+    {
+      "name": "make:factory",
+      "description": "Create a new factory class",
+      "arguments": [
+        {
+          "name": "name",
+          "description": "",
+          "required": true,
+          "variadic": false
+        }
+      ],
+      "options": [
+        {
+          "name": "model",
+          "shortcut": "m",
+          "description": "The name of the model",
+          "mode": "value"
+        },
+        {
+          "name": "force",
+          "description": "",
+          "mode": "flag",
+          "default": false
+        }
+      ]
+    },
+    {
+      "name": "make:job",
+      "description": "Create a new job class",
+      "arguments": [
+        {
+          "name": "name",
+          "description": "",
+          "required": true,
+          "variadic": false
+        }
+      ],
+      "options": [
+        {
+          "name": "sync",
+          "description": "Indicates that the job should be synchronous",
+          "mode": "flag",
+          "default": false
+        },
+        {
+          "name": "force",
+          "description": "",
+          "mode": "flag",
+          "default": false
+        }
+      ]
+    },
+    {
+      "name": "make:listener",
+      "description": "Create a new event listener class",
+      "arguments": [
+        {
+          "name": "name",
+          "description": "",
+          "required": true,
+          "variadic": false
+        }
+      ],
+      "options": [
+        {
+          "name": "event",
+          "shortcut": "e",
+          "description": "The event class being listened for",
+          "mode": "value"
+        },
+        {
+          "name": "queued",
+          "description": "Indicates the event listener should be queued",
+          "mode": "flag",
+          "default": false
+        },
+        {
+          "name": "force",
+          "description": "",
+          "mode": "flag",
+          "default": false
+        }
+      ]
+    },
+    {
+      "name": "make:live",
+      "description": "Create a new Live component",
+      "arguments": [
+        {
+          "name": "name",
+          "description": "The component name, e.g. Posts/CreatePost",
+          "required": true,
+          "variadic": false
+        }
+      ],
+      "options": [
+        {
+          "name": "test",
+          "description": "Also create a test",
+          "mode": "flag",
+          "default": false
+        },
+        {
+          "name": "force",
+          "description": "Overwrite existing files",
+          "mode": "flag",
+          "default": false
+        }
+      ]
+    },
+    {
+      "name": "make:mail",
+      "description": "Create a new mailable class",
+      "arguments": [
+        {
+          "name": "name",
+          "description": "",
+          "required": true,
+          "variadic": false
+        }
+      ],
+      "options": [
+        {
+          "name": "force",
+          "description": "Create the class even if the mailable already exists",
+          "mode": "flag",
+          "default": false
+        },
+        {
+          "name": "view",
+          "description": "The view the mailable renders, as a dotted name (default: mail.<name>)",
+          "mode": "value"
+        }
+      ]
+    },
+    {
+      "name": "make:middleware",
+      "description": "Create a new middleware class",
+      "arguments": [
+        {
+          "name": "name",
+          "description": "",
+          "required": true,
+          "variadic": false
+        }
+      ],
+      "options": [
+        {
+          "name": "force",
+          "description": "",
+          "mode": "flag",
+          "default": false
+        }
+      ]
+    },
+    {
+      "name": "make:migration",
+      "description": "Create a new migration file",
+      "arguments": [
+        {
+          "name": "name",
+          "description": "The name of the migration",
+          "required": true,
+          "variadic": false
+        }
+      ],
+      "options": [
+        {
+          "name": "create",
+          "description": "The table to be created",
+          "mode": "value"
+        },
+        {
+          "name": "table",
+          "description": "The table to migrate",
+          "mode": "value"
+        },
+        {
+          "name": "path",
+          "description": "The location where the migration file should be created",
+          "mode": "value"
+        }
+      ]
+    },
+    {
+      "name": "make:model",
+      "description": "Create a new model class",
+      "arguments": [
+        {
+          "name": "name",
+          "description": "",
+          "required": true,
+          "variadic": false
+        }
+      ],
+      "options": [
+        {
+          "name": "all",
+          "shortcut": "a",
+          "description": "Generate a migration, seeder, factory, policy, resource controller, and form request classes for the model",
+          "mode": "flag",
+          "default": false
+        },
+        {
+          "name": "controller",
+          "shortcut": "c",
+          "description": "Create a new controller for the model",
+          "mode": "flag",
+          "default": false
+        },
+        {
+          "name": "factory",
+          "shortcut": "f",
+          "description": "Create a new factory for the model",
+          "mode": "flag",
+          "default": false
+        },
+        {
+          "name": "force",
+          "description": "Create the class even if the model already exists",
+          "mode": "flag",
+          "default": false
+        },
+        {
+          "name": "migration",
+          "shortcut": "m",
+          "description": "Create a new migration file for the model",
+          "mode": "flag",
+          "default": false
+        },
+        {
+          "name": "policy",
+          "description": "Create a new policy for the model",
+          "mode": "flag",
+          "default": false
+        },
+        {
+          "name": "seed",
+          "shortcut": "s",
+          "description": "Create a new seeder for the model",
+          "mode": "flag",
+          "default": false
+        },
+        {
+          "name": "resource",
+          "shortcut": "r",
+          "description": "Indicates if the generated controller should be a resource controller",
+          "mode": "flag",
+          "default": false
+        },
+        {
+          "name": "api",
+          "description": "Indicates if the generated controller should be an API resource controller",
+          "mode": "flag",
+          "default": false
+        },
+        {
+          "name": "requests",
+          "shortcut": "R",
+          "description": "Create new form request classes and use them in the resource controller",
+          "mode": "flag",
+          "default": false
+        }
+      ]
+    },
+    {
+      "name": "make:notification",
+      "description": "Create a new notification class",
+      "arguments": [
+        {
+          "name": "name",
+          "description": "",
+          "required": true,
+          "variadic": false
+        }
+      ],
+      "options": [
+        {
+          "name": "force",
+          "description": "",
+          "mode": "flag",
+          "default": false
+        }
+      ]
+    },
+    {
+      "name": "make:observer",
+      "description": "Create a new observer class",
+      "arguments": [
+        {
+          "name": "name",
+          "description": "",
+          "required": true,
+          "variadic": false
+        }
+      ],
+      "options": [
+        {
+          "name": "force",
+          "description": "",
+          "mode": "flag",
+          "default": false
+        }
+      ]
+    },
+    {
+      "name": "make:policy",
+      "description": "Create a new policy class",
+      "arguments": [
+        {
+          "name": "name",
+          "description": "",
+          "required": true,
+          "variadic": false
+        }
+      ],
+      "options": [
+        {
+          "name": "model",
+          "shortcut": "m",
+          "description": "The model that the policy applies to",
+          "mode": "value"
+        },
+        {
+          "name": "force",
+          "description": "Create the class even if the policy already exists",
+          "mode": "flag",
+          "default": false
+        }
+      ]
+    },
+    {
+      "name": "make:provider",
+      "description": "Create a new service provider class",
+      "arguments": [
+        {
+          "name": "name",
+          "description": "",
+          "required": true,
+          "variadic": false
+        }
+      ],
+      "options": [
+        {
+          "name": "force",
+          "description": "",
+          "mode": "flag",
+          "default": false
+        }
+      ]
+    },
+    {
+      "name": "make:request",
+      "description": "Create a new form request class",
+      "arguments": [
+        {
+          "name": "name",
+          "description": "",
+          "required": true,
+          "variadic": false
+        }
+      ],
+      "options": [
+        {
+          "name": "force",
+          "description": "",
+          "mode": "flag",
+          "default": false
+        }
+      ]
+    },
+    {
+      "name": "make:resource",
+      "description": "Create a new resource transformer class",
+      "arguments": [
+        {
+          "name": "name",
+          "description": "",
+          "required": true,
+          "variadic": false
+        }
+      ],
+      "options": [
+        {
+          "name": "collection",
+          "description": "",
+          "mode": "flag",
+          "default": false
+        },
+        {
+          "name": "force",
+          "description": "",
+          "mode": "flag",
+          "default": false
+        }
+      ]
+    },
+    {
+      "name": "make:rule",
+      "description": "Create a new validation rule",
+      "arguments": [
+        {
+          "name": "name",
+          "description": "",
+          "required": true,
+          "variadic": false
+        }
+      ],
+      "options": [
+        {
+          "name": "force",
+          "description": "",
+          "mode": "flag",
+          "default": false
+        }
+      ]
+    },
+    {
+      "name": "make:seeder",
+      "description": "Create a new seeder class",
+      "arguments": [
+        {
+          "name": "name",
+          "description": "",
+          "required": true,
+          "variadic": false
+        }
+      ],
+      "options": [
+        {
+          "name": "force",
+          "description": "",
+          "mode": "flag",
+          "default": false
+        }
+      ]
+    },
+    {
+      "name": "make:test",
+      "description": "Create a new test class",
+      "arguments": [
+        {
+          "name": "name",
+          "description": "",
+          "required": true,
+          "variadic": false
+        }
+      ],
+      "options": [
+        {
+          "name": "unit",
+          "description": "",
+          "mode": "flag",
+          "default": false
+        },
+        {
+          "name": "force",
+          "description": "",
+          "mode": "flag",
+          "default": false
+        }
+      ]
+    },
+    {
+      "name": "migrate",
+      "description": "Run the database migrations",
+      "arguments": [],
+      "options": [
+        {
+          "name": "database",
+          "description": "",
+          "mode": "value"
+        },
+        {
+          "name": "force",
+          "description": "",
+          "mode": "flag",
+          "default": false
+        },
+        {
+          "name": "path",
+          "description": "",
+          "mode": "array",
+          "default": []
+        },
+        {
+          "name": "seed",
+          "description": "",
+          "mode": "flag",
+          "default": false
+        },
+        {
+          "name": "seeder",
+          "description": "",
+          "mode": "value"
+        },
+        {
+          "name": "step",
+          "description": "",
+          "mode": "flag",
+          "default": false
+        }
+      ]
+    },
+    {
+      "name": "migrate:fresh",
+      "description": "Drop all tables and re-run all migrations",
+      "arguments": [],
+      "options": [
+        {
+          "name": "database",
+          "description": "",
+          "mode": "value"
+        },
+        {
+          "name": "force",
+          "description": "",
+          "mode": "flag",
+          "default": false
+        },
+        {
+          "name": "path",
+          "description": "",
+          "mode": "array",
+          "default": []
+        },
+        {
+          "name": "seed",
+          "description": "",
+          "mode": "flag",
+          "default": false
+        },
+        {
+          "name": "seeder",
+          "description": "",
+          "mode": "value"
+        }
+      ]
+    },
+    {
+      "name": "migrate:install",
+      "description": "Create the migration repository",
+      "arguments": [],
+      "options": [
+        {
+          "name": "database",
+          "description": "",
+          "mode": "value"
+        }
+      ]
+    },
+    {
+      "name": "migrate:refresh",
+      "description": "Reset and re-run all migrations",
+      "arguments": [],
+      "options": [
+        {
+          "name": "database",
+          "description": "",
+          "mode": "value"
+        },
+        {
+          "name": "force",
+          "description": "",
+          "mode": "flag",
+          "default": false
+        },
+        {
+          "name": "path",
+          "description": "",
+          "mode": "array",
+          "default": []
+        },
+        {
+          "name": "seed",
+          "description": "",
+          "mode": "flag",
+          "default": false
+        },
+        {
+          "name": "seeder",
+          "description": "",
+          "mode": "value"
+        },
+        {
+          "name": "step",
+          "description": "",
+          "mode": "value",
+          "default": "0"
+        }
+      ]
+    },
+    {
+      "name": "migrate:reset",
+      "description": "Rollback all database migrations",
+      "arguments": [],
+      "options": [
+        {
+          "name": "database",
+          "description": "",
+          "mode": "value"
+        },
+        {
+          "name": "force",
+          "description": "",
+          "mode": "flag",
+          "default": false
+        },
+        {
+          "name": "path",
+          "description": "",
+          "mode": "array",
+          "default": []
+        }
+      ]
+    },
+    {
+      "name": "migrate:rollback",
+      "description": "Rollback the last database migration",
+      "arguments": [],
+      "options": [
+        {
+          "name": "database",
+          "description": "",
+          "mode": "value"
+        },
+        {
+          "name": "force",
+          "description": "",
+          "mode": "flag",
+          "default": false
+        },
+        {
+          "name": "path",
+          "description": "",
+          "mode": "array",
+          "default": []
+        },
+        {
+          "name": "step",
+          "description": "",
+          "mode": "value",
+          "default": "0"
+        },
+        {
+          "name": "batch",
+          "description": "",
+          "mode": "value",
+          "default": "0"
+        }
+      ]
+    },
+    {
+      "name": "migrate:status",
+      "description": "Show the status of each migration",
+      "arguments": [],
+      "options": [
+        {
+          "name": "database",
+          "description": "",
+          "mode": "value"
+        },
+        {
+          "name": "path",
+          "description": "",
+          "mode": "array",
+          "default": []
+        }
+      ]
+    },
+    {
+      "name": "model:types",
+      "description": "Generate TypeScript types for the application's models",
+      "arguments": [],
+      "options": []
+    },
+    {
+      "name": "queue:clear",
+      "description": "Delete all of the jobs from the specified queue",
+      "arguments": [
+        {
+          "name": "connection",
+          "description": "The name of the queue connection to clear",
+          "required": false,
+          "variadic": false
+        }
+      ],
+      "options": [
+        {
+          "name": "queue",
+          "description": "The name of the queue to clear",
+          "mode": "value"
+        },
+        {
+          "name": "force",
+          "description": "Force the operation to run when in production",
+          "mode": "flag",
+          "default": false
+        }
+      ]
+    },
+    {
+      "name": "queue:failed",
+      "description": "List all of the failed queue jobs",
+      "arguments": [],
+      "options": []
+    },
+    {
+      "name": "queue:flush",
+      "description": "Flush all of the failed queue jobs",
+      "arguments": [],
+      "options": []
+    },
+    {
+      "name": "queue:forget",
+      "description": "Delete a failed queue job",
+      "arguments": [
+        {
+          "name": "id",
+          "description": "The ID of the failed job",
+          "required": true,
+          "variadic": false
+        }
+      ],
+      "options": []
+    },
+    {
+      "name": "queue:listen",
+      "description": "Listen to a given queue",
+      "arguments": [
+        {
+          "name": "connection",
+          "description": "The name of connection",
+          "required": false,
+          "variadic": false
+        }
+      ],
+      "options": [
+        {
+          "name": "name",
+          "description": "The name of the worker",
+          "mode": "value",
+          "default": "default"
+        },
+        {
+          "name": "backoff",
+          "description": "The number of seconds to wait before retrying a job that encountered an uncaught exception",
+          "mode": "value",
+          "default": "0"
+        },
+        {
+          "name": "memory",
+          "description": "The memory limit in megabytes, measured as V8 heap in use (a Node app on tsx uses about 115 MB at idle)",
+          "mode": "value",
+          "default": "512"
+        },
+        {
+          "name": "queue",
+          "description": "The queue to listen on",
+          "mode": "value"
+        },
+        {
+          "name": "sleep",
+          "description": "Number of seconds to sleep when no job is available",
+          "mode": "value",
+          "default": "3"
+        },
+        {
+          "name": "rest",
+          "description": "Number of seconds to rest between jobs",
+          "mode": "value",
+          "default": "0"
+        },
+        {
+          "name": "timeout",
+          "description": "The number of seconds a child process can run",
+          "mode": "value",
+          "default": "60"
+        },
+        {
+          "name": "tries",
+          "description": "Number of times to attempt a job before logging it failed",
+          "mode": "value",
+          "default": "1"
+        },
+        {
+          "name": "stop-when-empty",
+          "description": "Stop when the queue is empty",
+          "mode": "flag",
+          "default": false
+        }
+      ]
+    },
+    {
+      "name": "queue:restart",
+      "description": "Restart queue worker daemons after their current job",
+      "arguments": [],
+      "options": []
+    },
+    {
+      "name": "queue:retry",
+      "description": "Retry a failed queue job",
+      "arguments": [
+        {
+          "name": "id",
+          "description": "The ID of the failed job or \"all\" to retry all jobs",
+          "required": false,
+          "variadic": true
+        }
+      ],
+      "options": [
+        {
+          "name": "queue",
+          "description": "Retry all of the failed jobs for the specified queue",
+          "mode": "value"
+        }
+      ]
+    },
+    {
+      "name": "queue:work",
+      "description": "Start processing jobs on the queue as a daemon",
+      "arguments": [
+        {
+          "name": "connection",
+          "description": "The name of the queue connection to work",
+          "required": false,
+          "variadic": false
+        }
+      ],
+      "options": [
+        {
+          "name": "name",
+          "description": "The name of the worker",
+          "mode": "value",
+          "default": "default"
+        },
+        {
+          "name": "queue",
+          "description": "The names of the queues to work",
+          "mode": "value"
+        },
+        {
+          "name": "once",
+          "description": "Only process the next job on the queue",
+          "mode": "flag",
+          "default": false
+        },
+        {
+          "name": "stop-when-empty",
+          "description": "Stop when the queue is empty",
+          "mode": "flag",
+          "default": false
+        },
+        {
+          "name": "backoff",
+          "description": "Seconds to wait before retrying a job that failed",
+          "mode": "value",
+          "default": "0"
+        },
+        {
+          "name": "max-jobs",
+          "description": "The number of jobs to process before stopping",
+          "mode": "value",
+          "default": "0"
+        },
+        {
+          "name": "max-time",
+          "description": "The maximum number of seconds the worker should run",
+          "mode": "value",
+          "default": "0"
+        },
+        {
+          "name": "memory",
+          "description": "The memory limit in megabytes, measured as V8 heap in use (a Node app on tsx uses about 115 MB at idle)",
+          "mode": "value",
+          "default": "512"
+        },
+        {
+          "name": "sleep",
+          "description": "Seconds to sleep when no job is available",
+          "mode": "value",
+          "default": "3"
+        },
+        {
+          "name": "rest",
+          "description": "Seconds to rest between jobs",
+          "mode": "value",
+          "default": "0"
+        },
+        {
+          "name": "timeout",
+          "description": "The number of seconds a child process can run",
+          "mode": "value",
+          "default": "60"
+        },
+        {
+          "name": "tries",
+          "description": "Number of times to attempt a job before logging it failed",
+          "mode": "value",
+          "default": "1"
+        }
+      ]
+    },
+    {
+      "name": "route:list",
+      "description": "List all registered routes",
+      "arguments": [],
+      "options": [
+        {
+          "name": "method",
+          "description": "Filter the routes by method",
+          "mode": "value"
+        },
+        {
+          "name": "name",
+          "description": "Filter the routes by name",
+          "mode": "value"
+        },
+        {
+          "name": "path",
+          "description": "Only show routes matching the given path pattern",
+          "mode": "value"
+        },
+        {
+          "name": "except-path",
+          "description": "Do not display the routes matching the given path pattern",
+          "mode": "value"
+        },
+        {
+          "name": "reverse",
+          "description": "Reverse the ordering of the routes",
+          "mode": "flag",
+          "default": false
+        },
+        {
+          "name": "json",
+          "description": "Output the route list as JSON",
+          "mode": "flag",
+          "default": false
+        }
+      ]
+    },
+    {
+      "name": "route:types",
+      "description": "Generate the route table and route name types for the frontend",
+      "arguments": [],
+      "options": [
+        {
+          "name": "output",
+          "description": "Where to write the route module",
+          "mode": "value"
+        },
+        {
+          "name": "server",
+          "description": "Where to write the server route name types",
+          "mode": "value"
+        }
+      ]
+    },
+    {
+      "name": "schedule:clear-cache",
+      "description": "Delete the cached mutex files created by scheduler",
+      "arguments": [],
+      "options": []
+    },
+    {
+      "name": "schedule:interrupt",
+      "description": "Interrupt the current schedule run",
+      "arguments": [],
+      "options": []
+    },
+    {
+      "name": "schedule:list",
+      "description": "List the scheduled commands",
+      "arguments": [],
+      "options": []
+    },
+    {
+      "name": "schedule:run",
+      "description": "Run the scheduled commands",
+      "arguments": [],
+      "options": []
+    },
+    {
+      "name": "schedule:work",
+      "description": "Start the schedule worker",
+      "arguments": [],
+      "options": []
+    },
+    {
+      "name": "serve",
+      "description": "Serve the application on the Oriel development server",
+      "arguments": [],
+      "options": [
+        {
+          "name": "host",
+          "description": "The host address to serve the application on",
+          "mode": "value",
+          "default": "127.0.0.1"
+        },
+        {
+          "name": "port",
+          "description": "The port to serve the application on",
+          "mode": "value"
+        },
+        {
+          "name": "watch",
+          "description": "Automatically restart the server when the application is modified",
+          "mode": "flag",
+          "default": false
+        }
+      ]
+    },
+    {
+      "name": "storage:link",
+      "description": "Create the symbolic links configured for the application",
+      "arguments": [],
+      "options": [
+        {
+          "name": "relative",
+          "description": "Create the symbolic link using relative paths",
+          "mode": "flag",
+          "default": false
+        },
+        {
+          "name": "force",
+          "description": "Recreate an existing symbolic link",
+          "mode": "flag",
+          "default": false
+        }
+      ]
+    },
+    {
+      "name": "test",
+      "description": "Run the test suite",
+      "arguments": [
+        {
+          "name": "args",
+          "description": "",
+          "required": false,
+          "variadic": true
+        }
+      ],
+      "options": [
+        {
+          "name": "filter",
+          "description": "",
+          "mode": "value"
+        }
+      ]
+    },
+    {
+      "name": "tinker",
+      "description": "Interact with your application",
+      "arguments": [],
+      "options": []
+    }
+  ],
+  "routes": [
+    {
+      "method": "GET|HEAD",
+      "uri": "/",
+      "name": "home",
+      "action": "Closure",
+      "middleware": [
+        "web"
+      ]
+    },
+    {
+      "method": "GET|HEAD",
+      "uri": "dashboard",
+      "name": "dashboard",
+      "action": "Closure",
+      "middleware": [
+        "web",
+        "auth",
+        "verified"
+      ]
+    },
+    {
+      "method": "POST",
+      "uri": "email/verification-notification",
+      "name": "verification.send",
+      "action": "EmailVerificationNotificationController@store",
+      "middleware": [
+        "web",
+        "auth",
+        "throttle:6,1"
+      ]
+    },
+    {
+      "method": "GET|HEAD",
+      "uri": "forgot-password",
+      "name": "password.request",
+      "action": "PasswordResetLinkController@create",
+      "middleware": [
+        "web",
+        "guest"
+      ]
+    },
+    {
+      "method": "POST",
+      "uri": "forgot-password",
+      "name": "password.email",
+      "action": "PasswordResetLinkController@store",
+      "middleware": [
+        "web",
+        "guest"
+      ]
+    },
+    {
+      "method": "GET|HEAD",
+      "uri": "login",
+      "name": "login",
+      "action": "AuthenticatedSessionController@create",
+      "middleware": [
+        "web",
+        "guest"
+      ]
+    },
+    {
+      "method": "POST",
+      "uri": "login",
+      "name": null,
+      "action": "AuthenticatedSessionController@store",
+      "middleware": [
+        "web",
+        "guest"
+      ]
+    },
+    {
+      "method": "POST",
+      "uri": "logout",
+      "name": "logout",
+      "action": "AuthenticatedSessionController@destroy",
+      "middleware": [
+        "web",
+        "auth"
+      ]
+    },
+    {
+      "method": "GET|HEAD",
+      "uri": "oriel/live/preview-file/{filename}",
+      "name": "live.preview-file",
+      "action": "Closure",
+      "middleware": [
+        "web"
+      ]
+    },
+    {
+      "method": "POST",
+      "uri": "oriel/live/update",
+      "name": "live.update",
+      "action": "Closure",
+      "middleware": [
+        "web"
+      ]
+    },
+    {
+      "method": "POST",
+      "uri": "oriel/live/upload-file",
+      "name": "live.upload-file",
+      "action": "Closure",
+      "middleware": [
+        "web",
+        "throttle:60,1"
+      ]
+    },
+    {
+      "method": "GET|HEAD",
+      "uri": "posts",
+      "name": "posts.index",
+      "action": "PostController@index",
+      "middleware": [
+        "web"
+      ]
+    },
+    {
+      "method": "GET|HEAD",
+      "uri": "posts/{post}",
+      "name": "posts.show",
+      "action": "PostController@show",
+      "middleware": [
+        "web",
+        "auth"
+      ]
+    },
+    {
+      "method": "GET|HEAD",
+      "uri": "register",
+      "name": "register",
+      "action": "RegisteredUserController@create",
+      "middleware": [
+        "web",
+        "guest"
+      ]
+    },
+    {
+      "method": "POST",
+      "uri": "register",
+      "name": null,
+      "action": "RegisteredUserController@store",
+      "middleware": [
+        "web",
+        "guest"
+      ]
+    },
+    {
+      "method": "POST",
+      "uri": "reset-password",
+      "name": "password.store",
+      "action": "NewPasswordController@store",
+      "middleware": [
+        "web",
+        "guest"
+      ]
+    },
+    {
+      "method": "GET|HEAD",
+      "uri": "reset-password/{token}",
+      "name": "password.reset",
+      "action": "NewPasswordController@create",
+      "middleware": [
+        "web",
+        "guest"
+      ]
+    },
+    {
+      "method": "GET|HEAD|POST|PUT|PATCH|DELETE|OPTIONS",
+      "uri": "settings",
+      "name": null,
+      "action": "Closure",
+      "middleware": [
+        "web",
+        "auth"
+      ]
+    },
+    {
+      "method": "GET|HEAD",
+      "uri": "settings/appearance",
+      "name": "appearance.edit",
+      "action": "Closure",
+      "middleware": [
+        "web",
+        "auth"
+      ]
+    },
+    {
+      "method": "GET|HEAD",
+      "uri": "settings/password",
+      "name": "password.edit",
+      "action": "PasswordController@edit",
+      "middleware": [
+        "web",
+        "auth"
+      ]
+    },
+    {
+      "method": "PUT",
+      "uri": "settings/password",
+      "name": "password.update",
+      "action": "PasswordController@update",
+      "middleware": [
+        "web",
+        "auth",
+        "throttle:6,1"
+      ]
+    },
+    {
+      "method": "GET|HEAD",
+      "uri": "settings/profile",
+      "name": "profile.edit",
+      "action": "ProfileController@edit",
+      "middleware": [
+        "web",
+        "auth"
+      ]
+    },
+    {
+      "method": "PATCH",
+      "uri": "settings/profile",
+      "name": "profile.update",
+      "action": "ProfileController@update",
+      "middleware": [
+        "web",
+        "auth"
+      ]
+    },
+    {
+      "method": "DELETE",
+      "uri": "settings/profile",
+      "name": "profile.destroy",
+      "action": "ProfileController@destroy",
+      "middleware": [
+        "web",
+        "auth"
+      ]
+    },
+    {
+      "method": "GET|HEAD",
+      "uri": "up",
+      "name": null,
+      "action": "Closure",
+      "middleware": []
+    },
+    {
+      "method": "GET|HEAD",
+      "uri": "verify-email",
+      "name": "verification.notice",
+      "action": "Closure",
+      "middleware": [
+        "web",
+        "auth"
+      ]
+    },
+    {
+      "method": "GET|HEAD",
+      "uri": "verify-email/{id}/{hash}",
+      "name": "verification.verify",
+      "action": "Closure",
+      "middleware": [
+        "web",
+        "auth",
+        "signed",
+        "throttle:6,1"
+      ]
+    }
+  ],
+  "config": [
+    {
+      "key": "app.cipher",
+      "type": "string",
+      "file": "config/app.ts",
+      "value": "AES-256-GCM"
+    },
+    {
+      "key": "app.debug",
+      "type": "boolean",
+      "file": "config/app.ts",
+      "value": true
+    },
+    {
+      "key": "app.env",
+      "type": "string",
+      "file": "config/app.ts",
+      "value": "local"
+    },
+    {
+      "key": "app.key",
+      "type": "string",
+      "file": "config/app.ts"
+    },
+    {
+      "key": "app.locale",
+      "type": "string",
+      "file": "config/app.ts",
+      "value": "en"
+    },
+    {
+      "key": "app.name",
+      "type": "string",
+      "file": "config/app.ts",
+      "value": "app"
+    },
+    {
+      "key": "app.previous_keys",
+      "type": "array",
+      "file": "config/app.ts"
+    },
+    {
+      "key": "app.timezone",
+      "type": "string",
+      "file": "config/app.ts",
+      "value": "UTC"
+    },
+    {
+      "key": "app.url",
+      "type": "string",
+      "file": "config/app.ts",
+      "value": "http://localhost:8000"
+    },
+    {
+      "key": "auth.defaults.guard",
+      "type": "string",
+      "file": "config/auth.ts",
+      "value": "web"
+    },
+    {
+      "key": "auth.defaults.passwords",
+      "type": "string",
+      "file": "config/auth.ts"
+    },
+    {
+      "key": "auth.guards.token.driver",
+      "type": "string",
+      "file": "config/auth.ts"
+    },
+    {
+      "key": "auth.guards.token.expiration",
+      "type": "null",
+      "file": "config/auth.ts"
+    },
+    {
+      "key": "auth.guards.token.provider",
+      "type": "string",
+      "file": "config/auth.ts"
+    },
+    {
+      "key": "auth.guards.web.driver",
+      "type": "string",
+      "file": "config/auth.ts",
+      "value": "session"
+    },
+    {
+      "key": "auth.guards.web.provider",
+      "type": "string",
+      "file": "config/auth.ts",
+      "value": "users"
+    },
+    {
+      "key": "auth.password_timeout",
+      "type": "number",
+      "file": "config/auth.ts"
+    },
+    {
+      "key": "auth.passwords.users.expire",
+      "type": "number",
+      "file": "config/auth.ts"
+    },
+    {
+      "key": "auth.passwords.users.provider",
+      "type": "string",
+      "file": "config/auth.ts"
+    },
+    {
+      "key": "auth.passwords.users.table",
+      "type": "string",
+      "file": "config/auth.ts"
+    },
+    {
+      "key": "auth.passwords.users.throttle",
+      "type": "number",
+      "file": "config/auth.ts"
+    },
+    {
+      "key": "auth.providers.users.driver",
+      "type": "string",
+      "file": "config/auth.ts",
+      "value": "eloquent"
+    },
+    {
+      "key": "auth.providers.users.model",
+      "type": "function",
+      "file": "config/auth.ts"
+    },
+    {
+      "key": "cache.default",
+      "type": "string",
+      "file": "config/cache.ts",
+      "value": "database"
+    },
+    {
+      "key": "cache.prefix",
+      "type": "string",
+      "file": "config/cache.ts",
+      "value": "app_cache_"
+    },
+    {
+      "key": "cache.stores.array.driver",
+      "type": "string",
+      "file": "config/cache.ts",
+      "value": "array"
+    },
+    {
+      "key": "cache.stores.database.driver",
+      "type": "string",
+      "file": "config/cache.ts",
+      "value": "database"
+    },
+    {
+      "key": "cache.stores.database.lockTable",
+      "type": "string",
+      "file": "config/cache.ts",
+      "value": "cache_locks"
+    },
+    {
+      "key": "cache.stores.database.table",
+      "type": "string",
+      "file": "config/cache.ts",
+      "value": "cache"
+    },
+    {
+      "key": "cache.stores.file.driver",
+      "type": "string",
+      "file": "config/cache.ts",
+      "value": "file"
+    },
+    {
+      "key": "cache.stores.file.path",
+      "type": "string",
+      "file": "config/cache.ts",
+      "value": "/app/storage/framework/cache/data"
+    },
+    {
+      "key": "cache.stores.redis.connection",
+      "type": "string",
+      "file": "config/cache.ts",
+      "value": "cache"
+    },
+    {
+      "key": "cache.stores.redis.driver",
+      "type": "string",
+      "file": "config/cache.ts",
+      "value": "redis"
+    },
+    {
+      "key": "console.stubs",
+      "type": "object",
+      "file": null
+    },
+    {
+      "key": "database.connections.mysql.database",
+      "type": "string",
+      "file": "config/database.ts",
+      "value": "oriel"
+    },
+    {
+      "key": "database.connections.mysql.driver",
+      "type": "string",
+      "file": "config/database.ts",
+      "value": "mysql"
+    },
+    {
+      "key": "database.connections.mysql.host",
+      "type": "string",
+      "file": "config/database.ts",
+      "value": "127.0.0.1"
+    },
+    {
+      "key": "database.connections.mysql.password",
+      "type": "string",
+      "file": "config/database.ts"
+    },
+    {
+      "key": "database.connections.mysql.port",
+      "type": "number",
+      "file": "config/database.ts",
+      "value": 3306
+    },
+    {
+      "key": "database.connections.mysql.url",
+      "type": "undefined",
+      "file": "config/database.ts"
+    },
+    {
+      "key": "database.connections.mysql.username",
+      "type": "string",
+      "file": "config/database.ts",
+      "value": "root"
+    },
+    {
+      "key": "database.connections.pgsql.database",
+      "type": "string",
+      "file": "config/database.ts",
+      "value": "oriel"
+    },
+    {
+      "key": "database.connections.pgsql.driver",
+      "type": "string",
+      "file": "config/database.ts",
+      "value": "pgsql"
+    },
+    {
+      "key": "database.connections.pgsql.host",
+      "type": "string",
+      "file": "config/database.ts",
+      "value": "127.0.0.1"
+    },
+    {
+      "key": "database.connections.pgsql.password",
+      "type": "string",
+      "file": "config/database.ts"
+    },
+    {
+      "key": "database.connections.pgsql.port",
+      "type": "number",
+      "file": "config/database.ts",
+      "value": 5432
+    },
+    {
+      "key": "database.connections.pgsql.url",
+      "type": "undefined",
+      "file": "config/database.ts"
+    },
+    {
+      "key": "database.connections.pgsql.username",
+      "type": "string",
+      "file": "config/database.ts",
+      "value": "root"
+    },
+    {
+      "key": "database.connections.sqlite.database",
+      "type": "string",
+      "file": "config/database.ts",
+      "value": "/app/database/database.sqlite"
+    },
+    {
+      "key": "database.connections.sqlite.driver",
+      "type": "string",
+      "file": "config/database.ts",
+      "value": "sqlite"
+    },
+    {
+      "key": "database.connections.sqlite.foreign_key_constraints",
+      "type": "boolean",
+      "file": "config/database.ts"
+    },
+    {
+      "key": "database.connections.sqlite.prefix",
+      "type": "string",
+      "file": "config/database.ts",
+      "value": ""
+    },
+    {
+      "key": "database.connections.sqlite.url",
+      "type": "undefined",
+      "file": "config/database.ts"
+    },
+    {
+      "key": "database.default",
+      "type": "string",
+      "file": "config/database.ts",
+      "value": "sqlite"
+    },
+    {
+      "key": "database.migrations.table",
+      "type": "string",
+      "file": "config/database.ts",
+      "value": "migrations"
+    },
+    {
+      "key": "database.redis.cache.db",
+      "type": "number",
+      "file": "config/database.ts",
+      "value": 1
+    },
+    {
+      "key": "database.redis.cache.host",
+      "type": "string",
+      "file": "config/database.ts",
+      "value": "127.0.0.1"
+    },
+    {
+      "key": "database.redis.cache.password",
+      "type": "null",
+      "file": "config/database.ts"
+    },
+    {
+      "key": "database.redis.cache.port",
+      "type": "number",
+      "file": "config/database.ts",
+      "value": 6379
+    },
+    {
+      "key": "database.redis.cache.url",
+      "type": "undefined",
+      "file": "config/database.ts"
+    },
+    {
+      "key": "database.redis.client",
+      "type": "string",
+      "file": "config/database.ts",
+      "value": "ioredis"
+    },
+    {
+      "key": "database.redis.default.db",
+      "type": "number",
+      "file": "config/database.ts",
+      "value": 0
+    },
+    {
+      "key": "database.redis.default.host",
+      "type": "string",
+      "file": "config/database.ts",
+      "value": "127.0.0.1"
+    },
+    {
+      "key": "database.redis.default.password",
+      "type": "null",
+      "file": "config/database.ts"
+    },
+    {
+      "key": "database.redis.default.port",
+      "type": "number",
+      "file": "config/database.ts",
+      "value": 6379
+    },
+    {
+      "key": "database.redis.default.url",
+      "type": "undefined",
+      "file": "config/database.ts"
+    },
+    {
+      "key": "events.discover",
+      "type": "boolean",
+      "file": null,
+      "value": true
+    },
+    {
+      "key": "events.listen",
+      "type": "array",
+      "file": null
+    },
+    {
+      "key": "filesystems.default",
+      "type": "string",
+      "file": "config/filesystems.ts",
+      "value": "local"
+    },
+    {
+      "key": "filesystems.disks.local.driver",
+      "type": "string",
+      "file": "config/filesystems.ts",
+      "value": "local"
+    },
+    {
+      "key": "filesystems.disks.local.root",
+      "type": "string",
+      "file": "config/filesystems.ts",
+      "value": "/app/storage/app/private"
+    },
+    {
+      "key": "filesystems.disks.public.driver",
+      "type": "string",
+      "file": "config/filesystems.ts",
+      "value": "local"
+    },
+    {
+      "key": "filesystems.disks.public.root",
+      "type": "string",
+      "file": "config/filesystems.ts",
+      "value": "/app/storage/app/public"
+    },
+    {
+      "key": "filesystems.disks.public.url",
+      "type": "string",
+      "file": "config/filesystems.ts",
+      "value": "http://localhost:8000/storage"
+    },
+    {
+      "key": "filesystems.disks.public.visibility",
+      "type": "string",
+      "file": "config/filesystems.ts",
+      "value": "public"
+    },
+    {
+      "key": "filesystems.disks.s3.bucket",
+      "type": "undefined",
+      "file": "config/filesystems.ts"
+    },
+    {
+      "key": "filesystems.disks.s3.driver",
+      "type": "string",
+      "file": "config/filesystems.ts",
+      "value": "s3"
+    },
+    {
+      "key": "filesystems.disks.s3.endpoint",
+      "type": "undefined",
+      "file": "config/filesystems.ts"
+    },
+    {
+      "key": "filesystems.disks.s3.key",
+      "type": "undefined",
+      "file": "config/filesystems.ts"
+    },
+    {
+      "key": "filesystems.disks.s3.region",
+      "type": "undefined",
+      "file": "config/filesystems.ts"
+    },
+    {
+      "key": "filesystems.disks.s3.secret",
+      "type": "undefined",
+      "file": "config/filesystems.ts"
+    },
+    {
+      "key": "filesystems.disks.s3.url",
+      "type": "undefined",
+      "file": "config/filesystems.ts"
+    },
+    {
+      "key": "filesystems.disks.s3.usePathStyleEndpoint",
+      "type": "boolean",
+      "file": "config/filesystems.ts",
+      "value": false
+    },
+    {
+      "key": "filesystems.links./app/public/storage",
+      "type": "string",
+      "file": "config/filesystems.ts"
+    },
+    {
+      "key": "hashing.argon.memory",
+      "type": "number",
+      "file": "config/hashing.ts",
+      "value": 65536
+    },
+    {
+      "key": "hashing.argon.threads",
+      "type": "number",
+      "file": "config/hashing.ts",
+      "value": 1
+    },
+    {
+      "key": "hashing.argon.time",
+      "type": "number",
+      "file": "config/hashing.ts",
+      "value": 4
+    },
+    {
+      "key": "hashing.argon.verify",
+      "type": "boolean",
+      "file": "config/hashing.ts",
+      "value": true
+    },
+    {
+      "key": "hashing.bcrypt.rounds",
+      "type": "number",
+      "file": "config/hashing.ts",
+      "value": 12
+    },
+    {
+      "key": "hashing.bcrypt.verify",
+      "type": "boolean",
+      "file": "config/hashing.ts",
+      "value": true
+    },
+    {
+      "key": "hashing.driver",
+      "type": "string",
+      "file": "config/hashing.ts",
+      "value": "bcrypt"
+    },
+    {
+      "key": "hashing.rehash_on_login",
+      "type": "boolean",
+      "file": "config/hashing.ts",
+      "value": true
+    },
+    {
+      "key": "http.csrf_except",
+      "type": "array",
+      "file": "config/http.ts"
+    },
+    {
+      "key": "http.max_body_size",
+      "type": "number",
+      "file": "config/http.ts",
+      "value": 8388608
+    },
+    {
+      "key": "http.max_json_depth",
+      "type": "number",
+      "file": "config/http.ts",
+      "value": 512
+    },
+    {
+      "key": "http.redirect_guests_to",
+      "type": "string",
+      "file": "config/http.ts",
+      "value": "/login"
+    },
+    {
+      "key": "http.redirect_users_to",
+      "type": "undefined",
+      "file": "config/http.ts"
+    },
+    {
+      "key": "http.trusted_proxies",
+      "type": "array",
+      "file": "config/http.ts"
+    },
+    {
+      "key": "inertia.expose_shared_prop_keys",
+      "type": "boolean",
+      "file": "config/inertia.ts"
+    },
+    {
+      "key": "inertia.history.encrypt",
+      "type": "boolean",
+      "file": "config/inertia.ts",
+      "value": false
+    },
+    {
+      "key": "inertia.pages.ensure_pages_exist",
+      "type": "boolean",
+      "file": "config/inertia.ts",
+      "value": false
+    },
+    {
+      "key": "inertia.pages.extensions",
+      "type": "array",
+      "file": "config/inertia.ts"
+    },
+    {
+      "key": "inertia.pages.paths",
+      "type": "array",
+      "file": "config/inertia.ts"
+    },
+    {
+      "key": "inertia.ssr.enabled",
+      "type": "boolean",
+      "file": "config/inertia.ts",
+      "value": true
+    },
+    {
+      "key": "inertia.ssr.url",
+      "type": "string",
+      "file": "config/inertia.ts",
+      "value": "http://127.0.0.1:13714"
+    },
+    {
+      "key": "inertia.store_previous_url",
+      "type": "boolean",
+      "file": "config/inertia.ts",
+      "value": false
+    },
+    {
+      "key": "inertia.testing.ensure_pages_exist",
+      "type": "boolean",
+      "file": "config/inertia.ts",
+      "value": true
+    },
+    {
+      "key": "inertia.types.except_routes",
+      "type": "array",
+      "file": "config/inertia.ts"
+    },
+    {
+      "key": "inertia.types.pages",
+      "type": "string",
+      "file": "config/inertia.ts",
+      "value": "resources/js/oriel/pages.d.ts"
+    },
+    {
+      "key": "inertia.types.routes",
+      "type": "string",
+      "file": "config/inertia.ts",
+      "value": "resources/js/oriel/routes.ts"
+    },
+    {
+      "key": "inertia.types.server_routes",
+      "type": "string",
+      "file": "config/inertia.ts",
+      "value": "types/routes.d.ts"
+    },
+    {
+      "key": "live.class_path",
+      "type": "string",
+      "file": null,
+      "value": "/app/app/Live"
+    },
+    {
+      "key": "live.layout",
+      "type": "string",
+      "file": null,
+      "value": "components.layouts.app"
+    },
+    {
+      "key": "live.persistent_middleware",
+      "type": "array",
+      "file": null
+    },
+    {
+      "key": "logging.channels.daily.days",
+      "type": "number",
+      "file": "config/logging.ts",
+      "value": 14
+    },
+    {
+      "key": "logging.channels.daily.driver",
+      "type": "string",
+      "file": "config/logging.ts",
+      "value": "daily"
+    },
+    {
+      "key": "logging.channels.daily.level",
+      "type": "string",
+      "file": "config/logging.ts",
+      "value": "debug"
+    },
+    {
+      "key": "logging.channels.daily.path",
+      "type": "string",
+      "file": "config/logging.ts",
+      "value": "/app/storage/logs/oriel.log"
+    },
+    {
+      "key": "logging.channels.mail.driver",
+      "type": "string",
+      "file": "config/logging.ts",
+      "value": "single"
+    },
+    {
+      "key": "logging.channels.mail.level",
+      "type": "string",
+      "file": "config/logging.ts",
+      "value": "debug"
+    },
+    {
+      "key": "logging.channels.mail.path",
+      "type": "string",
+      "file": "config/logging.ts",
+      "value": "/app/storage/logs/mail.log"
+    },
+    {
+      "key": "logging.channels.null.driver",
+      "type": "string",
+      "file": "config/logging.ts",
+      "value": "null"
+    },
+    {
+      "key": "logging.channels.single.driver",
+      "type": "string",
+      "file": "config/logging.ts",
+      "value": "single"
+    },
+    {
+      "key": "logging.channels.single.level",
+      "type": "string",
+      "file": "config/logging.ts",
+      "value": "debug"
+    },
+    {
+      "key": "logging.channels.single.path",
+      "type": "string",
+      "file": "config/logging.ts",
+      "value": "/app/storage/logs/oriel.log"
+    },
+    {
+      "key": "logging.channels.stack.channels",
+      "type": "array",
+      "file": "config/logging.ts"
+    },
+    {
+      "key": "logging.channels.stack.driver",
+      "type": "string",
+      "file": "config/logging.ts",
+      "value": "stack"
+    },
+    {
+      "key": "logging.channels.stderr.driver",
+      "type": "string",
+      "file": "config/logging.ts",
+      "value": "stderr"
+    },
+    {
+      "key": "logging.channels.stderr.level",
+      "type": "string",
+      "file": "config/logging.ts",
+      "value": "debug"
+    },
+    {
+      "key": "logging.default",
+      "type": "string",
+      "file": "config/logging.ts",
+      "value": "stack"
+    },
+    {
+      "key": "mail.default",
+      "type": "string",
+      "file": "config/mail.ts",
+      "value": "log"
+    },
+    {
+      "key": "mail.from.address",
+      "type": "string",
+      "file": "config/mail.ts",
+      "value": "hello@example.com"
+    },
+    {
+      "key": "mail.from.name",
+      "type": "string",
+      "file": "config/mail.ts",
+      "value": "app"
+    },
+    {
+      "key": "mail.mailers.array.transport",
+      "type": "string",
+      "file": "config/mail.ts",
+      "value": "array"
+    },
+    {
+      "key": "mail.mailers.failover.mailers",
+      "type": "array",
+      "file": "config/mail.ts"
+    },
+    {
+      "key": "mail.mailers.failover.transport",
+      "type": "string",
+      "file": "config/mail.ts",
+      "value": "failover"
+    },
+    {
+      "key": "mail.mailers.log.channel",
+      "type": "undefined",
+      "file": "config/mail.ts"
+    },
+    {
+      "key": "mail.mailers.log.transport",
+      "type": "string",
+      "file": "config/mail.ts",
+      "value": "log"
+    },
+    {
+      "key": "mail.mailers.smtp.host",
+      "type": "string",
+      "file": "config/mail.ts",
+      "value": "127.0.0.1"
+    },
+    {
+      "key": "mail.mailers.smtp.password",
+      "type": "undefined",
+      "file": "config/mail.ts"
+    },
+    {
+      "key": "mail.mailers.smtp.port",
+      "type": "number",
+      "file": "config/mail.ts",
+      "value": 2525
+    },
+    {
+      "key": "mail.mailers.smtp.transport",
+      "type": "string",
+      "file": "config/mail.ts",
+      "value": "smtp"
+    },
+    {
+      "key": "mail.mailers.smtp.username",
+      "type": "undefined",
+      "file": "config/mail.ts"
+    },
+    {
+      "key": "queue.batching.database",
+      "type": "string",
+      "file": "config/queue.ts",
+      "value": "sqlite"
+    },
+    {
+      "key": "queue.batching.table",
+      "type": "string",
+      "file": "config/queue.ts",
+      "value": "job_batches"
+    },
+    {
+      "key": "queue.connections.database.after_commit",
+      "type": "boolean",
+      "file": "config/queue.ts",
+      "value": false
+    },
+    {
+      "key": "queue.connections.database.driver",
+      "type": "string",
+      "file": "config/queue.ts",
+      "value": "database"
+    },
+    {
+      "key": "queue.connections.database.queue",
+      "type": "string",
+      "file": "config/queue.ts",
+      "value": "default"
+    },
+    {
+      "key": "queue.connections.database.retry_after",
+      "type": "number",
+      "file": "config/queue.ts",
+      "value": 90
+    },
+    {
+      "key": "queue.connections.database.table",
+      "type": "string",
+      "file": "config/queue.ts",
+      "value": "jobs"
+    },
+    {
+      "key": "queue.connections.redis.after_commit",
+      "type": "boolean",
+      "file": "config/queue.ts",
+      "value": false
+    },
+    {
+      "key": "queue.connections.redis.block_for",
+      "type": "null",
+      "file": "config/queue.ts",
+      "value": null
+    },
+    {
+      "key": "queue.connections.redis.connection",
+      "type": "string",
+      "file": "config/queue.ts",
+      "value": "default"
+    },
+    {
+      "key": "queue.connections.redis.driver",
+      "type": "string",
+      "file": "config/queue.ts",
+      "value": "redis"
+    },
+    {
+      "key": "queue.connections.redis.queue",
+      "type": "string",
+      "file": "config/queue.ts",
+      "value": "default"
+    },
+    {
+      "key": "queue.connections.redis.retry_after",
+      "type": "number",
+      "file": "config/queue.ts",
+      "value": 90
+    },
+    {
+      "key": "queue.connections.sync.driver",
+      "type": "string",
+      "file": "config/queue.ts",
+      "value": "sync"
+    },
+    {
+      "key": "queue.default",
+      "type": "string",
+      "file": "config/queue.ts",
+      "value": "database"
+    },
+    {
+      "key": "queue.failed.database",
+      "type": "string",
+      "file": "config/queue.ts",
+      "value": "sqlite"
+    },
+    {
+      "key": "queue.failed.driver",
+      "type": "string",
+      "file": "config/queue.ts",
+      "value": "database-uuids"
+    },
+    {
+      "key": "queue.failed.table",
+      "type": "string",
+      "file": "config/queue.ts",
+      "value": "failed_jobs"
+    },
+    {
+      "key": "services",
+      "type": "object",
+      "file": "config/services.ts"
+    },
+    {
+      "key": "session.connection",
+      "type": "undefined",
+      "file": "config/session.ts"
+    },
+    {
+      "key": "session.cookie",
+      "type": "string",
+      "file": "config/session.ts",
+      "value": "app_session"
+    },
+    {
+      "key": "session.domain",
+      "type": "null",
+      "file": "config/session.ts",
+      "value": null
+    },
+    {
+      "key": "session.driver",
+      "type": "string",
+      "file": "config/session.ts",
+      "value": "database"
+    },
+    {
+      "key": "session.encrypt",
+      "type": "boolean",
+      "file": "config/session.ts",
+      "value": false
+    },
+    {
+      "key": "session.expire_on_close",
+      "type": "boolean",
+      "file": "config/session.ts",
+      "value": false
+    },
+    {
+      "key": "session.files",
+      "type": "string",
+      "file": "config/session.ts",
+      "value": "/app/storage/framework/sessions"
+    },
+    {
+      "key": "session.http_only",
+      "type": "boolean",
+      "file": "config/session.ts",
+      "value": true
+    },
+    {
+      "key": "session.lifetime",
+      "type": "number",
+      "file": "config/session.ts",
+      "value": 120
+    },
+    {
+      "key": "session.lottery",
+      "type": "array",
+      "file": "config/session.ts"
+    },
+    {
+      "key": "session.path",
+      "type": "string",
+      "file": "config/session.ts",
+      "value": "/"
+    },
+    {
+      "key": "session.same_site",
+      "type": "string",
+      "file": "config/session.ts",
+      "value": "lax"
+    },
+    {
+      "key": "session.secure",
+      "type": "null",
+      "file": "config/session.ts",
+      "value": null
+    },
+    {
+      "key": "session.table",
+      "type": "string",
+      "file": "config/session.ts",
+      "value": "sessions"
+    },
+    {
+      "key": "view.paths",
+      "type": "array",
+      "file": "config/view.ts"
+    }
+  ],
+  "env": [
+    {
+      "name": "APP_DEBUG",
+      "inEnv": true,
+      "inExample": true,
+      "example": "true"
+    },
+    {
+      "name": "APP_ENV",
+      "inEnv": true,
+      "inExample": true,
+      "example": "local"
+    },
+    {
+      "name": "APP_KEY",
+      "inEnv": true,
+      "inExample": true,
+      "example": ""
+    },
+    {
+      "name": "APP_NAME",
+      "inEnv": true,
+      "inExample": true,
+      "example": "Oriel"
+    },
+    {
+      "name": "APP_URL",
+      "inEnv": true,
+      "inExample": true,
+      "example": "http://localhost:8000"
+    },
+    {
+      "name": "BCRYPT_ROUNDS",
+      "inEnv": true,
+      "inExample": true,
+      "example": "12"
+    },
+    {
+      "name": "CACHE_STORE",
+      "inEnv": true,
+      "inExample": true,
+      "example": "database"
+    },
+    {
+      "name": "DB_CONNECTION",
+      "inEnv": true,
+      "inExample": true,
+      "example": "sqlite"
+    },
+    {
+      "name": "DB_PASSWORD",
+      "inEnv": true,
+      "inExample": true,
+      "example": "change-me"
+    },
+    {
+      "name": "FILESYSTEM_DISK",
+      "inEnv": true,
+      "inExample": true,
+      "example": "local"
+    },
+    {
+      "name": "LOG_CHANNEL",
+      "inEnv": true,
+      "inExample": true,
+      "example": "stack"
+    },
+    {
+      "name": "LOG_LEVEL",
+      "inEnv": true,
+      "inExample": true,
+      "example": "debug"
+    },
+    {
+      "name": "LOG_STACK",
+      "inEnv": true,
+      "inExample": true,
+      "example": "single"
+    },
+    {
+      "name": "MAIL_FROM_ADDRESS",
+      "inEnv": true,
+      "inExample": true,
+      "example": "hello@example.com"
+    },
+    {
+      "name": "MAIL_FROM_NAME",
+      "inEnv": true,
+      "inExample": true,
+      "example": "${APP_NAME}"
+    },
+    {
+      "name": "MAIL_MAILER",
+      "inEnv": true,
+      "inExample": true,
+      "example": "log"
+    },
+    {
+      "name": "QUEUE_CONNECTION",
+      "inEnv": true,
+      "inExample": true,
+      "example": "database"
+    },
+    {
+      "name": "REDIS_HOST",
+      "inEnv": true,
+      "inExample": true,
+      "example": "127.0.0.1"
+    },
+    {
+      "name": "REDIS_PASSWORD",
+      "inEnv": true,
+      "inExample": true,
+      "example": "null"
+    },
+    {
+      "name": "REDIS_PORT",
+      "inEnv": true,
+      "inExample": true,
+      "example": "6379"
+    },
+    {
+      "name": "SESSION_DRIVER",
+      "inEnv": true,
+      "inExample": true,
+      "example": "database"
+    },
+    {
+      "name": "SESSION_LIFETIME",
+      "inEnv": true,
+      "inExample": true,
+      "example": "120"
+    },
+    {
+      "name": "VITE_APP_NAME",
+      "inEnv": true,
+      "inExample": true,
+      "example": "${APP_NAME}"
+    }
+  ],
+  "views": [
+    {
+      "name": "app",
+      "file": "resources/views/app.tsx"
+    },
+    {
+      "name": "partials.appearance",
+      "file": "resources/views/partials/appearance.tsx"
+    },
+    {
+      "name": "welcome",
+      "file": "resources/views/welcome.tsx"
+    }
+  ],
+  "live": [
+    {
+      "name": "posts",
+      "file": "app/Live/Posts.tsx",
+      "actions": [
+        "save"
+      ],
+      "properties": [
+        "title"
+      ]
+    }
+  ],
+  "rules": [
+    "accepted",
+    "accepted_if",
+    "active_url",
+    "after",
+    "after_or_equal",
+    "alpha",
+    "alpha_dash",
+    "alpha_num",
+    "array",
+    "ascii",
+    "before",
+    "before_or_equal",
+    "between",
+    "boolean",
+    "confirmed",
+    "contains",
+    "current_password",
+    "date",
+    "date_equals",
+    "date_format",
+    "decimal",
+    "declined",
+    "declined_if",
+    "different",
+    "digits",
+    "digits_between",
+    "dimensions",
+    "distinct",
+    "doesnt_contain",
+    "doesnt_end_with",
+    "doesnt_start_with",
+    "email",
+    "ends_with",
+    "exclude",
+    "exclude_if",
+    "exclude_unless",
+    "exclude_with",
+    "exclude_without",
+    "exists",
+    "extensions",
+    "file",
+    "filled",
+    "gt",
+    "gte",
+    "hex_color",
+    "image",
+    "in",
+    "in_array",
+    "in_array_keys",
+    "integer",
+    "ip",
+    "ipv4",
+    "ipv6",
+    "json",
+    "list",
+    "lowercase",
+    "lt",
+    "lte",
+    "mac_address",
+    "max",
+    "max_digits",
+    "mimes",
+    "mimetypes",
+    "min",
+    "min_digits",
+    "missing",
+    "missing_if",
+    "missing_unless",
+    "missing_with",
+    "missing_with_all",
+    "multiple_of",
+    "not_in",
+    "not_regex",
+    "numeric",
+    "present",
+    "present_if",
+    "present_unless",
+    "present_with",
+    "present_with_all",
+    "prohibited",
+    "prohibited_if",
+    "prohibited_if_accepted",
+    "prohibited_if_declined",
+    "prohibited_unless",
+    "prohibits",
+    "regex",
+    "required",
+    "required_array_keys",
+    "required_if",
+    "required_if_accepted",
+    "required_if_declined",
+    "required_unless",
+    "required_with",
+    "required_with_all",
+    "required_without",
+    "required_without_all",
+    "same",
+    "size",
+    "starts_with",
+    "string",
+    "timezone",
+    "ulid",
+    "unique",
+    "uppercase",
+    "url",
+    "uuid"
+  ],
+  "inertia": {
+    "pages": [
+      {
+        "name": "Auth/ForgotPassword",
+        "file": "resources/js/pages/Auth/ForgotPassword.tsx"
+      },
+      {
+        "name": "Auth/Login",
+        "file": "resources/js/pages/Auth/Login.tsx"
+      },
+      {
+        "name": "Auth/Register",
+        "file": "resources/js/pages/Auth/Register.tsx"
+      },
+      {
+        "name": "Auth/ResetPassword",
+        "file": "resources/js/pages/Auth/ResetPassword.tsx"
+      },
+      {
+        "name": "Auth/VerifyEmail",
+        "file": "resources/js/pages/Auth/VerifyEmail.tsx"
+      },
+      {
+        "name": "Dashboard",
+        "file": "resources/js/pages/Dashboard.tsx"
+      },
+      {
+        "name": "Posts/Index",
+        "file": "resources/js/pages/Posts/Index.tsx"
+      },
+      {
+        "name": "Posts/Show",
+        "file": "resources/js/pages/Posts/Show.tsx"
+      },
+      {
+        "name": "Settings/Appearance",
+        "file": "resources/js/pages/Settings/Appearance.tsx"
+      },
+      {
+        "name": "Settings/Password",
+        "file": "resources/js/pages/Settings/Password.tsx"
+      },
+      {
+        "name": "Settings/Profile",
+        "file": "resources/js/pages/Settings/Profile.tsx"
+      }
+    ]
+  }
+}

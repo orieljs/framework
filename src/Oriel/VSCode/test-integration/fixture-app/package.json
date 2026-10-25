@@ -1,0 +1,8 @@
+{
+  "name": "fixture-app",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@orieljs/framework": "^0.1.0-alpha.10"
+  }
+}

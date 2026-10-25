@@ -20,6 +20,7 @@
     "tests/Integration/Live",
     "tests/Appearance",
     "src/Oriel/CreateApp/templates",
+    "src/Oriel/VSCode",
     "e2e"
   ]
 }

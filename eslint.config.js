@@ -3,8 +3,9 @@ import tseslint from 'typescript-eslint'
 const allowed = ['!@orieljs/contracts', '!@orieljs/container', '!@orieljs/support', '!@orieljs/collections']
 
 export default tseslint.config(
-  // Kit templates are application code with their own style; .e2e-work holds the apps the matrix generates.
-  { ignores: ['**/dist/**', '**/node_modules/**', '**/.turbo/**', 'src/Oriel/CreateApp/templates/**', '.e2e-work/**', '.oriel-packs/**', 'e2e/test-results/**', 'e2e/playwright-report/**'] },
+  // Kit templates and the extension's fixture app are application code with their own style; .e2e-work holds the apps
+  // the matrix generates.
+  { ignores: ['**/dist/**', '**/node_modules/**', '**/.turbo/**', 'src/Oriel/CreateApp/templates/**', 'src/Oriel/VSCode/test-integration/fixture-app/**', '.e2e-work/**', '.oriel-packs/**', 'e2e/test-results/**', 'e2e/playwright-report/**'] },
   ...tseslint.configs.recommended,
   {
     rules: {

@@ -42,7 +42,8 @@ test('every package ships a README with its docs page, the license and the trade
     const path = join(dir, 'README.md')
     expect(existsSync(path), path).toBe(true)
     const readme = readFileSync(path, 'utf8')
-    expect(readme, path).toContain(`# ${pkg.name}`)
+    // The VS Code extension's README is its store page, headed by its display name.
+    expect(readme, path).toContain(`# ${pkg.displayName ?? pkg.name}`)
     expect(readme, path).toMatch(/^Documentation: https:\/\/orieljs\.vercel\.app\/docs\/[a-z-]+$/m)
     expect(readme, path).toContain('## License')
     expect(readme, path).toContain('TRADEMARKS.md')

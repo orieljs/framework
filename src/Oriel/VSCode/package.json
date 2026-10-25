@@ -1,0 +1,211 @@
+{
+  "name": "orieljs",
+  "displayName": "OrielJS",
+  "description": "Completions, hovers, go-to-definition and warnings for the strings Oriel reads, fresh route and page types, and the oriel CLI in the command palette.",
+  "version": "0.1.0",
+  "publisher": "orieljs",
+  "private": true,
+  "type": "module",
+  "license": "Apache-2.0",
+  "homepage": "https://orieljs.vercel.app/docs",
+  "bugs": {
+    "email": "orieljs.team@gmail.com"
+  },
+  "icon": "images/icon.png",
+  "galleryBanner": {
+    "color": "#1a1a1a",
+    "theme": "dark"
+  },
+  "categories": [
+    "Programming Languages",
+    "Snippets",
+    "Linters"
+  ],
+  "keywords": [
+    "oriel",
+    "orieljs",
+    "typescript",
+    "framework",
+    "validation",
+    "inertia",
+    "live"
+  ],
+  "engines": {
+    "vscode": "^1.90.0"
+  },
+  "main": "./dist/extension.cjs",
+  "activationEvents": [
+    "workspaceContains:oriel",
+    "workspaceContains:*/oriel",
+    "workspaceContains:*/*/oriel"
+  ],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": "limited",
+      "description": "In a restricted workspace OrielJS doesn't run your app: rule names and their docs come from the installed framework, view and Live names from your files."
+    },
+    "virtualWorkspaces": false
+  },
+  "contributes": {
+    "commands": [
+      {
+        "command": "orieljs.make",
+        "title": "Make…",
+        "category": "OrielJS",
+        "enablement": "isWorkspaceTrusted"
+      },
+      {
+        "command": "orieljs.run",
+        "title": "Run command…",
+        "category": "OrielJS",
+        "enablement": "isWorkspaceTrusted"
+      },
+      {
+        "command": "orieljs.migrate",
+        "title": "Migrate",
+        "category": "OrielJS",
+        "enablement": "isWorkspaceTrusted"
+      },
+      {
+        "command": "orieljs.migrateFresh",
+        "title": "Migrate fresh (with seeders)",
+        "category": "OrielJS",
+        "enablement": "isWorkspaceTrusted"
+      },
+      {
+        "command": "orieljs.serve",
+        "title": "Serve with watch",
+        "category": "OrielJS",
+        "enablement": "isWorkspaceTrusted"
+      },
+      {
+        "command": "orieljs.test",
+        "title": "Run tests",
+        "category": "OrielJS",
+        "enablement": "isWorkspaceTrusted"
+      },
+      {
+        "command": "orieljs.routeList",
+        "title": "Route list",
+        "category": "OrielJS",
+        "enablement": "isWorkspaceTrusted"
+      },
+      {
+        "command": "orieljs.openDocs",
+        "title": "Open docs",
+        "category": "OrielJS"
+      },
+      {
+        "command": "orieljs.refresh",
+        "title": "Read the app again",
+        "category": "OrielJS",
+        "enablement": "isWorkspaceTrusted"
+      }
+    ],
+    "menus": {
+      "commandPalette": [
+        {
+          "command": "orieljs.make",
+          "when": "orieljs.hasApp"
+        },
+        {
+          "command": "orieljs.run",
+          "when": "orieljs.hasApp"
+        },
+        {
+          "command": "orieljs.migrate",
+          "when": "orieljs.hasApp"
+        },
+        {
+          "command": "orieljs.migrateFresh",
+          "when": "orieljs.hasApp"
+        },
+        {
+          "command": "orieljs.serve",
+          "when": "orieljs.hasApp"
+        },
+        {
+          "command": "orieljs.test",
+          "when": "orieljs.hasApp"
+        },
+        {
+          "command": "orieljs.routeList",
+          "when": "orieljs.hasApp"
+        },
+        {
+          "command": "orieljs.openDocs",
+          "when": "orieljs.hasApp"
+        },
+        {
+          "command": "orieljs.refresh",
+          "when": "orieljs.hasApp"
+        },
+        {
+          "command": "orieljs.showOutput",
+          "when": "false"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "OrielJS",
+      "properties": {
+        "orieljs.runtime": {
+          "type": "string",
+          "enum": [
+            "auto",
+            "node",
+            "bun"
+          ],
+          "enumDescriptions": [
+            "Bun when the app has a Bun lockfile or its scripts run `bun oriel`, else Node",
+            "node oriel …",
+            "bun oriel …"
+          ],
+          "default": "auto",
+          "scope": "resource",
+          "markdownDescription": "What runs the app's `oriel` (for `oriel ide:info`, the types and the palette's commands)."
+        },
+        "orieljs.types.autoGenerate": {
+          "type": "boolean",
+          "default": true,
+          "scope": "resource",
+          "markdownDescription": "Run `oriel route:types` and `oriel inertia:types` after routes, controllers or pages change."
+        },
+        "orieljs.diagnostics.enabled": {
+          "type": "boolean",
+          "default": true,
+          "scope": "resource",
+          "markdownDescription": "Warn about unknown validation rules, views, and Live actions and properties."
+        },
+        "orieljs.appPath": {
+          "type": "string",
+          "default": "",
+          "scope": "resource",
+          "markdownDescription": "The app's folder inside the workspace folder (where `oriel` is), when it isn't the folder itself: one or two folders down, such as `apps/web`."
+        }
+      }
+    },
+    "snippets": [
+      {
+        "language": "typescript",
+        "path": "./snippets/orieljs.code-snippets"
+      },
+      {
+        "language": "typescriptreact",
+        "path": "./snippets/orieljs.code-snippets"
+      }
+    ]
+  },
+  "scripts": {
+    "build": "tsup && node ../../../scripts/copy-license.mjs",
+    "package": "vsce package --no-dependencies --pre-release --allow-missing-repository",
+    "test:integration": "tsup && node test-integration/run.mjs"
+  },
+  "devDependencies": {
+    "@types/vscode": "1.90.0",
+    "@vscode/test-electron": "3.1.0",
+    "@vscode/vsce": "4.0.0",
+    "ovsx": "1.3.0",
+    "typescript": "5.9.3"
+  }
+}

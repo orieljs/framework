@@ -1,0 +1,13 @@
+#!/usr/bin/env node
+// The fixture's command line: it notes each run in .oriel-ran (the integration suite checks what ran, and that nothing
+// ran in a restricted workspace) and answers ide:info with ide-info.json, which the runner writes, after a line of
+// noise as a package manager might print.
+import { appendFileSync, readFileSync } from 'node:fs'
+
+const command = process.argv.slice(2).join(' ')
+appendFileSync(new URL('./.oriel-ran', import.meta.url), `${command}\n`)
+if (command === 'ide:info') {
+  process.stdout.write(`npm warn this line comes first\n${readFileSync(new URL('./ide-info.json', import.meta.url), 'utf8')}`)
+} else if (command.startsWith('make:model ')) {
+  process.stdout.write(`Model [app/Models/${process.argv[3]}.ts] created successfully.\n`)
+}
