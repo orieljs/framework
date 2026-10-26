@@ -1,6 +1,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { randomBytes } from 'node:crypto'
 import {
+  ClassNames,
   ClassRegistry,
   ConfigRepository,
   CurrentRoute,
@@ -471,7 +472,10 @@ export class LiveComponentManager implements LiveManager {
     )
     await hook(instance, 'rendered', html)
     memo.children = context.children
-    return { html: html.trim(), tag: rootTag(html, memo.name) }
+    // A scrambled build's short class names, in the first render and in every update's HTML.
+    const container = this.container()
+    const renamed = container.bound(ClassNames) ? container.make(ClassNames).html(html) : html
+    return { html: renamed.trim(), tag: rootTag(renamed, memo.name) }
   }
 
   /** The absolute URL of the page a memo path belongs to, on the current request's origin ('/' + path without one). */

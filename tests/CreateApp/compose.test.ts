@@ -193,9 +193,17 @@ describe('the real templates', () => {
     }
   })
 
+  test('every browser kit scrambles class names in its production builds; the API kit has no Vite', () => {
+    for (const [kit, layers] of Object.entries(KITS)) {
+      const config = text(composeKit({ templates, layers, catalog, version: '9.9.9' }), 'vite.config.ts')
+      if (kit === 'api') expect(config, kit).toBeUndefined()
+      else expect(config, kit).toMatch(/oriel\(\{[\s\S]*obfuscate: true[\s\S]*\}\)/)
+    }
+  })
+
   test('the skeleton fixes are in base', () => {
     const tree = composeKit({ templates, layers: ['base'], catalog, version: '9.9.9' })
-    expect(text(tree, '_gitignore')).toContain('/public/build\n/public/hot\n/bootstrap/ssr\n/resources/js/oriel/\n/types/routes.d.ts\n')
+    expect(text(tree, '_gitignore')).toContain('/public/build\n/public/hot\n/bootstrap/ssr\n/bootstrap/cache\n/resources/js/oriel/\n/types/routes.d.ts\n')
     expect([...tree.keys()].filter((p) => p.endsWith('.gitignore'))).toEqual([])
     expect([...tree.keys()].filter((p) => p.endsWith('_gitignore'))).toHaveLength(8)
     expect(tree.has('pnpm-lock.yaml')).toBe(false)
@@ -203,7 +211,7 @@ describe('the real templates', () => {
     expect(JSON.parse(text(tree, 'tsconfig.json')!).include).toContain('resources/views')
     expect(JSON.parse(text(tree, 'tsconfig.json')!).include).not.toContain('resources')
     expect(text(tree, 'config/http.ts')).not.toContain('redirect_users_to')
-    expect(text(tree, 'tests/Feature/Boot.test.ts')).toContain('toHaveLength(24)')
+    expect(text(tree, 'tests/Feature/Boot.test.ts')).toContain('toHaveLength(25)')
     expect(text(tree, 'config/logging.ts')).toContain("mail: { driver: 'single', path: join(basePath, 'storage/logs/mail.log'), level }")
     expect(text(tree, '.env.example')).toContain('# MAIL_LOG_CHANNEL=mail')
     // Laravel's line: the browser entries name the tab after the app (Vite expands ${APP_NAME} when it reads .env).

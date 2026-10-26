@@ -131,6 +131,9 @@ importers:
       '@orieljs/notifications':
         specifier: workspace:*
         version: link:src/Oriel/Notifications
+      '@orieljs/obfuscate':
+        specifier: workspace:*
+        version: link:src/Oriel/Obfuscate
       '@orieljs/pipeline':
         specifier: workspace:*
         version: link:src/Oriel/Pipeline
@@ -152,6 +155,9 @@ importers:
       '@orieljs/validation':
         specifier: workspace:*
         version: link:src/Oriel/Validation
+      '@orieljs/vercel':
+        specifier: workspace:*
+        version: link:src/Oriel/Vercel
       '@orieljs/view':
         specifier: workspace:*
         version: link:src/Oriel/View
@@ -446,6 +452,9 @@ importers:
       '@orieljs/contracts':
         specifier: workspace:*
         version: link:../Contracts
+      '@orieljs/obfuscate':
+        specifier: workspace:*
+        version: link:../Obfuscate
       '@orieljs/support':
         specifier: workspace:*
         version: link:../Support
@@ -558,6 +567,9 @@ importers:
       '@orieljs/notifications':
         specifier: workspace:*
         version: link:../Notifications
+      '@orieljs/obfuscate':
+        specifier: workspace:*
+        version: link:../Obfuscate
       '@orieljs/pipeline':
         specifier: workspace:*
         version: link:../Pipeline
@@ -579,6 +591,9 @@ importers:
       '@orieljs/validation':
         specifier: workspace:*
         version: link:../Validation
+      '@orieljs/vercel':
+        specifier: workspace:*
+        version: link:../Vercel
       '@orieljs/view':
         specifier: workspace:*
         version: link:../View
@@ -796,6 +811,8 @@ importers:
         specifier: workspace:*
         version: link:../Support
 
+  src/Oriel/Obfuscate: {}
+
   src/Oriel/Pipeline:
     dependencies:
       '@orieljs/container':
@@ -914,6 +931,15 @@ importers:
         specifier: workspace:*
         version: link:../Support
 
+  src/Oriel/Vercel:
+    dependencies:
+      '@orieljs/contracts':
+        specifier: workspace:*
+        version: link:../Contracts
+      '@orieljs/support':
+        specifier: workspace:*
+        version: link:../Support
+
   src/Oriel/View:
     dependencies:
       '@orieljs/container':
@@ -934,6 +960,12 @@ importers:
       '@inertiajs/vite':
         specifier: 3.7.1
         version: 3.7.1(vite@8.3.1(@types/node@24.13.6)(esbuild@0.28.2)(jiti@2.7.0)(sass@1.97.3)(tsx@4.23.15)(yaml@2.9.1))
+      '@orieljs/obfuscate':
+        specifier: workspace:*
+        version: link:../Obfuscate
+      magic-string:
+        specifier: 1.4.3
+        version: 1.4.3
       typescript:
         specifier: 5.9.3
         version: 5.9.3
@@ -4635,6 +4667,9 @@ packages:
   magic-string@1.4.2:
     resolution: {integrity: sha512-vG+rjFRj1PqdIBozIxAGMjPlOhaVe+GXpbttY/iSK7rGcJRMlwNJO7dcUwmUqkymsFLJiNGI06t4D7Fr7yRC9g==}
 
+  magic-string@1.4.3:
+    resolution: {integrity: sha512-z12OxmaPGE0F4xlpGdjuAUckipLpQlTAuAmyGhNoD7ODpYUzvDfvtxUbjM/jwznyP178oju/KDdyi220wNJ0RQ==}
+
   marked@18.1.1:
     resolution: {integrity: sha512-zEGgrtUG8crk+TrMacJSVABU4DYDDkS8uqgU3ohrn/2fW9C2AEfUrO3m6IhpIpQpl7YcVpiXXC9cSMWDANT3dg==}
     engines: {node: '>= 20'}
@@ -7810,7 +7845,7 @@ snapshots:
       '@jridgewell/trace-mapping': 0.3.31
       '@vitest/spy': 5.0.1
       estree-walker: 3.0.3
-      magic-string: 1.4.2
+      magic-string: 1.4.3
     optionalDependencies:
       vite: 8.3.1(@types/node@24.13.6)(esbuild@0.27.7)(jiti@2.7.0)(sass@1.97.3)(tsx@4.23.15)(yaml@2.9.1)
 
@@ -9019,6 +9054,10 @@ snapshots:
       '@jridgewell/sourcemap-codec': 1.6.0
 
   magic-string@1.4.2:
+    dependencies:
+      '@jridgewell/sourcemap-codec': 1.6.0
+
+  magic-string@1.4.3:
     dependencies:
       '@jridgewell/sourcemap-codec': 1.6.0
 

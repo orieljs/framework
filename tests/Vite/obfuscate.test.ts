@@ -1,0 +1,184 @@
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { oriel, type OrielPluginOptions } from '@orieljs/vite'
+import { build, createLogger, createServer } from 'vite'
+import { afterEach, beforeEach, describe, expect, test } from 'vitest'
+
+let root: string
+
+const CSS = '.flex{display:flex}.items-center{align-items:center}.js-hook{outline:0}\n'
+const APP = `import '../css/app.css'
+const el = document.createElement('div')
+el.className = 'flex items-center js-hook other'
+el.classList.add('items-center')
+export const paint = (variant) => { el.className = \`btn-\${variant}\` }
+`
+const SSR = `export function render() { return '<div class="flex items-center other"></div>' }\n`
+
+beforeEach(() => {
+  root = mkdtempSync(join(tmpdir(), 'oriel-vite-obfuscate-'))
+  mkdirSync(join(root, 'resources/js'), { recursive: true })
+  mkdirSync(join(root, 'resources/css'), { recursive: true })
+  writeFileSync(join(root, 'resources/css/app.css'), CSS)
+  writeFileSync(join(root, 'resources/js/app.js'), APP)
+  writeFileSync(join(root, 'resources/js/ssr.js'), SSR)
+  writeFileSync(join(root, 'resources/js/widget.js'), "document.body.className = 'flex'\n")
+})
+afterEach(() => rmSync(root, { recursive: true, force: true }))
+
+const pluginOptions = (obfuscate: OrielPluginOptions['obfuscate']): OrielPluginOptions => ({
+  input: ['resources/js/app.js', 'resources/js/widget.js'],
+  ssr: 'resources/js/ssr.js',
+  types: false,
+  refresh: false,
+  obfuscate,
+})
+
+/** Builds the client (or the SSR bundle) and returns what it printed as warnings. */
+async function viteBuild(obfuscate: OrielPluginOptions['obfuscate'], ssr = false): Promise<string[]> {
+  const warnings: string[] = []
+  const logger = createLogger('warn')
+  logger.warn = (message) => void warnings.push(message)
+  logger.warnOnce = (message) => void warnings.push(message)
+  await build({ root, configFile: false, customLogger: logger, build: ssr ? { ssr: 'resources/js/ssr.js' } : {}, plugins: [oriel(pluginOptions(obfuscate))] })
+  return warnings
+}
+
+const assets = (extension: string) => readdirSync(join(root, 'public/build/assets')).filter((file) => file.endsWith(extension))
+const read = (extension: string) => assets(extension).map((file) => readFileSync(join(root, 'public/build/assets', file), 'utf8')).join('\n')
+const classes = () => (JSON.parse(readFileSync(join(root, 'bootstrap/cache/classes.json'), 'utf8')) as { version: number; classes: Record<string, string> })
+
+describe('obfuscate: true', () => {
+  test('renames the CSS, writes the map beside the manifest, and the JS uses the same short names', async () => {
+    await viteBuild(true)
+    const map = classes()
+    expect(map.version).toBe(1)
+    expect(Object.keys(map.classes).sort()).toEqual(['flex', 'items-center', 'js-hook'])
+    const short = map.classes['items-center']!
+    expect(read('.css')).not.toContain('items-center')
+    expect(read('.css')).toContain(`.${short}{`)
+    const js = read('.js')
+    expect(js).not.toContain('items-center')
+    expect(js).toContain(`${map.classes.flex} ${short} ${map.classes['js-hook']} other`)
+    expect(js).not.toMatch(/@[a-z0-9]{8}\{/)
+    expect(existsSync(join(root, 'public/build/manifest.json'))).toBe(true)
+  }, 60_000)
+
+  test('the map stays out of public/, where anyone could download it and read the names back', async () => {
+    await viteBuild(true)
+    expect(existsSync(join(root, 'bootstrap/cache/classes.json'))).toBe(true)
+    const published = readdirSync(join(root, 'public'), { recursive: true }).map(String)
+    expect(published.filter((file) => file.includes('classes'))).toEqual([])
+  }, 60_000)
+
+  test("turning scrambling off removes an earlier build's map, so Oriel stops renaming", async () => {
+    await viteBuild(true)
+    await viteBuild(false)
+    expect(existsSync(join(root, 'bootstrap/cache/classes.json'))).toBe(false)
+  }, 60_000)
+
+  test('the SSR bundle uses the client build\'s short names', async () => {
+    await viteBuild(true)
+    await viteBuild(true, true)
+    const ssr = readFileSync(join(root, 'bootstrap/ssr/ssr.mjs'), 'utf8')
+    const map = classes().classes
+    expect(ssr).toContain(`${map.flex} ${map['items-center']} other`)
+    expect(ssr).not.toContain('items-center')
+  }, 60_000)
+
+  test("the SSR build says to build the client first when there's no map", async () => {
+    await expect(viteBuild(true, true)).rejects.toThrow(/vite build/)
+  }, 60_000)
+
+  test('keep: the names listed keep their names everywhere', async () => {
+    await viteBuild({ keep: ['js-hook'] })
+    expect(classes().classes['js-hook']).toBeUndefined()
+    expect(read('.css')).toContain('.js-hook{')
+    expect(read('.js')).toContain(' js-hook other')
+  }, 60_000)
+
+  test('a class name built from pieces is listed once, with its file', async () => {
+    const warnings = await viteBuild(true)
+    const pieces = warnings.filter((warning) => warning.includes('btn-'))
+    expect(pieces).toHaveLength(1)
+    expect(pieces[0]).toContain('resources/js/app.js')
+  }, 60_000)
+
+  test("a new class elsewhere changes no script's contents under the same file name", async () => {
+    const scripts = () => Object.fromEntries(assets('.js').map((file) => [file, readFileSync(join(root, 'public/build/assets', file), 'utf8')]))
+    await viteBuild(true)
+    const before = scripts()
+    writeFileSync(join(root, 'resources/css/app.css'), `${CSS}.gap-4{gap:1rem}.aaa{color:red}\n`)
+    await viteBuild(true)
+    const after = scripts()
+    for (const [file, code] of Object.entries(after)) if (file in before) expect(code, file).toBe(before[file])
+    // The widget imports no CSS, and its class kept its short name: the same file, unchanged.
+    const widget = Object.keys(after).find((file) => file.startsWith('widget-'))!
+    expect(before[widget]).toBe(after[widget])
+    expect(after[widget]).toContain(classes().classes.flex)
+  }, 60_000)
+})
+
+describe('file names follow contents', () => {
+  test('turning scrambling on, or changing keep, gives the CSS a new file name', async () => {
+    await viteBuild(false)
+    const plain = assets('.css')
+    await viteBuild(true)
+    const scrambled = assets('.css')
+    await viteBuild({ keep: ['flex'] })
+    expect(new Set([...plain, ...scrambled, ...assets('.css')]).size).toBe(3)
+  }, 60_000)
+
+  test("a script whose class leaves the CSS gets a new file name with its new contents", async () => {
+    const widget = () => assets('.js').find((file) => file.startsWith('widget-'))!
+    await viteBuild(true)
+    const before = widget()
+    writeFileSync(join(root, 'resources/css/app.css'), '.items-center{align-items:center}\n')
+    await viteBuild(true)
+    expect(widget()).not.toBe(before)
+    expect(readFileSync(join(root, 'public/build/assets', widget()), 'utf8')).toContain("'flex'".replaceAll("'", ''))
+  }, 60_000)
+})
+
+describe('libraries', () => {
+  beforeEach(() => {
+    mkdirSync(join(root, 'node_modules/fancy-lib'), { recursive: true })
+    writeFileSync(join(root, 'node_modules/fancy-lib/package.json'), JSON.stringify({ name: 'fancy-lib', type: 'module', main: 'index.js' }))
+    // A library that draws its own markup, styled by CSS it injects (as Inertia's progress bar does), and by CSS the app imports.
+    writeFileSync(join(root, 'node_modules/fancy-lib/index.js'), "export const spin = (el, size) => { el.innerHTML = '<div class=\"spinner lib-card\"></div>'; el.className = `lib-${size}` }\n")
+    writeFileSync(join(root, 'node_modules/fancy-lib/style.css'), '.lib-card{border:1px solid}\n')
+    writeFileSync(join(root, 'resources/css/app.css'), `${CSS}.spinner{color:red}\n`)
+    writeFileSync(join(root, 'resources/js/app.js'), `${APP}import 'fancy-lib/style.css'\nimport { spin } from 'fancy-lib'\nspin(el, 'sm')\n`)
+  })
+
+  test("a library's code keeps its class names, and so do the classes its own style sheets define", async () => {
+    const warnings = await viteBuild(true)
+    const map = classes().classes
+    expect(map.spinner).toBeDefined()
+    expect(map['lib-card']).toBeUndefined()
+    expect(read('.js')).toContain('class="spinner lib-card"')
+    expect(read('.css')).toContain('.lib-card{')
+    expect(warnings.join('\n')).not.toContain('node_modules')
+  }, 60_000)
+})
+
+describe('without obfuscate', () => {
+  test('obfuscate: false (the default) changes nothing and writes no map', async () => {
+    await viteBuild(false)
+    expect(read('.css')).toContain('items-center')
+    expect(read('.js')).toContain('items-center')
+    expect(existsSync(join(root, 'bootstrap/cache/classes.json'))).toBe(false)
+  }, 60_000)
+
+  test('the dev server serves the names as written', async () => {
+    const server = await createServer({ root, configFile: false, logLevel: 'silent', server: { port: 0 }, plugins: [oriel(pluginOptions(true))] })
+    try {
+      const result = await server.transformRequest('/resources/js/app.js')
+      expect(result?.code).toContain('flex items-center js-hook other')
+      expect(result?.code).not.toMatch(/@[a-z0-9]{8}\{/)
+    } finally {
+      await server.close()
+    }
+  }, 60_000)
+})

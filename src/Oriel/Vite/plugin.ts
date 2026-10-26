@@ -8,6 +8,7 @@ import { devServerIndex, PLACEHOLDER_ORIGIN, resolveDevServerUrl } from './devSe
 import { entriesPlugin } from './entries'
 import { frameworkPlugin, type Framework } from './frameworks'
 import { ORIEL_INERTIA_FRAMEWORKS } from './inertiaFrameworks'
+import { classMapRemover, obfuscatePlugins, type ObfuscateOptions } from './obfuscate'
 import { REFRESH_PATHS, refreshPlugin } from './refresh'
 import { typesPlugin, type TypesOptions } from './typesPlugin'
 
@@ -30,6 +31,11 @@ export interface OrielPluginOptions {
   refresh?: boolean | string | string[]
   /** Page-prop and route types: true (default), false, or options. */
   types?: boolean | TypesOptions
+  /**
+   * Short, meaningless class names in production builds (CSS, scripts, and the HTML Oriel sends): true, or
+   * `{ keep: [...] }` for names that must keep theirs. Default: false; the starter kits turn it on.
+   */
+  obfuscate?: boolean | ObfuscateOptions
 }
 
 interface Resolved {
@@ -190,5 +196,10 @@ export function oriel(options: OrielPluginOptions): PluginOption[] {
   if (refresh !== false) plugins.push(refreshPlugin(refresh === true ? REFRESH_PATHS : [refresh].flat()))
   const types = options.types ?? true
   if (types !== false && options.framework !== undefined) plugins.push(typesPlugin(types === true ? {} : types))
+  if (options.obfuscate !== undefined && options.obfuscate !== false) {
+    plugins.push(...obfuscatePlugins(options.obfuscate === true ? {} : options.obfuscate))
+  } else {
+    plugins.push(classMapRemover())
+  }
   return plugins
 }

@@ -158,6 +158,17 @@ describe("Live's o: attributes", () => {
     })
   })
 
+  test('in a component made with a mixin, as WithPagination(Component) and WithFileUploads(Component) write it', () => {
+    const IMPORTS_MIXINS = "import { Component, WithFileUploads, WithPagination } from '@orieljs/framework'\n"
+    const mixed = (heritage: string) =>
+      at(`${IMPORTS_MIXINS}export default class Tags extends ${heritage} {\n  render() {\n    return <button o:click="de‸">Delete</button>\n  }\n}`, 'app/Live/Admin/Tags.tsx').context
+    expect(mixed('WithPagination(Component)')).toMatchObject({ kind: 'live-action', text: 'de', component: 'Tags' })
+    expect(mixed('WithFileUploads(WithPagination(Component))')).toMatchObject({ kind: 'live-action', component: 'Tags' })
+    expect(
+      at(`${IMPORTS_MIXINS}export default class Tags extends WithPagination(Component) {\n  async save() {\n    await this.validate({ name: 'required|‸' })\n  }\n}`, 'app/Live/Admin/Tags.tsx').context,
+    ).toMatchObject({ kind: 'rule', segment: '' })
+  })
+
   test('other attributes and the directives that take no action or property are nothing', () => {
     expect(live('<button onclick="sa‸">Save</button>').context).toBeUndefined()
     expect(live('<div o:loading-class="opacity-‸50" />').context).toBeUndefined()

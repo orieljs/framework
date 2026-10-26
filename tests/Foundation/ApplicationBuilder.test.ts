@@ -1,7 +1,7 @@
 import { join } from 'node:path'
 import { ConfigRepository, ExceptionCallbacks, MiddlewareCallbacks, RoutingPaths } from '@orieljs/contracts'
 import { Container } from '@orieljs/container'
-import { Application } from '@orieljs/foundation'
+import { Application, RenameClasses } from '@orieljs/foundation'
 import { afterEach, expect, test } from 'vitest'
 import { AppServiceProvider } from '../fixtures/app/app/Providers/AppServiceProvider'
 
@@ -42,7 +42,12 @@ test('routing paths are absolute; health stays a URI; apiPrefix defaults to api'
 
 test('middleware and exception callbacks are collected for Wave 1', async () => {
   const app = await create()
-  expect(app.make(MiddlewareCallbacks)).toEqual([middleware])
+  // First, Foundation's own: it puts RenameClasses (a scrambled build's class names) outermost.
+  const [rename, ...callbacks] = app.make(MiddlewareCallbacks)
+  expect(callbacks).toEqual([middleware])
+  const prepended: unknown[] = []
+  rename!({ prepend: (...classes: unknown[]) => prepended.push(...classes) })
+  expect(prepended).toEqual([RenameClasses])
   expect(app.make(ExceptionCallbacks)).toEqual([exceptions])
 })
 

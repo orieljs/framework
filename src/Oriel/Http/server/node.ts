@@ -108,29 +108,42 @@ export async function writeResponse(res: ServerResponse, response: Response): Pr
   await pipeline(Readable.fromWeb(response.body as unknown as NodeReadableStream<Uint8Array>), res)
 }
 
+/**
+ * A node:http request listener for the app: a public file when one matches, else the app's answer, then the
+ * terminable middleware. `serve` uses it, and so does any host that hands Oriel Node's request and response (Vercel's
+ * functions). `fallbackHost` is the Host used when a request has none.
+ */
+export function nodeRequestHandler(
+  app: Application,
+  options: { publicPath?: string; fallbackHost: string },
+): (req: IncomingMessage, res: ServerResponse) => Promise<void> {
+  return async (req, res) => {
+    let request: Request
+    try {
+      request = toWebRequest(req, res, options.fallbackHost)
+    } catch {
+      res.statusCode = 400
+      res.end('Bad Request')
+      return
+    }
+    setClientAddress(request, req.socket.remoteAddress)
+    const response = await handleSafely(app, request, options.publicPath)
+    try {
+      await writeResponse(res, response)
+    } catch {
+      // The client went away mid-response.
+      res.destroy()
+    }
+    await terminateRequest(app, request, response)
+  }
+}
+
 export async function serveNode(app: Application, options: ResolvedServeOptions): Promise<RunningServer> {
-  const fallbackHost = `${displayHost(options.hostname)}:${options.port}`
-  const server = createServer((req, res) => {
-    void (async () => {
-      let request: Request
-      try {
-        request = toWebRequest(req, res, fallbackHost)
-      } catch {
-        res.statusCode = 400
-        res.end('Bad Request')
-        return
-      }
-      setClientAddress(request, req.socket.remoteAddress)
-      const response = await handleSafely(app, request, options.publicPath)
-      try {
-        await writeResponse(res, response)
-      } catch {
-        // The client went away mid-response.
-        res.destroy()
-      }
-      await terminateRequest(app, request, response)
-    })()
+  const handle = nodeRequestHandler(app, {
+    ...(options.publicPath !== undefined && { publicPath: options.publicPath }),
+    fallbackHost: `${displayHost(options.hostname)}:${options.port}`,
   })
+  const server = createServer((req, res) => void handle(req, res))
 
   await new Promise<void>((resolve, reject) => {
     server.once('error', reject)

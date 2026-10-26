@@ -1,6 +1,7 @@
 import { join } from 'node:path'
 import {
   Application as ApplicationToken,
+  ClassNames,
   ClassRegistry as ClassRegistryToken,
   ConfigRepository,
   HttpKernel,
@@ -11,6 +12,7 @@ import {
 import { Container } from '@orieljs/container'
 import { ClassRegistry, Str } from '@orieljs/support'
 import { ApplicationBuilder } from './ApplicationBuilder'
+import { ClassNameMap } from './ClassNames'
 import { ProviderBootError, ProviderRegisterError } from './errors'
 import { Vite } from './Vite'
 
@@ -41,6 +43,7 @@ export class Application extends Container implements ApplicationContract {
     this.singleton(ClassRegistryToken, ClassRegistry)
     // One per request: a CSP nonce set with vite().useCspNonce() must not leak into other requests.
     this.scoped(Vite, () => new Vite(this))
+    this.singleton(ClassNames, () => new ClassNameMap(this))
   }
 
   /** Entry point used by bootstrap/app.ts. */

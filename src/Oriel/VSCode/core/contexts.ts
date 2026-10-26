@@ -211,10 +211,23 @@ function frameworkImports(file: ts.SourceFile): { named: Map<string, string>; na
   return { named, namespaces }
 }
 
-/** The framework class a class extends, by its exported name. */
+/**
+ * The framework class a class extends, by its exported name, also through mixins: `WithPagination(Component)` and
+ * `WithFileUploads(WithPagination(Component))` extend Component.
+ */
 function baseOf(node: ts.ClassLikeDeclaration, frameworkName: (node: ts.Expression) => string | undefined): string | null {
+  const resolve = (expression: ts.Expression): string | null => {
+    const name = frameworkName(expression)
+    if (name) return name
+    if (!ts.isCallExpression(expression)) return null
+    for (const argument of expression.arguments) {
+      const base = resolve(argument)
+      if (base) return base
+    }
+    return null
+  }
   for (const clause of node.heritageClauses ?? []) {
-    if (clause.token === ts.SyntaxKind.ExtendsKeyword && clause.types[0]) return frameworkName(clause.types[0].expression) ?? null
+    if (clause.token === ts.SyntaxKind.ExtendsKeyword && clause.types[0]) return resolve(clause.types[0].expression)
   }
   return null
 }

@@ -104,6 +104,7 @@
     "@orieljs/log": "workspace:*",
     "@orieljs/mail": "workspace:*",
     "@orieljs/notifications": "workspace:*",
+    "@orieljs/obfuscate": "workspace:*",
     "@orieljs/pipeline": "workspace:*",
     "@orieljs/queue": "workspace:*",
     "@orieljs/routing": "workspace:*",
@@ -111,6 +112,7 @@
     "@orieljs/support": "workspace:*",
     "@orieljs/testing": "workspace:*",
     "@orieljs/validation": "workspace:*",
+    "@orieljs/vercel": "workspace:*",
     "@orieljs/view": "workspace:*"
   },
   "peerDependencies": {

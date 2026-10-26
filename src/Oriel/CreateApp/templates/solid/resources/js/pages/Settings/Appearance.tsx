@@ -6,10 +6,10 @@ import SettingsLayout from '@/layouts/SettingsLayout'
 import { useAppearance } from '@/lib/appearance'
 import type { Appearance as Choice } from '@/appearance'
 
-const previews: { value: Choice; label: string }[] = [
-  { value: 'light', label: 'Light' },
-  { value: 'dark', label: 'Dark' },
-  { value: 'system', label: 'System' },
+const previews: { value: Choice; label: string; swatchClass: string }[] = [
+  { value: 'light', label: 'Light', swatchClass: 'preview-swatch preview-light' },
+  { value: 'dark', label: 'Dark', swatchClass: 'preview-swatch preview-dark' },
+  { value: 'system', label: 'System', swatchClass: 'preview-swatch preview-system' },
 ]
 
 export default function Appearance() {
@@ -35,7 +35,7 @@ export default function Appearance() {
                   data-current={appearance() === preview.value ? '' : undefined}
                   onClick={() => setAppearance(preview.value)}
                 >
-                  <span class={`preview-swatch preview-${preview.value}`} />
+                  <span class={preview.swatchClass} />
                   {preview.label}
                 </button>
               )}

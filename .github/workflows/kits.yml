@@ -1,7 +1,8 @@
 name: Starter kits
+# The seven kits take long: they run for a release (its framework tag) and by hand (gh workflow run kits.yml).
 on:
   push:
-    branches: [main]
+    tags: ['@orieljs/framework@*']
   workflow_dispatch: {}
 permissions:
   contents: read

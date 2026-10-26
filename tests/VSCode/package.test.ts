@@ -15,10 +15,11 @@ test('the manifest names the extension, its publisher, version and editors, and 
     engines: { vscode: '^1.90.0' },
     license: 'Apache-2.0',
     homepage: 'https://orieljs.vercel.app/docs',
-    bugs: { email: 'orieljs.team@gmail.com' },
   })
-  // The framework's repository is private: the store pages link nothing in it.
+  // The framework's repository is private: the store pages link nothing in it. The Marketplace refuses a mailto:
+  // Issues link (vsce makes one from bugs.email), so the README's Feedback section has the email instead.
   expect(manifest.repository).toBeUndefined()
+  expect(manifest.bugs).toBeUndefined()
 })
 
 test('it starts in a folder with an oriel file, or one or two folders down (orieljs.appPath), from one bundled CommonJS file', () => {

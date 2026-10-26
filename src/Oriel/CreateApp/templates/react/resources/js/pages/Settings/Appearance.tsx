@@ -4,10 +4,10 @@ import AppLayout from '@/layouts/AppLayout'
 import SettingsLayout from '@/layouts/SettingsLayout'
 import type { Appearance as Choice } from '@/appearance'
 
-const previews: { value: Choice; label: string }[] = [
-  { value: 'light', label: 'Light' },
-  { value: 'dark', label: 'Dark' },
-  { value: 'system', label: 'System' },
+const previews: { value: Choice; label: string; swatchClass: string }[] = [
+  { value: 'light', label: 'Light', swatchClass: 'preview-swatch preview-light' },
+  { value: 'dark', label: 'Dark', swatchClass: 'preview-swatch preview-dark' },
+  { value: 'system', label: 'System', swatchClass: 'preview-swatch preview-system' },
 ]
 
 export default function Appearance() {
@@ -26,7 +26,7 @@ export default function Appearance() {
             <AppearanceSwitch />
             {/* The switch above is the control; the previews repeat it for the mouse. */}
             <div className="previews" aria-hidden="true">
-              {previews.map(({ value, label }) => (
+              {previews.map(({ value, label, swatchClass }) => (
                 <button
                   key={value}
                   type="button"
@@ -35,7 +35,7 @@ export default function Appearance() {
                   data-current={appearance === value ? '' : undefined}
                   onClick={() => setAppearance(value)}
                 >
-                  <span className={`preview-swatch preview-${value}`} />
+                  <span className={swatchClass} />
                   {label}
                 </button>
               ))}

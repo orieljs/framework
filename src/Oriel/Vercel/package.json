@@ -1,0 +1,47 @@
+{
+  "name": "@orieljs/vercel",
+  "version": "0.1.0-alpha.10",
+  "description": "Deploy an Oriel app to Vercel: oriel vercel:build writes Vercel's build output, with the app as a Node function.",
+  "type": "module",
+  "license": "Apache-2.0",
+  "homepage": "https://orieljs.vercel.app",
+  "sideEffects": false,
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/orieljs/framework.git",
+    "directory": "src/Oriel/Vercel"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "oriel-source": "./index.ts",
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "publishConfig": {
+    "access": "public",
+    "exports": {
+      ".": {
+        "types": "./dist/index.d.ts",
+        "import": "./dist/index.js"
+      }
+    }
+  },
+  "files": [
+    "dist",
+    "LICENSE",
+    "NOTICE",
+    "TRADEMARKS.md"
+  ],
+  "scripts": {
+    "build": "tsup && node ../../../scripts/copy-license.mjs"
+  },
+  "dependencies": {
+    "@orieljs/contracts": "workspace:*",
+    "@orieljs/support": "workspace:*"
+  }
+}

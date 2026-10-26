@@ -1,7 +1,8 @@
 import { existsSync } from 'node:fs'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
-import { dirname } from 'node:path'
+import { dirname, resolve } from 'node:path'
 import {
+  ConfigRepository,
   Router,
   type Application,
   type CommandContext,
@@ -9,6 +10,7 @@ import {
   type MiddlewareReference,
   type Route,
 } from '@orieljs/contracts'
+import { ExportError, exportSite } from './export/export'
 import { serve } from './server/serve'
 import type { RunningServer, ServeOptions } from './server/types'
 import { serverEnvironment } from './watch/environment'
@@ -184,7 +186,41 @@ async function serveWatching(app: Application, out: Io, port: string | undefined
   })
 }
 
-/** Registers `serve`, `route:list` and `install:api` as closure commands (PC1). */
+/** `export`: the app's pages as files, set by config/export.ts (Laravel: spatie/laravel-export's export command). */
+async function exportCommand(app: Application, out: Io): Promise<number> {
+  const config = <T>(key: string, fallback: T): T => (app.bound(ConfigRepository) ? app.make(ConfigRepository).get<T>(key, fallback) : fallback)
+  const fileNames = config<string>('export.file_names', 'html')
+  if (fileNames !== 'html' && fileNames !== 'directory') {
+    out.error(`export.file_names is "html" or "directory", not "${fileNames}".`)
+    return 1
+  }
+  const output = out.option('output') ?? config<string>('export.output', 'dist')
+  const baseUrl = config<string>('app.url', 'http://localhost')
+  const started = performance.now()
+  try {
+    const result = await exportSite(app, {
+      output: resolve(app.basePath(), output),
+      baseUrl,
+      crawl: config<boolean>('export.crawl', true),
+      paths: config<string[]>('export.paths', []),
+      exclude: config<string[]>('export.exclude', []),
+      fileNames,
+      publicPath: app.publicPath(),
+    })
+    const origin = new URL(baseUrl).origin
+    for (const { path, location } of result.redirects) {
+      out.line(`Redirect ${path} → ${location.startsWith(origin) ? location.slice(origin.length) || '/' : location}, not written.`)
+    }
+    const pages = result.pages.length === 1 ? '1 page' : `${result.pages.length} pages`
+    out.info(`Exported ${pages} to [${output}] in ${Math.round(performance.now() - started)} ms.`)
+    return 0
+  } catch (error) {
+    out.error(error instanceof ExportError ? error.message : error instanceof Error ? error.message : String(error))
+    return 1
+  }
+}
+
+/** Registers `serve`, `route:list`, `export` and `install:api` as closure commands (PC1). */
 export function registerHttpCommands(kernel: ConsoleKernel, app: Application, options: HttpCommandOptions = {}): void {
   const serveApp = options.serve ?? serve
   const terminalWidth = options.terminalWidth ?? (() => process.stdout.columns ?? 120)
@@ -253,6 +289,12 @@ export function registerHttpCommands(kernel: ConsoleKernel, app: Application, op
       },
     )
     .purpose('List all registered routes')
+
+  kernel
+    .command('export {--output= : The folder to write the site to (default: config export.output, else dist)}', function (this: CommandContext) {
+      return exportCommand(app, io(this))
+    })
+    .purpose("Export the application's pages as static files")
 
   kernel
     .command('install:api {--force : Overwrite any existing API routes file}', async function (this: CommandContext) {

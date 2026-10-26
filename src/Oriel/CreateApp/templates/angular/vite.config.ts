@@ -3,5 +3,5 @@ import tailwindcss from '@tailwindcss/vite'
 import { defineConfig } from 'vite'
 
 export default defineConfig({
-  plugins: [tailwindcss(), oriel({ framework: 'angular', input: ['resources/css/app.css', 'resources/js/app.ts'] })],
+  plugins: [tailwindcss(), oriel({ framework: 'angular', input: ['resources/css/app.css', 'resources/js/app.ts'], obfuscate: true })],
 })

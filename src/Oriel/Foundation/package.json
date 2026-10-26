@@ -44,6 +44,7 @@
     "@orieljs/config": "workspace:*",
     "@orieljs/container": "workspace:*",
     "@orieljs/contracts": "workspace:*",
+    "@orieljs/obfuscate": "workspace:*",
     "@orieljs/support": "workspace:*"
   }
 }

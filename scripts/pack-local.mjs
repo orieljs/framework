@@ -6,8 +6,8 @@ import { execFileSync } from 'node:child_process'
 import { mkdirSync, readdirSync, rmSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 
-/** src/Oriel folders whose packages an app (or an installer) needs. */
-export const APP_PACKAGES = ['Framework', 'Vite', 'InertiaClient', 'InertiaReact', 'InertiaVue', 'InertiaSvelte', 'InertiaSolid', 'InertiaAngular', 'LiveClient', 'CreateApp', 'Create']
+/** src/Oriel folders whose packages an app (or an installer) needs: Obfuscate is @orieljs/vite's dependency. */
+export const APP_PACKAGES = ['Framework', 'Vite', 'Obfuscate', 'InertiaClient', 'InertiaReact', 'InertiaVue', 'InertiaSvelte', 'InertiaSolid', 'InertiaAngular', 'LiveClient', 'CreateApp', 'Create']
 
 const root = join(import.meta.dirname, '..')
 const args = process.argv.slice(2)

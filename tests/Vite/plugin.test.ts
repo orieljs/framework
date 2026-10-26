@@ -186,11 +186,13 @@ describe('framework plugins', () => {
   })
 
   test('oriel() adds the framework and @inertiajs/vite plugins only for an Inertia app', () => {
-    expect(oriel({ input: 'a.js', types: false, refresh: false })).toHaveLength(1)
+    // Each list ends with oriel:obfuscate-off: without obfuscate, a build removes an earlier build's class map.
+    expect((oriel({ input: 'a.js', types: false, refresh: false }) as Plugin[]).map((plugin) => plugin.name)).toEqual(['oriel', 'oriel:obfuscate-off'])
     const withFramework = oriel({ input: 'a.js', framework: 'vue', types: false, refresh: false })
-    expect(withFramework).toHaveLength(4)
+    expect(withFramework).toHaveLength(5)
     expect((withFramework[2] as Plugin).name).toBe('@inertiajs/vite')
     expect((withFramework[3] as Plugin).name).toBe('oriel:entries')
+    expect((withFramework[4] as Plugin).name).toBe('oriel:obfuscate-off')
   })
 })
 

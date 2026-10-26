@@ -1,0 +1,74 @@
+import { createHash } from 'node:crypto'
+import type { HttpRequest, Middleware, Next } from '@orieljs/contracts'
+
+/** The Cache-Control directives `cache.headers` takes, written with `_` as Laravel's are. */
+const DIRECTIVES = new Set([
+  'public',
+  'private',
+  'no_cache',
+  'no_store',
+  'no_transform',
+  'must_revalidate',
+  'proxy_revalidate',
+  'immutable',
+  'max_age',
+  's_maxage',
+  'stale_while_revalidate',
+  'stale_if_error',
+])
+
+/**
+ * Laravel's SetCacheHeaders (`cache.headers:public;max_age=3600;s_maxage=86400;etag`): a GET or HEAD response gets
+ * the Cache-Control directives, and with `etag` an ETag from the body's MD5, answering 304 to a matching
+ * If-None-Match. A response that sets a cookie, or already says `no-store`, is left alone, so a CDN never stores a
+ * page made for one visitor.
+ */
+export class SetCacheHeaders implements Middleware {
+  async handle(request: HttpRequest, next: Next, ...parameters: string[]): Promise<Response> {
+    const response = await next(request)
+    const method = request.method()
+    if (method !== 'GET' && method !== 'HEAD') return response
+    if (response.headers.has('set-cookie') || /\bno-store\b/i.test(response.headers.get('cache-control') ?? '')) return response
+
+    const options = parameters
+      .join(',')
+      .split(';')
+      .map((option) => option.trim())
+      .filter((option) => option !== '')
+    const headers = new Headers(response.headers)
+    const directives: string[] = []
+    let etag = false
+    for (const option of options) {
+      const [name = '', value] = option.split('=', 2)
+      if (name === 'etag') {
+        etag = true
+        continue
+      }
+      if (!DIRECTIVES.has(name)) throw new Error(`cache.headers: unknown option "${name}".`)
+      const directive = name.replace(/_/g, '-')
+      directives.push(value === undefined ? directive : `${directive}=${value}`)
+    }
+    if (directives.length > 0) headers.set('cache-control', directives.join(', '))
+    if (!etag) return new Response(response.body, { status: response.status, statusText: response.statusText, headers })
+
+    const body = new Uint8Array(await response.arrayBuffer())
+    const tag = `"${createHash('md5').update(body).digest('hex')}"`
+    headers.set('etag', tag)
+    if (matches(request.header('if-none-match'), tag)) {
+      const notModified = new Headers({ etag: tag })
+      const cacheControl = headers.get('cache-control')
+      if (cacheControl !== null) notModified.set('cache-control', cacheControl)
+      return new Response(null, { status: 304, headers: notModified })
+    }
+    return new Response(body, { status: response.status, statusText: response.statusText, headers })
+  }
+}
+
+/** If-None-Match holds the tag, weak (`W/"…"`) or not, or `*`. */
+function matches(header: string | undefined, tag: string): boolean {
+  if (header === undefined) return false
+  return header.split(',').some((candidate) => {
+    const value = candidate.trim()
+    return value === '*' || value === tag || value === `W/${tag}`
+  })
+}

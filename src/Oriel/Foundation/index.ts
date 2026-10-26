@@ -1,5 +1,7 @@
 export { Application } from './Application'
 export { ApplicationBuilder, type RoutingOptions } from './ApplicationBuilder'
+export { ClassNameMap } from './ClassNames'
 export { ClosureKernel } from './Http/ClosureKernel'
+export { RenameClasses } from './Http/RenameClasses'
 export { ProviderBootError, ProviderRegisterError } from './errors'
 export { currentVite, vite, Vite, ViteError, ViteHtml, viteReactRefresh, type AttributesResolver, type Manifest, type ManifestChunk, type PreloadAttributesResolver, type TagAttributes } from './Vite'

@@ -163,6 +163,84 @@ Give your CSS file to `input`, or import it from a script, and Vite processes it
 built with Tailwind CSS, through `@tailwindcss/vite`. Vite's own CSS features, such as PostCSS and CSS modules, work as
 its documentation describes.
 
+## Class name scrambling
+
+A production build can give your classes short, meaningless names: `items-center` becomes something like `k3vq` in the
+built CSS, in your scripts, and in the HTML Oriel sends, so your pages give nothing away about how they are styled.
+Every starter kit turns it on; `npm run dev` and your tests keep the names you wrote.
+
+```ts title="vite.config.ts"
+import { oriel } from '@orieljs/vite'
+import { defineConfig } from 'vite'
+
+export default defineConfig({
+  plugins: [oriel({ input: ['resources/css/app.css', 'resources/js/app.ts'], obfuscate: true })],
+})
+```
+
+`npm run build` writes the names it chose to `bootstrap/cache/classes.json`, out of `public/`, where anyone could
+download them and read your class names back. The SSR build reads them, so it runs after the client build, as the
+kits' `build` script does. Oriel reads them too, and renames the classes in every HTML page it sends: your views,
+Inertia's server-rendered pages, and Live's components and their updates, with Live's `o:loading-class` and
+`o:offline-class`. Deploy `bootstrap/cache/classes.json` with your built assets. While `npm run dev` runs
+(`public/hot` exists), and while your tests run, Oriel renames nothing.
+
+A class keeps the same short name from one build to the next, so a script that didn't change keeps its contents and
+its file name, and the browser's cached copy stays right.
+
+### What gets renamed
+
+In your scripts, the names in class positions: `class` and `className` props, properties named like `activeClass`,
+`swatchClass` or `iconClasses`, `classList.add()` and its kin, `clsx()`, `cn()` and `classNames()`,
+`el.className = …`, `setAttribute('class', …)`, the selectors you give `querySelector()`, `querySelectorAll()`,
+`closest()` and `matches()`, and each framework's own forms: Vue's `:class`, Svelte's `class:` directives, Solid's
+`classList`, Angular's `[class.name]`. A string anywhere else keeps its words, so `type: 'hidden'` is still a hidden
+input, and a name your CSS doesn't define keeps its name.
+
+Your dependencies keep their class names, and so do the classes their style sheets define, so a library's markup
+always matches its CSS, whether you import it or the library injects it. CSS modules' names are hashed already, and
+stay as Vite wrote them. `dark` is never renamed: the kits' appearance script sets it before the page draws.
+
+### Names built from pieces
+
+A class built from pieces at run time can't be renamed: `` `btn-${variant}` `` asks for `btn-primary`, which the
+built CSS calls something else. The build lists each one it finds, with its file and line:
+
+```text
+These class names are built from pieces, so they aren't scrambled:
+  resources/js/components/Button.tsx:12: `btn-${variant}` builds a class name from pieces, so it keeps its name; …
+```
+
+Write the whole name in a class position instead:
+
+```ts
+declare const button: { className: string }
+declare const variant: 'primary' | 'danger'
+// ---cut---
+button.className = variant === 'danger' ? 'btn btn-danger' : 'btn btn-primary'
+
+const variants = {
+  primary: { label: 'Save', buttonClass: 'btn btn-primary' },
+  danger: { label: 'Delete', buttonClass: 'btn btn-danger' },
+}
+```
+
+Or keep those names as they are, with `keep`:
+
+```ts
+import { oriel } from '@orieljs/vite'
+// ---cut---
+oriel({ input: ['resources/css/app.css', 'resources/js/app.ts'], obfuscate: { keep: ['btn-primary', 'btn-danger'] } })
+```
+
+`keep` is also for a class something outside the build looks for, such as a script on another site or a test that
+reads a production page.
+
+### Turning it off
+
+`obfuscate: false`, or no `obfuscate` at all, which is the default: the build keeps your class names, removes an
+earlier build's `classes.json`, and Oriel sends your HTML as it is.
+
 ## Working with views and routes
 
 ### Processing static assets with Vite

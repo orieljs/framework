@@ -11,6 +11,7 @@ export default defineConfig({
       frameworkOptions: { template: { transformAssetUrls: { base: null, includeAbsolute: false } } },
       input: ['resources/css/app.css', 'resources/js/app.ts'],
       ssr: 'resources/js/ssr.ts',
+      obfuscate: true,
     }),
   ],
 })

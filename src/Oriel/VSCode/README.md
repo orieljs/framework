@@ -10,14 +10,20 @@ pages and validated data; OrielJS covers the strings Oriel reads at run time, wh
   value and the file it comes from; go to the key in `config/`.
 - **`env('…')` names** from `.env` and `.env.example`. A hover says whether `.env` sets the name and shows
   `.env.example`'s value, never `.env`'s.
-- **View names** in `view('…')`, `View.make('…')`, mailables, notifications and Live layouts: completion, go to the
-  file, and a warning for a view that doesn't exist.
+- **View names** in `view('…')`, `View.make('…')`, a mailable's views and Live layouts: completion, go to the file,
+  and a warning for a view that doesn't exist.
 - **Live's `o:` attributes**: `o:click="…"` completes the component's actions and `o:model="…"` its public
   properties; go to the method, and a warning for one the component doesn't have.
 - **`route('…')` and `inertia('…')`**: a hover shows the route's URI, methods, middleware and action, or the page
   file; go to the route's `.name('…')` or the page component.
 
 Every hover ends with a link to the matching page of the docs.
+
+![Rule names complete in a form request's rules(), each with its docs](https://orieljs.vercel.app/vscode/rules.png)
+
+![o:click completes the Live component's actions](https://orieljs.vercel.app/vscode/live-actions.png)
+
+![A rule's hover shows its docs, with a link to the docs site](https://orieljs.vercel.app/vscode/rule-hover.png)
 
 It also keeps the generated types fresh (`oriel route:types` and `oriel inertia:types` run after you change routes,
 controllers or pages), puts the `oriel` CLI in the command palette (**OrielJS: Make…**, **OrielJS: Run command…**,
@@ -37,6 +43,8 @@ Documentation: https://orieljs.vercel.app/docs/installation
 | **OrielJS: Run tests**, **Route list** | `oriel test`, `oriel route:list` |
 | **OrielJS: Open docs** | Pick one of the pages your app's version of the docs has, and open it on the docs site |
 | **OrielJS: Read the app again** | Runs `oriel ide:info` now |
+
+![OrielJS: Make… lists the app's generators, each with its description](https://orieljs.vercel.app/vscode/make.png)
 
 The commands run with your app's runtime: `bun oriel …` in an app with a Bun lockfile, else `node oriel …`. The status
 bar shows whether the types are up to date, and when the app couldn't be read (a syntax error mid-edit, say): the last

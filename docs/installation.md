@@ -197,6 +197,16 @@ node oriel migrate
 
 For MySQL, `DB_CONNECTION` is `mysql` and the port is usually 3306.
 
+## Editor support
+
+The OrielJS extension for VS Code covers the strings Oriel reads at run time, where TypeScript can't help: it completes
+validation rules, `config()` keys, `env()` names, view names, and the actions and properties in Live's `o:` attributes,
+shows their docs when you hover, and warns about one your app doesn't have. It also runs `route:types` and
+`inertia:types` again when your routes, controllers or pages change, and puts the `oriel` commands in the command
+palette. Install it from the [Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=orieljs.orieljs),
+or search for OrielJS in the editor's Extensions view. It needs Oriel 0.1.0-alpha.9 or later, and reads your app only
+in a trusted workspace.
+
 ## Next steps
 
 Read how an app is laid out in [Directory structure](structure.md), and how it reads its settings in

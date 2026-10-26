@@ -5,7 +5,7 @@ const allowed = ['!@orieljs/contracts', '!@orieljs/container', '!@orieljs/suppor
 export default tseslint.config(
   // Kit templates and the extension's fixture app are application code with their own style; .e2e-work holds the apps
   // the matrix generates.
-  { ignores: ['**/dist/**', '**/node_modules/**', '**/.turbo/**', 'src/Oriel/CreateApp/templates/**', 'src/Oriel/VSCode/test-integration/fixture-app/**', '.e2e-work/**', '.oriel-packs/**', 'e2e/test-results/**', 'e2e/playwright-report/**'] },
+  { ignores: ['**/dist/**', '**/node_modules/**', '**/.turbo/**', 'src/Oriel/CreateApp/templates/**', 'src/Oriel/VSCode/test-integration/fixture-app/**', '.e2e-work/**', '.vercel-check/**', '.oriel-packs/**', 'e2e/test-results/**', 'e2e/playwright-report/**', 'tests/Obfuscate/fixtures/**'] },
   ...tseslint.configs.recommended,
   {
     rules: {
@@ -40,7 +40,7 @@ export default tseslint.config(
     files: ['src/Oriel/Foundation/**/*.{ts,tsx}'],
     rules: {
       'no-restricted-imports': ['error', {
-        patterns: [{ group: ['@orieljs/*', ...allowed, '!@orieljs/config'], message: 'Foundation may additionally import only @orieljs/config.' }],
+        patterns: [{ group: ['@orieljs/*', ...allowed, '!@orieljs/config', '!@orieljs/obfuscate'], message: 'Foundation may additionally import only @orieljs/config and @orieljs/obfuscate.' }],
       }],
     },
   },
@@ -89,11 +89,12 @@ export default tseslint.config(
     },
   },
   {
-    // A Vite plugin: a dev tool that must not pull the server framework into the Vite process.
+    // A Vite plugin: a dev tool that must not pull the server framework into the Vite process. Obfuscate, the class
+    // renaming its builds do, is a leaf with no dependencies.
     files: ['src/Oriel/Vite/**/*.{ts,tsx}'],
     rules: {
       'no-restricted-imports': ['error', {
-        patterns: [{ group: ['@orieljs/*'], message: 'The Vite plugin imports no @orieljs package.' }],
+        patterns: [{ group: ['@orieljs/*', '!@orieljs/obfuscate'], message: 'The Vite plugin imports no @orieljs package but Obfuscate.' }],
       }],
     },
   },

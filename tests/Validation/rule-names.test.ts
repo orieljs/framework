@@ -10,3 +10,9 @@ test('the factory names every rule it knows: the built-in ones and those added w
   expect(names).toContain('after_or_equal')
   expect(names).toEqual([...new Set(names)].sort())
 })
+
+test("the flags the validator reads (bail, nullable, sometimes) are rule names too, for the editor's completions", () => {
+  const names = new ValidationFactoryImpl().ruleNames()
+  for (const flag of ['bail', 'nullable', 'sometimes']) expect(names).toContain(flag)
+  expect(names).toEqual([...new Set(names)].sort())
+})

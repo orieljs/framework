@@ -8,9 +8,6 @@
   "type": "module",
   "license": "Apache-2.0",
   "homepage": "https://orieljs.vercel.app/docs",
-  "bugs": {
-    "email": "orieljs.team@gmail.com"
-  },
   "icon": "images/icon.png",
   "galleryBanner": {
     "color": "#1a1a1a",

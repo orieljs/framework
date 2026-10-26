@@ -10,6 +10,10 @@ So deploying it means starting that process, keeping it running, and restarting 
 the processes beside it: the queue workers, the scheduler and, for the Inertia kits with server-side rendering, the
 SSR server.
 
+An app whose pages are the same for every visitor can skip the server altogether: [Static export](export.md) saves its
+pages as files any static host serves. On Vercel, your app runs without a server of its own, in a function that starts
+when requests come: see [Deploying to Vercel](#deploying-to-vercel).
+
 ## Server requirements
 
 Your server needs **Node 22** or later, or **Bun 1.2** or later. On Node, your app's TypeScript runs through `tsx`,
@@ -237,6 +241,97 @@ node oriel inertia:stop-ssr
 ```
 
 Laravel's `reload` command, which does both, isn't in Oriel.
+
+## Deploying to Vercel
+
+On Vercel there is no server to keep running: Vercel's CDN sends the files in `public`, and every other request goes
+to a function that runs your app. `node oriel vercel:build` writes both into `.vercel/output`, the folder Vercel
+deploys (its [Build Output API](https://vercel.com/docs/build-output-api)): `static` holds `public`, whose built
+assets are cached for a year as `serve()` sends them, and the function holds your app's code,
+`public/build/manifest.json` and your production dependencies. Your `.env` files and your
+SQLite databases are left out: the secrets come from Vercel's environment variables, and the database from a server.
+
+### Setting up the project
+
+Add a `vercel.json` to your app, so that Vercel's build runs the command:
+
+```json title="vercel.json"
+{
+  "framework": null,
+  "buildCommand": "npm run build && node oriel migrate --force && node oriel vercel:build"
+}
+```
+
+The API kit has no `build` script: leave `npm run build &&` out. Then import your repository in Vercel, or deploy from
+your machine with `npx vercel deploy`: either way, the build runs on Vercel's machines, which run Linux, as its
+functions do. The function holds native packages built for the machine that ran the build, such as esbuild, which
+`tsx` needs, so a function built on macOS or Windows fails on Vercel. `vercel:build` warns when it runs elsewhere than
+Linux: don't deploy that build with `vercel deploy --prebuilt`.
+
+`migrate --force` runs on every deploy, the previews' too. Give the Preview environment a database of its own, such as
+a branch of your production database, so that a preview never migrates your live data.
+
+### Environment variables
+
+Set your app's values in the project's settings, under Environment Variables:
+
+```dotenv
+APP_ENV=production
+APP_DEBUG=false
+APP_KEY=base64:...
+APP_URL=https://example.vercel.app
+DB_CONNECTION=pgsql
+DB_URL=postgres://...
+SESSION_DRIVER=database
+CACHE_STORE=database
+QUEUE_CONNECTION=sync
+INERTIA_SSR_ENABLED=false
+```
+
+Vercel gives them to the build, which runs the migrations, and to the function. PostgreSQL needs `pg` in your
+dependencies (`npm install pg`); Vercel's Marketplace has PostgreSQL databases with a free plan, which set `DB_URL`'s
+value for you under a name of their own, such as `DATABASE_URL`: copy it into `DB_URL`. When the address says
+`sslmode=require`, as Neon's do, `pg` warns on every cold start: write `sslmode=verify-full`, which also checks the
+server's certificate.
+
+### What changes on Vercel
+
+Vercel starts an instance of the function when requests come, and stops it when they stop. The first request to a new
+instance boots your app; the next ones reuse it. Nothing your app keeps in memory or on disk outlasts the instance,
+and each instance has its own, so:
+
+- **Your database is a server**, PostgreSQL or MySQL. The function's files are read-only, so SQLite can't write.
+- **Sessions and the cache** need a store every instance shares: `database` (the kits have the `sessions` and `cache`
+  tables' migrations) or `redis`. Sessions can also use `cookie`. `file` and `array` don't outlast the instance.
+- **Logs** go to stderr, which Vercel's logs show: the function sets `LOG_CHANNEL=stderr` when you don't set it.
+- **Vercel's proxy is trusted.** Every request reaches the function through it, and it sets the `X-Forwarded-*`
+  headers itself, so the function trusts them when `trusted_proxies`, in `config/http.ts`, is empty: your URLs keep
+  the browser's `https`, and `request().ip()` is the visitor's (see
+  [Configuring trusted proxies](requests.md#configuring-trusted-proxies)).
+- **Files your app stores** go on an `s3` disk (see [File storage](storage.md)): the `local` and `public` disks write
+  into `storage`, which the function can't.
+- **No queue worker or scheduler runs.** With `QUEUE_CONNECTION=sync`, a job runs during the request that dispatches
+  it.
+- **Inertia pages render in the browser**, as they do when no SSR server answers: the SSR server doesn't run on
+  Vercel. `INERTIA_SSR_ENABLED=false` skips asking it.
+
+### Caching pages on the CDN
+
+Pages that are the same for every visitor can be kept by Vercel's CDN, so that most requests for them never reach the
+function. The `cache.headers` middleware sets their `Cache-Control`: `s_maxage` is how many seconds the CDN keeps a
+page, and `stale_while_revalidate` how long it may still send the old copy while it fetches a new one:
+
+```ts title="routes/web.ts"
+import { Route, StartSession, VerifyCsrfToken, view } from '@orieljs/framework'
+
+Route.get('/pricing', () => view('pricing'))
+  .middleware('cache.headers:public;s_maxage=3600;stale_while_revalidate=60')
+  .withoutMiddleware(StartSession, VerifyCsrfToken)
+```
+
+`cache.headers` leaves a response that sets a cookie alone, so that the CDN never hands one visitor's cookies to the
+next. The `web` group's `StartSession` and `VerifyCsrfToken` set cookies on every page: take them off the pages you
+cache, as above. Those pages have no session, so they can't show who is signed in.
 
 ## Debug mode
 

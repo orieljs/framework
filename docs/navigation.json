@@ -22,6 +22,10 @@
         {
           "slug": "deployment",
           "title": "Deployment"
+        },
+        {
+          "slug": "export",
+          "title": "Static export"
         }
       ]
     },

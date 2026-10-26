@@ -27,8 +27,8 @@ export function ruleSegments(value: string): RuleSegment[] {
 }
 
 /**
- * Rules the validator reads as flags (Validator.ts's SKIPPED_MODIFIERS) rather than looking them up, so ide:info's list
- * of the validator's rules leaves them out; they are valid in every app.
+ * Rules the validator reads as flags (Validator.ts's RULE_FLAGS) rather than looking them up. ide:info lists them from
+ * alpha.11 on; an app on an earlier version leaves them out, and they are valid in every app.
  */
 const FLAGS = ['bail', 'nullable', 'sometimes']
 

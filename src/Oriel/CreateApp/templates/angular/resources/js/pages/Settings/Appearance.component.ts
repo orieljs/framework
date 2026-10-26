@@ -6,10 +6,10 @@ import { AppearanceService } from '@/services/appearance.service'
 import { PageTitleService } from '@/services/page-title.service'
 import type { Appearance as Choice } from '@/appearance'
 
-const previews: readonly { value: Choice; label: string }[] = [
-  { value: 'light', label: 'Light' },
-  { value: 'dark', label: 'Dark' },
-  { value: 'system', label: 'System' },
+const previews: readonly { value: Choice; label: string; swatchClass: string }[] = [
+  { value: 'light', label: 'Light', swatchClass: 'preview-swatch preview-light' },
+  { value: 'dark', label: 'Dark', swatchClass: 'preview-swatch preview-dark' },
+  { value: 'system', label: 'System', swatchClass: 'preview-swatch preview-system' },
 ]
 
 @Component({
@@ -35,7 +35,7 @@ const previews: readonly { value: Choice; label: string }[] = [
               [attr.data-current]="appearance.appearance() === preview.value ? '' : null"
               (click)="appearance.set(preview.value)"
             >
-              <span class="preview-swatch" [class]="'preview-' + preview.value"></span>
+              <span [class]="preview.swatchClass"></span>
               {{ preview.label }}
             </button>
           }

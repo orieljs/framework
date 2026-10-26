@@ -20,6 +20,7 @@ import { QueueServiceProvider } from '@orieljs/queue'
 import { RoutingServiceProvider } from '@orieljs/routing'
 import { SessionServiceProvider } from '@orieljs/session'
 import { ValidationServiceProvider } from '@orieljs/validation'
+import { VercelServiceProvider } from '@orieljs/vercel'
 import { ViewServiceProvider } from '@orieljs/view'
 import { IdeServiceProvider } from './ide/IdeServiceProvider'
 
@@ -35,6 +36,6 @@ export function defaultProviders(): ServiceProviderClass[] {
     FilesystemServiceProvider, DatabaseServiceProvider, QueueServiceProvider, BusServiceProvider,
     MailServiceProvider, NotificationsServiceProvider, ValidationServiceProvider, AuthServiceProvider,
     ViewServiceProvider, InertiaServiceProvider, LiveServiceProvider, RoutingServiceProvider, HttpServiceProvider,
-    ConsoleServiceProvider, IdeServiceProvider,
+    ConsoleServiceProvider, IdeServiceProvider, VercelServiceProvider,
   ]
 }

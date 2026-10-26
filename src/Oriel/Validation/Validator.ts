@@ -7,7 +7,9 @@ import { applyReplacements, DEFAULT_MESSAGES, defaultAttributeName } from './mes
 import type { BuiltinRule, ParsedRule, RuleContext } from './parse'
 import { expandWildcardKeys, parseRuleSpec, UNSAFE_KEYS } from './parse'
 
-const SKIPPED_MODIFIERS = new Set(['bail', 'nullable', 'sometimes'])
+/** The flags a rule list may carry: they change how the other rules run, and aren't rules themselves. */
+export const RULE_FLAGS = ['bail', 'nullable', 'sometimes'] as const
+const SKIPPED_MODIFIERS = new Set<string>(RULE_FLAGS)
 
 /**
  * Laravel's dependentRules: the rules whose parameters name other fields. Under a wildcard their `*`s are filled with

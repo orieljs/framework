@@ -6,10 +6,10 @@ import { useAppearance } from '@/composables/useAppearance'
 import AppLayout from '@/layouts/AppLayout.vue'
 import SettingsLayout from '@/layouts/SettingsLayout.vue'
 
-const previews: { value: Choice; label: string }[] = [
-  { value: 'light', label: 'Light' },
-  { value: 'dark', label: 'Dark' },
-  { value: 'system', label: 'System' },
+const previews: { value: Choice; label: string; swatchClass: string }[] = [
+  { value: 'light', label: 'Light', swatchClass: 'preview-swatch preview-light' },
+  { value: 'dark', label: 'Dark', swatchClass: 'preview-swatch preview-dark' },
+  { value: 'system', label: 'System', swatchClass: 'preview-swatch preview-system' },
 ]
 
 const { appearance, setAppearance } = useAppearance()
@@ -34,7 +34,7 @@ const { appearance, setAppearance } = useAppearance()
               :data-current="appearance === preview.value ? '' : undefined"
               @click="setAppearance(preview.value)"
             >
-              <span :class="`preview-swatch preview-${preview.value}`" />{{ preview.label }}
+              <span :class="preview.swatchClass" />{{ preview.label }}
             </button>
           </div>
         </div>

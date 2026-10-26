@@ -6,6 +6,7 @@ import { RoutingError } from './errors'
 import { diagnoseHealth } from './health'
 import { loadRoutesFrom } from './routeFiles'
 import { ThrottleRequests } from './ThrottleRequests'
+import { SetCacheHeaders } from './SetCacheHeaders'
 import { ValidateSignature } from './ValidateSignature'
 
 /**
@@ -32,7 +33,11 @@ export class RoutingServiceProvider extends ServiceProvider {
    * when the route files run.
    */
   override boot(): void {
-    this.app.make(Router).aliasMiddleware('signed', ValidateSignature).aliasMiddleware('throttle', ThrottleRequests)
+    this.app
+      .make(Router)
+      .aliasMiddleware('signed', ValidateSignature)
+      .aliasMiddleware('throttle', ThrottleRequests)
+      .aliasMiddleware('cache.headers', SetCacheHeaders)
     this.app.booted(async () => {
       if (!this.app.bound(RoutingPaths)) return
       const { web, api, health, apiPrefix } = this.app.make(RoutingPaths)

@@ -12,6 +12,7 @@ storage/logs/*.log
 /public/build
 /public/hot
 /bootstrap/ssr
+/bootstrap/cache
 /resources/js/oriel/
 /types/routes.d.ts
 .yarn/install-state.gz

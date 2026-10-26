@@ -12,6 +12,7 @@ import {
 } from '@orieljs/contracts'
 import { loadConfiguration, loadEnvironment, Repository } from '@orieljs/config'
 import type { Application } from './Application'
+import { RenameClasses } from './Http/RenameClasses'
 
 export interface RoutingOptions {
   /** One route file or several, loaded in order: web: ['routes/web.ts', 'routes/settings.ts', 'routes/auth.ts']. */
@@ -74,7 +75,9 @@ export class ApplicationBuilder {
     loadEnvironment(this.app.basePath())
     this.app.instance(ConfigRepository, new Repository(await loadConfiguration(this.app.configPath())))
     if (this.routing) this.app.instance(RoutingPaths, this.routing)
-    this.app.instance(MiddlewareCallbacks, this.middleware as Array<(configurator: unknown) => void>)
+    // Outermost, so it sees every page as it leaves: the classes of a scrambled build renamed.
+    const middleware = [(m: MiddlewareConfigurator) => void m.prepend(RenameClasses), ...this.middleware]
+    this.app.instance(MiddlewareCallbacks, middleware as Array<(configurator: unknown) => void>)
     this.app.instance(ExceptionCallbacks, this.exceptions)
     for (const provider of this.providers) await this.app.register(provider)
     return this.app

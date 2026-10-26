@@ -7,3 +7,4 @@ export { devServerIndex, PLACEHOLDER_ORIGIN, resolveDevServerUrl } from './devSe
 export { REFRESH_PATHS, refreshPlugin } from './refresh'
 export { runCommand, typesPlugin, type CommandRunner, type TypesOptions } from './typesPlugin'
 export { generatePageTypes, renderPageTypes, type PageTypesOptions, type PageTypesResult } from './types/pageTypes'
+export { CLASS_MAP_FILE, classMapRemover, obfuscatePlugins, type ObfuscateOptions } from './obfuscate'

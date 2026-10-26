@@ -194,6 +194,9 @@ And the component classes the pages are built from:
 
 Utilities still override them: `<button class="btn btn-sm w-full">`.
 
+In a production build, these names and Tailwind's are scrambled into short ones: every kit's `vite.config.ts` sets
+`obfuscate: true` (see [Class name scrambling](vite.md#class-name-scrambling)).
+
 ### Accessibility
 
 The kits are built to be read by everyone:

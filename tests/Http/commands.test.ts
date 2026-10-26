@@ -106,14 +106,15 @@ function appWithRoutes(base = '/tmp/oriel-http-commands') {
 }
 
 describe('registration', () => {
-  test('HttpServiceProvider registers serve, route:list and install:api when a ConsoleKernel is bound', async () => {
+  test('HttpServiceProvider registers serve, route:list, export and install:api when a ConsoleKernel is bound', async () => {
     const app = new Application('/tmp/oriel-http-commands')
     app.instance(ConfigRepository, new Repository({}))
     const cli = new FakeConsole()
     app.instance(ConsoleKernel, cli)
     await app.register(HttpServiceProvider)
     await app.boot()
-    expect([...cli.commands.keys()]).toEqual(['serve', 'route:list', 'install:api'])
+    expect([...cli.commands.keys()]).toEqual(['serve', 'route:list', 'export', 'install:api'])
+    expect(cli.commands.get('export')!.purpose).toBe("Export the application's pages as static files")
     expect(cli.commands.get('route:list')!.purpose).toBe('List all registered routes')
     expect(cli.commands.get('serve')!.signature).toContain('{--host=127.0.0.1 : The host address to serve the application on}')
   })

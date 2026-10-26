@@ -86,3 +86,15 @@ export type ConfigCallbacks<T> = Array<(configurator: T) => void>
 /** Typed as unknown here because MiddlewareConfigurator lives in Contracts/Http; Http casts on use. */
 export const MiddlewareCallbacks = token<ConfigCallbacks<unknown>>('Foundation.MiddlewareCallbacks')
 export const ExceptionCallbacks = token<ConfigCallbacks<ExceptionsConfigurator>>('Foundation.ExceptionCallbacks')
+
+/**
+ * The class names of a scrambled production build (`bootstrap/cache/classes.json`, written by `@orieljs/vite`'s
+ * `obfuscate` option): `html()` renames the classes in HTML as the build renamed them in its CSS, and returns the
+ * HTML as it was when there is no such build, while the Vite dev server runs, or while the app runs its tests.
+ */
+export interface ClassNames {
+  /** Whether there's a map to apply now: a scrambled build, and no dev server. */
+  readonly active: boolean
+  html(html: string): string
+}
+export const ClassNames = token<ClassNames>('Foundation.ClassNames')

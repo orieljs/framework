@@ -51,6 +51,8 @@
   },
   "dependencies": {
     "@inertiajs/vite": "3.7.1",
+    "@orieljs/obfuscate": "workspace:*",
+    "magic-string": "1.4.3",
     "typescript": "5.9.3"
   },
   "peerDependencies": {

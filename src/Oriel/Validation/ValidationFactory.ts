@@ -1,7 +1,7 @@
 import type { RuleCallback, Rules, ValidationFactory } from '@orieljs/contracts'
 import type { BuiltinRule } from './parse'
 import { builtinRules } from './registry'
-import { ValidatorImpl } from './Validator'
+import { RULE_FLAGS, ValidatorImpl } from './Validator'
 
 export class ValidationFactoryImpl implements ValidationFactory {
   private readonly extended: Record<string, BuiltinRule> = {}
@@ -17,7 +17,7 @@ export class ValidationFactoryImpl implements ValidationFactory {
 
   /** Every rule this factory knows, built-in and extend()ed, sorted (for editors: `oriel ide:info`). */
   ruleNames(): string[] {
-    return [...new Set([...Object.keys(builtinRules), ...Object.keys(this.extended)])].sort()
+    return [...new Set([...Object.keys(builtinRules), ...RULE_FLAGS, ...Object.keys(this.extended)])].sort()
   }
 
   extend(name: string, callback: RuleCallback, message?: string): void {
