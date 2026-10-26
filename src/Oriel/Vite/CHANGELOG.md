@@ -1,5 +1,11 @@
 # @orieljs/vite
 
+## 0.1.0-alpha.11
+
+### Patch Changes
+
+- @orieljs/obfuscate@0.1.0-alpha.11
+
 ## 0.1.0-alpha.10
 
 No changes in this release.

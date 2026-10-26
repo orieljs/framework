@@ -1,6 +1,6 @@
 {
   "name": "@orieljs/events",
-  "version": "0.1.0-alpha.10",
+  "version": "0.1.0-alpha.11",
   "description": "The Oriel Events component.",
   "type": "module",
   "license": "Apache-2.0",
