@@ -197,21 +197,48 @@ In your scripts, the names in class positions: `class` and `className` props, pr
 `classList`, Angular's `[class.name]`. A string anywhere else keeps its words, so `type: 'hidden'` is still a hidden
 input, and a name your CSS doesn't define keeps its name.
 
+The build follows a class value back to its strings when they're in the same file: a variable, a list you join
+yourself, a value standing alone in a template, a function's result, a table of classes, and a memo or a ref:
+
+```tsx
+declare const wide: boolean, active: boolean, size: 'sm' | 'lg', className: string
+declare function useMemo<T>(make: () => T, deps: unknown[]): T
+// ---cut---
+const sizes = { sm: 'text-sm', lg: 'text-lg' }
+const classes = [wide ? 'window-wide' : 'window', className].filter(Boolean).join(' ')
+const tone = useMemo(() => (active ? 'text-accent' : 'text-body'), [active])
+
+const views = [
+  <div className={classes} />,
+  <p className={`${sizes[size]} ${tone}`} />,
+  <NavLink className={({ isActive }) => (isActive ? 'nav-link active' : 'nav-link')} />,
+]
+// ---cut-after---
+declare function NavLink(props: { className: (state: { isActive: boolean }) => string }): null
+```
+
+Vue's `computed()` and `ref()`, Svelte's `$derived` and Solid's `createMemo()` count as memos, and a variable named
+like `buttonClass` or `classes` holds classes wherever it's used.
+
 Your dependencies keep their class names, and so do the classes their style sheets define, so a library's markup
 always matches its CSS, whether you import it or the library injects it. CSS modules' names are hashed already, and
 stay as Vite wrote them. `dark` is never renamed: the kits' appearance script sets it before the page draws.
 
-### Names built from pieces
+### Classes the build can't rename
 
 A class built from pieces at run time can't be renamed: `` `btn-${variant}` `` asks for `btn-primary`, which the
-built CSS calls something else. The build lists each one it finds, with its file and line:
+built CSS calls something else. Nor can a class made by code the build can't follow, such as a function from another
+file given strings. And a string that reads like your class names but sits outside any class value may be one of them,
+used where the build doesn't look. The build lists each one it finds, with its file and line:
 
 ```text
-These class names are built from pieces, so they aren't scrambled:
-  resources/js/components/Button.tsx:12: `btn-${variant}` builds a class name from pieces, so it keeps its name; …
+Scrambling can't rename these class names, so they'd lose their styles. Write each whole name where a class goes …
+  resources/js/components/Button.tsx:12: `btn-${variant}` builds a class name from pieces
+  resources/js/components/Badge.tsx:8: tone("badge", kind) makes classes the build can't follow
+  resources/js/styles.ts:3: 'card shadow-sm' reads like class names, outside any class value
 ```
 
-Write the whole name in a class position instead:
+Write the whole name where a class goes instead:
 
 ```ts
 declare const button: { className: string }
@@ -233,8 +260,9 @@ import { oriel } from '@orieljs/vite'
 oriel({ input: ['resources/css/app.css', 'resources/js/app.ts'], obfuscate: { keep: ['btn-primary', 'btn-danger'] } })
 ```
 
-`keep` is also for a class something outside the build looks for, such as a script on another site or a test that
-reads a production page.
+`keep` is also for a class something outside the build looks for, such as a script on another site. Browser tests
+that run against a production build see the short names, so find elements by role, label or text, as Playwright
+recommends, rather than by class.
 
 ### Turning it off
 

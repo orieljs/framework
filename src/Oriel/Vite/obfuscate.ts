@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join, relative } from 'node:path'
-import { buildClassMap, classNamesInCss, markClassNames, markPattern, markReplacement, replaceCssClasses, unescapeCssName, type AstNode } from '@orieljs/obfuscate'
+import { buildClassMap, classNamesInCss, markClassNames, markPattern, markReplacement, replaceCssClasses, suspectWarnings, unescapeCssName, type AstNode, type Suspect } from '@orieljs/obfuscate'
 import MagicString from 'magic-string'
 import { isCSSRequest, type Plugin, type ResolvedConfig } from 'vite'
 
@@ -46,6 +46,8 @@ export function obfuscatePlugins(options: ObfuscateOptions): Plugin[] {
   /** Names that keep theirs: CSS modules' and libraries'. */
   const keptNames = new Set<string>()
   const warnings = new Set<string>()
+  /** Strings that read like class names outside any class value: listed once the map shows the CSS renames them. */
+  const suspects: Suspect[] = []
   let config: ResolvedConfig
   let ssr = false
   let map: Record<string, string> = {}
@@ -90,6 +92,7 @@ export function obfuscatePlugins(options: ObfuscateOptions): Plugin[] {
         cssNames.clear()
         keptNames.clear()
         warnings.clear()
+        suspects.length = 0
       },
       transform(code, id) {
         if (isCSSRequest(id) || id.includes('\0') || LIBRARY.test(id)) return
@@ -101,6 +104,7 @@ export function obfuscatePlugins(options: ObfuscateOptions): Plugin[] {
           return // Not JavaScript Vite can parse (another plugin's business): nothing to mark.
         }
         for (const warning of marked.warnings) warnings.add(warning)
+        suspects.push(...marked.suspects)
         if (marked.edits.length === 0) return
         const s = new MagicString(code)
         for (const edit of marked.edits) s.overwrite(edit.start, edit.end, edit.text)
@@ -138,8 +142,13 @@ export function obfuscatePlugins(options: ObfuscateOptions): Plugin[] {
             const css = typeof output.source === 'string' ? output.source : new TextDecoder().decode(output.source)
             output.source = unmark(css)?.toString() ?? css
           }
-          if (warnings.size > 0) {
-            config.logger.warn(`\nThese class names are built from pieces, so they aren't scrambled:\n${[...warnings].map((warning) => `  ${warning}`).join('\n')}`)
+          // The client build lists what it couldn't rename: the browser's own rendering is what loses its styles. The SSR
+          // build's misses don't (Oriel renames the classes in the HTML the server sends), and it would list the rest twice.
+          const listed = ssr ? new Set<string>() : new Set([...warnings, ...suspectWarnings(suspects, map)])
+          if (listed.size > 0) {
+            config.logger.warn(
+              `\nScrambling can't rename these class names, so they'd lose their styles. Write each whole name where a class goes (a class or className value, clsx or cn), or keep them with obfuscate: { keep: [...] }:\n${[...listed].map((warning) => `  ${warning}`).join('\n')}`,
+            )
           }
         },
       },

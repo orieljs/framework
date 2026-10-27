@@ -171,6 +171,100 @@ describe('class positions', () => {
   })
 })
 
+describe('values the build follows to their class names', () => {
+  const code = (source: string) => rewrite(source).code
+
+  test('a list joined by hand: filter, join, concat and trim', () => {
+    expect(code('const classes = [wide ? "grid" : "flex", className].filter(Boolean).join(" ")\njsx("div", { className: classes })')).toContain(
+      `[wide ? "${short('grid')}" : "${short('flex')}", className].filter(Boolean).join(" ")`,
+    )
+    expect(code('x = { className: ["btn"].concat(on ? ["active"] : []).join(" ") }')).toBe(`x = { className: ["${short('btn')}"].concat(on ? ["${short('active')}"] : []).join(" ") }`)
+    expect(code('x = { className: `flex ${a}`.trim() }')).toBe(`x = { className: \`${short('flex')} \${a}\`.trim() }`)
+  })
+
+  test("a template's and a sum's whole values; a piece's values stay, and it is listed", () => {
+    expect(code('x = { className: `card ${on ? "active" : ""} ${big && "text-sm"}` }')).toBe(
+      `x = { className: \`${short('card')} \${on ? "${short('active')}" : ""} \${big && "${short('text-sm')}"}\` }`,
+    )
+    expect(code('x = { className: "card " + (on ? "active" : "") }')).toBe(`x = { className: "${short('card')} " + (on ? "${short('active')}" : "") }`)
+    const piece = rewrite('x = { className: `btn-${on ? "active" : "error"}` }')
+    expect(piece.code).toBe('x = { className: `btn-${on ? "active" : "error"}` }')
+    expect(piece.warnings).toHaveLength(1)
+  })
+
+  test("a function's results: a className callback, and a helper in the module", () => {
+    expect(code('jsx(NavLink, { className: ({ isActive }) => isActive ? "link active" : "link" })')).toBe(
+      `jsx(NavLink, { className: ({ isActive }) => isActive ? "${short('link')} ${short('active')}" : "${short('link')}" })`,
+    )
+    expect(code('function tone(on) { const c = on ? "active" : "error"; return c }\njsx("p", { className: tone(x) })')).toContain(
+      `const c = on ? "${short('active')}" : "${short('error')}"`,
+    )
+    expect(code('const pick = (on) => on ? "grid" : "flex"\nx = { className: pick(y) }')).toContain(`on ? "${short('grid')}" : "${short('flex')}"`)
+  })
+
+  test('lookups into a table of classes in the module', () => {
+    expect(code('const sizes = { sm: "text-sm", md: "text-body" }\nx = { className: sizes[size] }')).toContain(`{ sm: "${short('text-sm')}", md: "${short('text-body')}" }`)
+    expect(code('const variants = { primary: "btn", ghost: "link" }\nx = { className: variants.primary }')).toContain(`{ primary: "${short('btn')}", ghost: "link" }`)
+    expect(code('const tones = ["active", "error"]\nx = { className: tones[i] }')).toContain(`["${short('active')}", "${short('error')}"]`)
+  })
+
+  test("memos and signals: React's useMemo, Vue's computed, Svelte's derived, Solid's createMemo", () => {
+    const expected = `"${short('btn')} ${short('active')}" : "${short('btn')}"`
+    expect(code('const look = useMemo(() => on ? "btn active" : "btn", [on])\njsx("a", { className: look })')).toContain(expected)
+    expect(code(`import { normalizeClass as _normalizeClass } from "vue"\nconst cls = computed(() => props.on ? "btn active" : "btn")\n_createElementVNode("button", { class: _normalizeClass(cls.value) })`)).toContain(expected)
+    expect(code(`import * as $ from 'svelte/internal/client'\nconst cls = $.derived(() => $$props.on ? "btn active" : "btn")\n$.set_class(button, 1, $.clsx($.get(cls)))`)).toContain(expected)
+    expect(code(`import * as $ from 'svelte/internal/client'\nconst sizes = { sm: "text-sm" }\n$.set_class(p, 1, $.clsx(sizes[$$props.size]))`)).toContain(`{ sm: "${short('text-sm')}" }`)
+    expect(code(`import { className as _$className } from "solid-js/web"\nconst cls = createMemo(() => on() ? "btn active" : "btn")\n_$className(el, cls())`)).toContain(expected)
+  })
+
+  test("refs: Vue's ref read through .value or unref, Svelte's state read through $.get", () => {
+    const vue = `import { normalizeClass as _normalizeClass, unref as _unref } from "vue"\nconst a = ref("btn active")\nconst b = ref("grid")\nh("i", { class: _normalizeClass(a.value) })\nh("b", { class: _normalizeClass(_unref(b)) })`
+    expect(code(vue)).toContain(`ref("${short('btn')} ${short('active')}")`)
+    expect(code(vue)).toContain(`ref("${short('grid')}")`)
+    expect(code(`import * as $ from 'svelte/internal/client'\nlet cls = $.state("btn active")\n$.set_class(b, 1, $.clsx($.get(cls)))`)).toContain(`$.state("${short('btn')} ${short('active')}")`)
+  })
+
+  test('variables named for classes: buttonClass, classes, className', () => {
+    expect(code('const buttonClass = on ? "btn active" : "btn"')).toBe(`const buttonClass = on ? "${short('btn')} ${short('active')}" : "${short('btn')}"`)
+    expect(code('let classes = "flex", className = "grid", classic = "block"')).toBe(`let classes = "${short('flex')}", className = "${short('grid')}", classic = "block"`)
+  })
+})
+
+describe("what the build can't follow is listed", () => {
+  test('a class value holding strings the build can\'t follow: listed, with the file and line, and left as it is', () => {
+    const cva = 'x = {\n  className: cva("btn", { variants: { tone: { on: "active" } } })(props)\n}'
+    const { code, warnings } = rewrite(cva)
+    expect(code).toBe(cva)
+    expect(warnings).toHaveLength(1)
+    expect(warnings[0]).toMatch(/^resources\/js\/Page\.js:2: cva\("btn"/)
+    expect(rewrite('x = { className: format("btn %s", y) }').warnings).toHaveLength(1)
+  })
+
+  test("values from elsewhere aren't listed: props, parameters, CSS modules, an imported helper's result", () => {
+    for (const source of [
+      'x = { className: props.className }',
+      'function A({ className }) { return jsx("i", { className }) }',
+      "import styles from './a.module.css'\nx = { className: styles.button }",
+      "import { buttonVariants } from './button'\nx = { className: cn(buttonVariants({ variant })) }",
+    ]) {
+      expect(rewrite(source).warnings, source).toEqual([])
+    }
+  })
+
+  test('strings that read like class lists but sit where no class goes are suspects, with the file and line', () => {
+    const { suspects } = markClassNames('const a = 1\nconst look = on ? "btn active" : "flex"\nx = { className: "grid gap-5" }\nconst y = "text-sm"', parse, {
+      file: 'a.js',
+      nonce: 'abcdefgh',
+    })
+    expect(suspects.map((suspect) => suspect.classes)).toEqual([['btn', 'active'], ['text-sm']])
+    expect(suspects[0]!.warning).toMatch(/^a\.js:2: "btn active" /)
+  })
+
+  test("a raw template whose escape cooks to nothing doesn't stop the module's names being marked", () => {
+    expect(rewrite('const pattern = String.raw`\\d+ \\unicode`\nx = { className: "flex" }').code).toContain(`className: "${short('flex')}"`)
+  })
+})
+
 describe('marks', () => {
   test('a mark wraps each name until the map is known, and replacing restores the unknown ones as written', () => {
     const marked = markClassNames('x = { className: "flex js-hook" }', parse, { file: 'a.js', nonce: 'abcdefgh' })

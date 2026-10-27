@@ -105,6 +105,22 @@ describe('obfuscate: true', () => {
     expect(pieces[0]).toContain('resources/js/app.js')
   }, 60_000)
 
+  test("strings that read like the CSS's class names, outside any class value, are listed; other strings aren't", async () => {
+    writeFileSync(join(root, 'resources/js/table.js'), "export const sizes = { sm: 'flex items-center', md: 'js-hook other' }\n")
+    writeFileSync(join(root, 'resources/js/widget.js'), "import { sizes } from './table.js'\nconst look = (on) => on ? 'items-center js-hook' : 'flex'\ndocument.body.className = sizes.sm + look(1)\n")
+    const printed = (await viteBuild(true)).join('\n')
+    expect(printed).toContain("Scrambling can't rename these class names")
+    expect(printed).toContain("resources/js/table.js:1: 'flex items-center' reads like class names")
+    expect(printed).toContain("resources/js/widget.js:2: 'items-center js-hook' reads like class names")
+    expect(printed).not.toContain('js-hook other')
+  }, 60_000)
+
+  test('the SSR build lists nothing: Oriel renames the classes in the HTML the server sends', async () => {
+    writeFileSync(join(root, 'resources/js/ssr.js'), "export const look = 'flex items-center'\nexport function render(v) { return { className: `btn-${v}` } }\n")
+    await viteBuild(true)
+    expect((await viteBuild(true, true)).filter((warning) => warning.includes('Scrambling'))).toEqual([])
+  }, 60_000)
+
   test("a new class elsewhere changes no script's contents under the same file name", async () => {
     const scripts = () => Object.fromEntries(assets('.js').map((file) => [file, readFileSync(join(root, 'public/build/assets', file), 'utf8')]))
     await viteBuild(true)
