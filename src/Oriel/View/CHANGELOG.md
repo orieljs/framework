@@ -1,5 +1,13 @@
 # @orieljs/view
 
+## 0.1.0-alpha.12
+
+### Patch Changes
+
+- @orieljs/container@0.1.0-alpha.12
+  - @orieljs/contracts@0.1.0-alpha.12
+  - @orieljs/support@0.1.0-alpha.12
+
 ## 0.1.0-alpha.11
 
 ### Patch Changes

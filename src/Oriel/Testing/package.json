@@ -1,6 +1,6 @@
 {
   "name": "@orieljs/testing",
-  "version": "0.1.0-alpha.11",
+  "version": "0.1.0-alpha.12",
   "description": "The Oriel Testing component.",
   "type": "module",
   "license": "Apache-2.0",

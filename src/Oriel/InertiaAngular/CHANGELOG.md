@@ -1,5 +1,11 @@
 # @orieljs/inertia-angular
 
+## 0.1.0-alpha.12
+
+### Patch Changes
+
+- @orieljs/inertia-client@0.1.0-alpha.12
+
 ## 0.1.0-alpha.11
 
 ### Patch Changes
