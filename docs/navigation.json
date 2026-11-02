@@ -152,6 +152,10 @@
           "title": "Authentication"
         },
         {
+          "slug": "two-factor",
+          "title": "Two-factor login"
+        },
+        {
           "slug": "authorization",
           "title": "Authorization"
         },

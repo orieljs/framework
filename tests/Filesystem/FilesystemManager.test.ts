@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { ConfigRepository, type Filesystem } from '@orieljs/contracts'
 import { Container } from '@orieljs/container'
-import { FilesystemManager, LocalFilesystem, UnknownDiskError, UnknownFilesystemDriverError } from '@orieljs/filesystem'
+import { FilesystemManager, LocalFilesystem, UnknownDiskError, UnknownFilesystemDriverError, VercelBlobFilesystem } from '@orieljs/filesystem'
 import { afterEach, beforeEach, describe, expect, test } from 'vitest'
 import { MemoryConfig } from './support/MemoryConfig'
 
@@ -93,6 +93,27 @@ describe('FilesystemManager delegates Filesystem to the default disk', () => {
     await manager.put('a.txt', 'hi')
     expect(await manager.get('a.txt')).toBe('hi')
     expect(await manager.delete('a.txt')).toBe(true)
+  })
+})
+
+describe('vercel-blob driver', () => {
+  test('the vercel-blob driver builds a VercelBlobFilesystem from the disk config', () => {
+    container.instance(ConfigRepository, config({ blob: { driver: 'vercel-blob', token: 'vercel_blob_rw_AbC123_secret', root: 'preview' } }))
+    const disk = new FilesystemManager(container).disk('blob')
+    expect(disk).toBeInstanceOf(VercelBlobFilesystem)
+    expect(disk.url('a.png')).toBe('https://abc123.public.blob.vercel-storage.com/preview/a.png')
+  })
+
+  test('a vercel-blob disk without a token reads BLOB_READ_WRITE_TOKEN', () => {
+    const before = process.env.BLOB_READ_WRITE_TOKEN
+    process.env.BLOB_READ_WRITE_TOKEN = 'vercel_blob_rw_Env456_secret'
+    try {
+      container.instance(ConfigRepository, config({ blob: { driver: 'vercel-blob' } }))
+      expect(new FilesystemManager(container).disk('blob').url('a.png')).toBe('https://env456.public.blob.vercel-storage.com/a.png')
+    } finally {
+      if (before === undefined) delete process.env.BLOB_READ_WRITE_TOKEN
+      else process.env.BLOB_READ_WRITE_TOKEN = before
+    }
   })
 })
 

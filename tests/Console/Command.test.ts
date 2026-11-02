@@ -210,6 +210,7 @@ describe('call() (the nested command writes through the same info/line/warn/erro
       all: () => ({ 'other:command': {} as CommandContract }),
       register: () => {},
       command: () => ({}) as ClosureCommandContract,
+      bootstrap: async () => {},
     }
     class Caller extends Command {
       override readonly signature = 'caller'

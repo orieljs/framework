@@ -13,6 +13,12 @@ import { livePaginationState } from './WithPagination'
 export const UPDATE_URI = '/oriel/live/update'
 
 /**
+ * Where the client gets a session before its first update when the page came without one (a page cached at a CDN):
+ * through the `web` middleware, so the answer sets the session and XSRF-TOKEN cookies (Sanctum's csrf-cookie route).
+ */
+export const SESSION_URI = '/oriel/live/session'
+
+/**
  * Binds the LiveManager and the PaginationState that WithPagination components answer, merges the `live` config,
  * registers POST /oriel/live/update (named `live.update`, in the `web` group: sessions and CSRF apply), the upload and
  * preview routes of WithFileUploads (`live.upload-file`, `live.preview-file`), the make:live command, and the
@@ -37,6 +43,10 @@ export class LiveServiceProvider extends ServiceProvider {
         .post(UPDATE_URI, () => manager.handle(inject(HttpRequest)))
         .middleware('web')
         .name('live.update')
+      router
+        .get(SESSION_URI, () => new Response(null, { status: 204, headers: { 'Cache-Control': 'no-store' } }))
+        .middleware('web')
+        .name('live.session')
       // WithFileUploads: the signed upload URL _startUpload() hands out, and the temporaryUrl() previews.
       router
         .post(UPLOAD_URI, () => handleUpload(inject(HttpRequest)))

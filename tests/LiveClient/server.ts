@@ -1,5 +1,5 @@
 import { join } from 'node:path'
-import { Application, serve, type RunningServer } from '@orieljs/framework'
+import { Application, serve, VerifyCsrfToken, type RunningServer } from '@orieljs/framework'
 import type { HttpRequest, Middleware, Next } from '@orieljs/framework/contracts'
 import { LiveServiceProvider } from '@orieljs/live'
 
@@ -33,13 +33,24 @@ export interface LiveServer {
   close(): Promise<void>
 }
 
+/**
+ * VerifyCsrfToken skips its check while an app runs under a test runner, as Laravel's does; the app here does, inside
+ * vitest. This one checks anyway, for a story about what a real visitor's browser meets.
+ */
+class EnforcedCsrf extends VerifyCsrfToken {
+  protected override runningUnitTests(): boolean {
+    return false
+  }
+}
+
 /** The fixture app on a free port: real HTTP, sessions, CSRF and the Live endpoint. */
-export async function startLiveServer(): Promise<LiveServer> {
+export async function startLiveServer(options: { enforceCsrf?: boolean } = {}): Promise<LiveServer> {
   const app = await Application.configure({ basePath: LIVE_CLIENT_APP })
     .withRouting({ web: 'routes/web.ts' })
     .withMiddleware((middleware) => void middleware.prepend(RecordUpdates))
     .withProviders([LiveServiceProvider])
     .create()
+  if (options.enforceCsrf === true) app.bind(VerifyCsrfToken, () => new EnforcedCsrf())
   const server: RunningServer = await serve(app, { port: 0, hostname: '127.0.0.1', signals: false, publicPath: false, onListen: () => undefined })
   return {
     url: server.url,

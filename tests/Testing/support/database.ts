@@ -106,6 +106,7 @@ export class MemoryDatabase {
 
 /** Records call(command, parameters); `handlers` let a command act (e.g. create tables). */
 export class RecordingConsoleKernel implements ConsoleKernel {
+  async bootstrap(): Promise<void> {}
   readonly calls: Array<[string, Record<string, unknown>]> = []
   readonly handlers = new Map<string, () => number | void>()
   last = ''

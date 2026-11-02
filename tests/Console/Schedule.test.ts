@@ -144,6 +144,7 @@ describe('Schedule.command()', () => {
       output: () => '',
       all: () => ({}),
       register: () => {},
+      bootstrap: async () => {},
       command: () => ({}) as never,
     }
     const container = new Container()
@@ -165,6 +166,7 @@ describe('Schedule.command() failures', () => {
       output: () => '',
       all: () => ({}),
       register: () => {},
+      bootstrap: async () => {},
       command: () => ({}) as never,
     })
     const e = new ScheduleImpl().command('report:send', ['--team=a']) as ScheduledEventImpl
@@ -284,6 +286,7 @@ describe('mutex keys (same as Laravel)', () => {
       output: () => '',
       all: () => ({}),
       register: () => {},
+      bootstrap: async () => {},
       command: () => ({}) as never,
     })
     const schedule = new ScheduleImpl()

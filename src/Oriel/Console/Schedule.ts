@@ -368,6 +368,28 @@ export class ScheduledEventImpl implements ScheduledEventContract {
     return !this.unlessWindow || !this.isWithinWindow(this.unlessWindow, now)
   }
 
+  /**
+   * The latest minute after `from` and up to `to` at which this event was due, its between()/unlessBetween() windows
+   * judged at that minute; undefined when there is none. Walks back from `to` (at most 10,000 due minutes).
+   */
+  dueAt(from: Date, to: Date): Date | undefined {
+    const end = Math.floor(to.getTime() / 60_000) * 60_000
+    const parsed = CronExpressionParser.parse(this.cronExpression, { tz: this.zone(), currentDate: new Date(end + 60_000) })
+    for (let step = 0; step < 10_000; step++) {
+      let minute: Date
+      try {
+        minute = parsed.prev().toDate()
+      } catch {
+        return undefined
+      }
+      if (minute.getTime() <= from.getTime()) return undefined
+      if (this.betweenWindow && !this.isWithinWindow(this.betweenWindow, minute)) continue
+      if (this.unlessWindow && this.isWithinWindow(this.unlessWindow, minute)) continue
+      return minute
+    }
+    return undefined
+  }
+
   private zone(): string {
     if (this.tz !== undefined) return this.tz
     const container = currentContainer()
@@ -507,6 +529,10 @@ export class ScheduleImpl implements ScheduleContract {
 
   dueEvents(now: Date): ScheduledEventContract[] {
     return this.scheduledEvents.filter((event) => event.isDue(now))
+  }
+
+  dueBetween(from: Date, to: Date): ScheduledEventContract[] {
+    return this.scheduledEvents.filter((event) => event.dueAt(from, to) !== undefined)
   }
 
   private push(event: ScheduledEventImpl): ScheduledEventImpl {

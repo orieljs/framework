@@ -24,6 +24,13 @@ export default {
       endpoint: env('AWS_ENDPOINT'),
       usePathStyleEndpoint: env('AWS_USE_PATH_STYLE_ENDPOINT', false),
     },
+    // A Vercel Blob store: files that outlive a Vercel function. Vercel sets the token when a store is connected.
+    blob: {
+      driver: 'vercel-blob',
+      token: env('BLOB_READ_WRITE_TOKEN'),
+      url: env('BLOB_URL'),
+      root: env('BLOB_ROOT', ''),
+    },
   },
   links: { [join(basePath, 'public/storage')]: join(basePath, 'storage/app/public') },
 }

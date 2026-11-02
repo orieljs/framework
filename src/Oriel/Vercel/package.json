@@ -41,7 +41,9 @@
     "build": "tsup && node ../../../scripts/copy-license.mjs"
   },
   "dependencies": {
+    "@orieljs/container": "workspace:*",
     "@orieljs/contracts": "workspace:*",
-    "@orieljs/support": "workspace:*"
+    "@orieljs/support": "workspace:*",
+    "cron-parser": "5.10.1"
   }
 }

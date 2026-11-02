@@ -43,6 +43,7 @@
   "dependencies": {
     "@orieljs/contracts": "workspace:*",
     "@orieljs/container": "workspace:*",
-    "@orieljs/support": "workspace:*"
+    "@orieljs/support": "workspace:*",
+    "uqr": "0.1.3"
   }
 }

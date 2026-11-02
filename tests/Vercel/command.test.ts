@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { Application } from '@orieljs/framework'
 import { ConsoleKernel } from '@orieljs/framework/contracts'
@@ -48,4 +48,15 @@ test('vercel:build says why it stopped', async () => {
   const { code, output } = await oriel(base)
   expect(code).toBe(1)
   expect(output).toContain('npm run dev')
+})
+
+test('vercel:build --cron sets the expression of the cron it writes', async () => {
+  const base = writeApp({ ...APP, 'routes/console.ts': `import { Schedule } from '@orieljs/framework'\nSchedule.call(() => {}).daily()\n` })
+  const app = await Application.configure({ basePath: base }).withRouting({ web: 'routes/web.ts', console: 'routes/console.ts' }).create()
+  await app.boot()
+  const kernel = app.make(ConsoleKernel)
+  await kernel.bootstrap()
+  expect(await kernel.call('vercel:build', { '--cron': '*/10 * * * *' })).toBe(0)
+  const config = JSON.parse(readFileSync(join(base, '.vercel/output/config.json'), 'utf8')) as { crons?: unknown }
+  expect(config.crons).toEqual([{ path: '/_oriel/schedule', schedule: '*/10 * * * *' }])
 })

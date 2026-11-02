@@ -5,6 +5,7 @@ import { KernelTest } from './support/app'
 
 /** A stand-in for Console's kernel: call() runs a closure that writes to the buffered output. */
 class ScriptedKernel implements ConsoleKernel {
+  async bootstrap(): Promise<void> {}
   readonly commands = new Map<string, (params: Record<string, unknown>, write: (line: string) => void) => number | void>()
   readonly calls: Array<[string, Record<string, unknown>]> = []
   private last = ''

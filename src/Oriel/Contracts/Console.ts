@@ -45,6 +45,11 @@ export interface ConsoleKernel {
   register(...commands: Array<Command | (new () => Command)>): void
   /** Closure command, like Artisan::command() in routes/console.ts. `this` is the command (argument(), info(), …). */
   command(signature: string, handler: (this: CommandContext, ...args: unknown[]) => number | void | Promise<number | void>): ClosureCommand
+  /**
+   * Loads the app's commands (app/Console/Commands) and routes/console.ts, once (Laravel's Kernel::bootstrap()). The
+   * console does it at start; a web request that needs the schedule (Vercel Cron) asks for it.
+   */
+  bootstrap(): Promise<void>
 }
 export const ConsoleKernel = token<ConsoleKernel>('Console.Kernel')
 
@@ -161,5 +166,7 @@ export interface Schedule {
   call(callback: () => unknown | Promise<unknown>): ScheduledEvent
   events(): ScheduledEvent[]
   dueEvents(now: Date): ScheduledEvent[]
+  /** The events with a due minute after `from` and up to `to`, each once: what a trigger that runs now and then owes. */
+  dueBetween(from: Date, to: Date): ScheduledEvent[]
 }
 export const Schedule = token<Schedule>('Console.Schedule')

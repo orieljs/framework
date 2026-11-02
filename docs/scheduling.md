@@ -219,6 +219,9 @@ Add one cron entry to your server, which runs `schedule:run` every minute:
 `schedule:run` runs each due task once, prints its name, and goes on to the next one when a task fails, after
 printing the error. With nothing due, it prints "No scheduled commands are ready to run.".
 
+On Vercel, which runs no cron of yours, Vercel Cron calls the scheduler instead (see
+[Scheduled tasks on Vercel](deployment.md#scheduled-tasks)).
+
 ### Sub-minute tasks
 
 A task that runs every few seconds, such as `everyTenSeconds()`, is due every minute. Its `schedule:run` runs it

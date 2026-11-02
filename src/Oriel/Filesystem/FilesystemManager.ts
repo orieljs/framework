@@ -4,6 +4,8 @@ import { FilesystemManager as FilesystemManagerToken, ConfigRepository } from '@
 import { UnknownDiskError, UnknownFilesystemDriverError } from './errors'
 import { LocalFilesystem } from './LocalFilesystem'
 import { S3Filesystem, type S3ClientLike } from './S3Filesystem'
+import { vercelBlobClient } from './vercelBlobClient'
+import { VercelBlobFilesystem } from './VercelBlobFilesystem'
 
 type DiskConfig = Record<string, unknown>
 type Driver = (config: DiskConfig) => Filesystem
@@ -29,6 +31,15 @@ export class FilesystemManager implements FilesystemManagerToken {
         }),
     )
     this.drivers.set('s3', (config) => new S3Filesystem(this.buildS3Client(config), this.s3Config(config)))
+    this.drivers.set('vercel-blob', (config) => {
+      const token = (config.token as string | undefined) ?? process.env.BLOB_READ_WRITE_TOKEN
+      return new VercelBlobFilesystem(vercelBlobClient(token), {
+        token,
+        url: config.url as string | undefined,
+        root: config.root as string | undefined,
+        visibility: config.visibility as 'public' | 'private' | undefined,
+      })
+    })
   }
 
   private buildS3Client(config: DiskConfig): S3ClientLike {

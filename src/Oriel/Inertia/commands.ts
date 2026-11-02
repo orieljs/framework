@@ -24,7 +24,7 @@ export class {{ class }} extends InertiaMiddleware {
 `
 
 /** Route names left out of the browser's route table unless config/inertia sets types.except_routes. */
-export const DEFAULT_EXCEPT_ROUTES = ['live.*']
+export const DEFAULT_EXCEPT_ROUTES = ['live.*', 'vercel.*']
 
 /** The page-type generator lives in @orieljs/vite (it needs the TypeScript compiler, a dev dependency). */
 export interface PageTypesModule {

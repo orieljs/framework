@@ -58,6 +58,8 @@ test('"Verify your email" follows email_verified_at', async () => {
 })
 
 test('"Add your first page" is done once the app names a route of its own', async () => {
+  // A new app's routes, the framework's included, are none of its own.
+  expect(GettingStarted.hasOwnRoute()).toBe(false)
   expect(GettingStarted.hasOwnRoute(KIT_ROUTES)).toBe(false)
   expect(GettingStarted.hasOwnRoute(['home', 'dashboard', 'posts.index'])).toBe(true)
   Route.get('/posts', () => 'posts').name('posts.index')

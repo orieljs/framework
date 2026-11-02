@@ -6,8 +6,27 @@ import { initialize } from './lifecycle'
 import { morph } from './morph'
 import { navigateOrLoad } from './navigate'
 
-/** Where updates are POSTed (Live.start({ updateUri }) changes it). */
-export const config = { updateUri: '/oriel/live/update' }
+/** Where updates are POSTed, and where a page without a session gets one (Live.start() options change them). */
+export const config = { updateUri: '/oriel/live/update', sessionUri: '/oriel/live/session' }
+
+let session: Promise<void> | undefined
+
+/**
+ * A page cached without a session (at a CDN) set no XSRF-TOKEN cookie, so its first update would be refused: one GET
+ * to the session route first sets it, shared by every component, once per page. A failure is let through: the update
+ * goes out, and the server's answer (419, "page expired") decides.
+ */
+function ensureSession(): Promise<void> {
+  return (session ??= window
+    .fetch(config.sessionUri, { credentials: 'same-origin', headers: { 'X-Oriel-Live': 'true' } })
+    .then(() => undefined)
+    .catch(() => undefined))
+}
+
+/** Forgets the session request: Live.stop() tears the page's runtime down. */
+export function forgetSession(): void {
+  session = undefined
+}
 
 const waiting = new Set<Component>()
 let scheduled = false
@@ -79,6 +98,7 @@ async function send(commits: Commit[]): Promise<void> {
       'X-Oriel-Live': 'true',
       'X-Requested-With': 'XMLHttpRequest',
     }
+    if (xsrfToken() === undefined) await ensureSession()
     const token = xsrfToken()
     if (token !== undefined) headers['X-XSRF-TOKEN'] = token
     const body = {

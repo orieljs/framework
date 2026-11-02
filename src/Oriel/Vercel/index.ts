@@ -1,4 +1,5 @@
 export { buildVercelOutput, VERCEL_FUNCTION_LIMIT } from './build'
 export type { VercelBuildOptions, VercelBuildResult } from './build'
+export { DEFAULT_CRON, previousTrigger, runVercelSchedule, SCHEDULE_PATH } from './cron'
 export { LAUNCHER } from './launcher'
 export { VercelServiceProvider } from './VercelServiceProvider'

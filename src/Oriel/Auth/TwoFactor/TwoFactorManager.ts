@@ -1,0 +1,285 @@
+import { createHmac, randomBytes, randomInt, timingSafeEqual } from 'node:crypto'
+import { currentContainer, inject } from '@orieljs/container'
+import {
+  AuthFactory,
+  CacheManager,
+  ConfigRepository,
+  Encrypter,
+  EventDispatcher,
+  Session,
+  type Authenticatable,
+  type Credentials,
+  type StatefulGuard,
+  type UserProvider,
+} from '@orieljs/contracts'
+import { sendNotification } from '../AuthenticatableModel'
+import { Attempting, Failed } from '../events'
+import { twoFactorConfig, type TwoFactorConfig, type TwoFactorMethod } from './config'
+import { RecoveryCodeUsed, TwoFactorAppDisabled, TwoFactorAppEnabled, TwoFactorAuthenticated, TwoFactorChallenged, TwoFactorFailed } from './events'
+import { qrSvg } from './qr'
+import { generateRecoveryCodes, normalizeCode } from './recoveryCodes'
+import { TwoFactorStore, type TwoFactorUser } from './store'
+import { TwoFactorCode } from './TwoFactorCode'
+import { generateSecret, otpauthUrl, verifyTotp } from './totp'
+
+/** The session key of a login waiting for its second factor. */
+export const PENDING_LOGIN = 'oriel.two_factor.login'
+
+interface PendingLogin {
+  id: unknown
+  remember: boolean
+  method: TwoFactorMethod
+  expires: number
+  attempts: number
+  /** Checked against the cache, so a copy of the payload kept from before the login completed can't be replayed. */
+  nonce: string
+}
+
+interface EmailCode {
+  hash: string
+  sent: number
+  expires: number
+}
+
+/** The session guard's parts the challenge uses beyond the contract. */
+type SessionGuardLike = StatefulGuard & { provider: UserProvider; getLastAttempted(): Authenticatable | undefined }
+
+const pendingKey = (nonce: string) => `oriel:two-factor:pending:${nonce}`
+const emailKey = (id: unknown) => `oriel:two-factor:email:${String(id)}`
+const stepKey = (id: unknown) => `oriel:two-factor:totp:${String(id)}`
+
+/** `a***@example.com`: enough for the challenge page to say where the code went. */
+function maskEmail(email: unknown): string {
+  const [name = '', domain = ''] = String(email ?? '').split('@')
+  return `${name.slice(0, 1)}***@${domain}`
+}
+
+/**
+ * Two-factor login (Laravel Fortify's, with an emailed code as well): `attempt()` checks the password and, when a second
+ * factor is required, keeps a pending login in the session instead of logging in; `verify()` completes it with the
+ * code (email or authenticator app, as the user's method is) or a recovery code.
+ */
+export class TwoFactorManager {
+  #requireWhen: ((user: Authenticatable) => boolean | Promise<boolean>) | undefined
+
+  /** Who is asked for a second factor when two-factor is on. Default: everyone. */
+  requireWhen(callback: ((user: Authenticatable) => boolean | Promise<boolean>) | undefined): void {
+    this.#requireWhen = callback
+  }
+
+  /**
+   * Checks the credentials. `'authenticated'`: logged in (two-factor off, not required for this user, or no method
+   * open to them). `'challenge'`: the password was right and the code is asked for (an email method's code is sent
+   * now). `false`: wrong credentials.
+   */
+  async attempt(credentials: Credentials, remember = false): Promise<'authenticated' | 'challenge' | false> {
+    const config = this.#config()
+    const guard = this.#guard()
+    if (!config.enabled) return (await guard.attempt(credentials, remember)) ? 'authenticated' : false
+
+    const guardName = inject(ConfigRepository).get<string>('auth.defaults.guard', 'web')
+    await this.#dispatch(new Attempting(guardName, credentials, remember))
+    const valid = await guard.validate(credentials)
+    const user = guard.getLastAttempted() as TwoFactorUser | undefined
+    if (!valid || user === undefined) {
+      await this.#dispatch(new Failed(guardName, user, credentials))
+      return false
+    }
+    const method = this.#store().method(user)
+    if (method === undefined || !(await (this.#requireWhen?.(user) ?? true))) {
+      await guard.login(user, remember)
+      return 'authenticated'
+    }
+    const nonce = randomBytes(16).toString('hex')
+    const record: PendingLogin = { id: user.getAuthIdentifier(), remember, method, expires: Date.now() + config.pending_ttl * 1000, attempts: 0, nonce }
+    inject(Session).put(PENDING_LOGIN, record)
+    await inject(CacheManager).put(pendingKey(nonce), true, config.pending_ttl)
+    if (method === 'email') await this.#sendCode(user)
+    await this.#dispatch(new TwoFactorChallenged(user, method))
+    return 'challenge'
+  }
+
+  /** The pending login, for the challenge page: the method asked for, the others open, and where an email code went. */
+  async challenge(): Promise<{ method: TwoFactorMethod; methods: TwoFactorMethod[]; email: string } | undefined> {
+    const pending = await this.#pending()
+    if (pending === undefined) return undefined
+    return { method: pending.record.method, methods: this.#store().methods(pending.user), email: maskEmail(pending.user.getAttribute('email')) }
+  }
+
+  /** A 6-digit code for the pending method, or a recovery code. True: the user is logged in. */
+  async verify(code: string): Promise<boolean> {
+    const pending = await this.#pending()
+    if (pending === undefined) return false
+    const { record, user } = pending
+    const typed = normalizeCode(code)
+    let used: TwoFactorMethod | 'recovery' | undefined
+    if (/^\d{6}$/.test(typed)) {
+      if (record.method === 'app' ? await this.#checkApp(user, typed) : await this.#checkEmail(user, typed)) used = record.method
+    } else if (/^[a-z0-9]{10}$/.test(typed) && (await this.#checkRecovery(user, typed))) {
+      used = 'recovery'
+    }
+    if (used === undefined) {
+      record.attempts++
+      await this.#dispatch(new TwoFactorFailed(user, record.method))
+      if (record.attempts >= this.#config().max_attempts) await this.#end(record)
+      else inject(Session).put(PENDING_LOGIN, record)
+      return false
+    }
+    await this.#end(record)
+    await this.#guard().login(user, record.remember)
+    await this.#dispatch(new TwoFactorAuthenticated(user, used))
+    return true
+  }
+
+  /** Asks for another of the user's methods; switching to email sends a code. */
+  async useMethod(method: TwoFactorMethod): Promise<void> {
+    const pending = await this.#pending()
+    if (pending === undefined || !this.#store().methods(pending.user).includes(method)) return
+    pending.record.method = method
+    inject(Session).put(PENDING_LOGIN, pending.record)
+    if (method === 'email') await this.#sendCode(pending.user)
+  }
+
+  /** Sends a new email code; false within `resend_after` seconds of the last one, or when the method isn't email. */
+  async resend(): Promise<boolean> {
+    const pending = await this.#pending()
+    if (pending === undefined || pending.record.method !== 'email') return false
+    const last = await inject(CacheManager).get<EmailCode>(emailKey(pending.record.id))
+    if (last !== undefined && Date.now() - last.sent < this.#config().resend_after * 1000) return false
+    await this.#sendCode(pending.user)
+    return true
+  }
+
+  /**
+   * Starts setting up an authenticator app: a new secret (unconfirmed, so it doesn't count yet), the `otpauth://` URL
+   * and a QR code of it for the app to scan.
+   */
+  async enableApp(user: TwoFactorUser): Promise<{ secret: string; url: string; svg: string }> {
+    const secret = generateSecret()
+    await this.#store().setSecret(user, secret)
+    const issuer = this.#config().issuer ?? inject(ConfigRepository).get<string>('app.name', 'Oriel')
+    const url = otpauthUrl({ secret, issuer, account: String(user.getAttribute('email') ?? user.getAuthIdentifier()) })
+    return { secret, url, svg: qrSvg(url) }
+  }
+
+  /** Confirms the app with a code from it: then it counts, becomes the user's method, and recovery codes are made. */
+  async confirmApp(user: TwoFactorUser, code: string): Promise<boolean> {
+    const store = this.#store()
+    const secret = store.secret(user)
+    if (secret === undefined || verifyTotp(secret, normalizeCode(code), Date.now(), this.#config().window) === undefined) return false
+    await store.confirm(user)
+    await store.setMethod(user, 'app')
+    if (store.recoveryCodes(user).length === 0) await store.setRecoveryCodes(user, generateRecoveryCodes(this.#config().recovery_codes))
+    await this.#dispatch(new TwoFactorAppEnabled(user))
+    return true
+  }
+
+  /** Removes the authenticator app: the secret is forgotten and the user is asked by email again. */
+  async disableApp(user: TwoFactorUser): Promise<void> {
+    const store = this.#store()
+    await store.setSecret(user, null)
+    await store.setMethod(user, null)
+    await this.#dispatch(new TwoFactorAppDisabled(user))
+  }
+
+  /** The method the user prefers; one they can't use (an unconfirmed app, one the app turned off) isn't asked for. */
+  async setMethod(user: TwoFactorUser, method: TwoFactorMethod): Promise<void> {
+    await this.#store().setMethod(user, method)
+  }
+
+  /** The user's recovery codes, made on first ask (show them once, and offer to make new ones). */
+  async recoveryCodes(user: TwoFactorUser): Promise<string[]> {
+    const store = this.#store()
+    const codes = store.recoveryCodes(user)
+    if (codes.length > 0) return codes
+    return this.regenerateRecoveryCodes(user)
+  }
+
+  /** New recovery codes; the old ones stop working. */
+  async regenerateRecoveryCodes(user: TwoFactorUser): Promise<string[]> {
+    const codes = generateRecoveryCodes(this.#config().recovery_codes)
+    await this.#store().setRecoveryCodes(user, codes)
+    return codes
+  }
+
+  #config(): TwoFactorConfig {
+    return twoFactorConfig(inject(ConfigRepository))
+  }
+
+  #store(): TwoFactorStore {
+    return new TwoFactorStore(inject(Encrypter), () => this.#config())
+  }
+
+  #guard(): SessionGuardLike {
+    return inject(AuthFactory).guard() as SessionGuardLike
+  }
+
+  async #dispatch(event: object): Promise<void> {
+    const container = currentContainer()
+    if (container?.bound(EventDispatcher)) await container.make(EventDispatcher).dispatch(event)
+  }
+
+  /** The live pending login and its user; an expired, replayed or orphaned one is forgotten. */
+  async #pending(): Promise<{ record: PendingLogin; user: TwoFactorUser } | undefined> {
+    const session = inject(Session)
+    const record = session.get<PendingLogin | undefined>(PENDING_LOGIN)
+    if (record === undefined || record === null) return undefined
+    const live = record.expires > Date.now() && (await inject(CacheManager).get<boolean>(pendingKey(record.nonce))) === true
+    const user = live ? ((await this.#guard().provider.retrieveById(record.id)) as TwoFactorUser | undefined) : undefined
+    if (user === undefined) {
+      session.forget(PENDING_LOGIN)
+      return undefined
+    }
+    return { record, user }
+  }
+
+  async #end(record: PendingLogin): Promise<void> {
+    inject(Session).forget(PENDING_LOGIN)
+    await inject(CacheManager).forget(pendingKey(record.nonce))
+  }
+
+  #hash(code: string): string {
+    return createHmac('sha256', inject(Encrypter).getKey()).update(code).digest('hex')
+  }
+
+  async #sendCode(user: TwoFactorUser): Promise<void> {
+    const config = this.#config()
+    const code = String(randomInt(1_000_000)).padStart(6, '0')
+    const now = Date.now()
+    const stored: EmailCode = { hash: this.#hash(code), sent: now, expires: now + config.code_ttl * 1000 }
+    await inject(CacheManager).put(emailKey(user.getAuthIdentifier()), stored, config.code_ttl)
+    await sendNotification(user, new TwoFactorCode(code, Math.round(config.code_ttl / 60)))
+  }
+
+  async #checkEmail(user: TwoFactorUser, code: string): Promise<boolean> {
+    const cache = inject(CacheManager)
+    const stored = await cache.get<EmailCode>(emailKey(user.getAuthIdentifier()))
+    if (stored === undefined || stored.expires <= Date.now()) return false
+    if (!timingSafeEqual(Buffer.from(stored.hash), Buffer.from(this.#hash(code)))) return false
+    await cache.forget(emailKey(user.getAuthIdentifier()))
+    return true
+  }
+
+  async #checkApp(user: TwoFactorUser, code: string): Promise<boolean> {
+    const store = this.#store()
+    const secret = store.secret(user)
+    if (secret === undefined || !store.hasApp(user)) return false
+    const step = verifyTotp(secret, code, Date.now(), this.#config().window)
+    if (step === undefined) return false
+    const cache = inject(CacheManager)
+    const last = await cache.get<number>(stepKey(user.getAuthIdentifier()))
+    if (last !== undefined && step <= last) return false
+    await cache.put(stepKey(user.getAuthIdentifier()), step, 300)
+    return true
+  }
+
+  async #checkRecovery(user: TwoFactorUser, code: string): Promise<boolean> {
+    const store = this.#store()
+    const codes = store.recoveryCodes(user)
+    const index = codes.findIndex((candidate) => normalizeCode(candidate) === code)
+    if (index === -1) return false
+    await store.setRecoveryCodes(user, codes.filter((_, i) => i !== index))
+    await this.#dispatch(new RecoveryCodeUsed(user))
+    return true
+  }
+}

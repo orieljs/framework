@@ -187,6 +187,8 @@ page, or to the path you give.
 `attempt()` changes the session's id as it signs the user in, which protects against session fixation; the kits also
 call `regenerate()`, as above.
 
+To ask for a code after the password, by email or from an authenticator app, see [Two-factor login](two-factor.md).
+
 #### Specifying additional conditions
 
 Add any condition to the credentials. A list matches any of its values, and a function receives the query:

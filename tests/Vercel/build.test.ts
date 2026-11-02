@@ -1,5 +1,7 @@
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
+import { ScheduleImpl } from '@orieljs/console'
+import { Schedule } from '@orieljs/contracts'
 import { Application } from '@orieljs/framework'
 import { afterEach, describe, expect, test } from 'vitest'
 import { buildVercelOutput } from '../../src/Oriel/Vercel/build'
@@ -141,5 +143,53 @@ describe('buildVercelOutput', () => {
     expect(result.functionBytes).toBe(size)
     await expect(build(base, { maxFunctionBytes: 10 })).rejects.toThrow(/larger than Vercel allows/)
     expect(existsSync(join(base, '.vercel/output/functions/index.func/index.mjs'))).toBe(true)
+  })
+})
+
+/** A bare app with a schedule bound, as the console has after loading routes/console.ts. */
+function withSchedule(base: string, define: (schedule: ScheduleImpl) => void): Application {
+  const app = new Application(base)
+  const schedule = new ScheduleImpl()
+  define(schedule)
+  app.instance(Schedule, schedule)
+  return app
+}
+
+const cronsOf = (base: string) => (JSON.parse(readFileSync(join(base, '.vercel/output/config.json'), 'utf8')) as { crons?: unknown }).crons
+
+describe('the cron for the schedule', () => {
+  test("the schedule's cron is written when tasks are scheduled", async () => {
+    const base = writeApp()
+    await buildVercelOutput(withSchedule(base, (schedule) => void schedule.call(() => {}).dailyAt('02:00')))
+    expect(cronsOf(base)).toEqual([{ path: '/_oriel/schedule', schedule: '0 3 * * *' }])
+  })
+
+  test('the cron option sets the expression', async () => {
+    const base = writeApp()
+    await buildVercelOutput(withSchedule(base, (schedule) => void schedule.call(() => {}).hourly()), { cron: '*/10 * * * *' })
+    expect(cronsOf(base)).toEqual([{ path: '/_oriel/schedule', schedule: '*/10 * * * *' }])
+  })
+
+  test('no schedule, no cron; cron: false, none either', async () => {
+    const bare = writeApp()
+    await build(bare)
+    expect(cronsOf(bare)).toBeUndefined()
+    const off = writeApp()
+    await buildVercelOutput(withSchedule(off, (schedule) => void schedule.call(() => {}).daily()), { cron: false })
+    expect(cronsOf(off)).toBeUndefined()
+  })
+
+  test('tasks due more often than the cron are named in a warning', async () => {
+    const base = writeApp()
+    const { warnings } = await buildVercelOutput(
+      withSchedule(base, (schedule) => {
+        schedule.call(() => {}).everyFiveMinutes().name('ping')
+        schedule.call(() => {}).dailyAt('02:00').name('digest')
+      }),
+    )
+    const about = (name: string) => warnings.filter((warning) => warning.includes(name))
+    expect(about('ping')).toHaveLength(1)
+    expect(about('ping')[0]).toContain("once a day on Vercel's Hobby plan")
+    expect(about('digest')).toEqual([])
   })
 })

@@ -72,6 +72,7 @@ function closureCommand(entry: Entry, options: Record<string, unknown>, lines: s
 
 /** Records closure commands the way the Console component's kernel would receive them. */
 class FakeConsole implements ConsoleKernel {
+  bootstrap = async () => undefined
   readonly commands = new Map<string, Entry>()
   handle = async () => 0
   call = async () => 0

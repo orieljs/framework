@@ -15,7 +15,7 @@ import { getSignedUrl } from '@aws-sdk/s3-request-presigner'
 import type { Filesystem, PutOptions, UploadedFile } from '@orieljs/contracts'
 import { FileNotFoundError, UnsupportedOperationError } from './errors'
 import { mimeFromExtension } from './mime'
-import { joinDiskPath, uniqueFileName } from './paths'
+import { encodeKey, joinDiskPath, uniqueFileName } from './paths'
 
 /** The subset of `S3Client` this driver needs. A test fake only has to implement `send()`. */
 export interface S3ClientLike {
@@ -30,14 +30,6 @@ export interface S3DiskConfig {
   url?: string
   endpoint?: string
   usePathStyleEndpoint?: boolean
-}
-
-/** A key as the SDK puts it in an object's URL: each segment encoded per RFC 3986 (also `!'()*`), the slashes kept. */
-function encodeKey(key: string): string {
-  return key
-    .split('/')
-    .map((segment) => encodeURIComponent(segment).replace(/[!'()*]/g, (char) => `%${char.charCodeAt(0).toString(16).toUpperCase()}`))
-    .join('/')
 }
 
 const isNotFound = (error: unknown): boolean => {

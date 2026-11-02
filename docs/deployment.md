@@ -308,10 +308,11 @@ and each instance has its own, so:
   headers itself, so the function trusts them when `trusted_proxies`, in `config/http.ts`, is empty: your URLs keep
   the browser's `https`, and `request().ip()` is the visitor's (see
   [Configuring trusted proxies](requests.md#configuring-trusted-proxies)).
-- **Files your app stores** go on an `s3` disk (see [File storage](storage.md)): the `local` and `public` disks write
-  into `storage`, which the function can't.
-- **No queue worker or scheduler runs.** With `QUEUE_CONNECTION=sync`, a job runs during the request that dispatches
-  it.
+- **Files your app stores** go on the `blob` disk, a Vercel Blob store, or an `s3` disk (see
+  [The Vercel Blob driver](storage.md#the-vercel-blob-driver)): the `local` and `public` disks write into `storage`,
+  which the function can't.
+- **No queue worker runs.** With `QUEUE_CONNECTION=sync`, a job runs during the request that dispatches it. Your
+  scheduled tasks run through Vercel Cron (see [Scheduled tasks](#scheduled-tasks)).
 - **Inertia pages render in the browser**, as they do when no SSR server answers: the SSR server doesn't run on
   Vercel. `INERTIA_SSR_ENABLED=false` skips asking it.
 
@@ -331,7 +332,26 @@ Route.get('/pricing', () => view('pricing'))
 
 `cache.headers` leaves a response that sets a cookie alone, so that the CDN never hands one visitor's cookies to the
 next. The `web` group's `StartSession` and `VerifyCsrfToken` set cookies on every page: take them off the pages you
-cache, as above. Those pages have no session, so they can't show who is signed in.
+cache, as above. Those pages have no session, so they can't show who is signed in. Their Live components still work:
+they get a session with their first update (see [Pages cached without a session](live.md#pages-cached-without-a-session)).
+
+### Scheduled tasks
+
+No `schedule:work` runs on Vercel, so Vercel Cron calls your app's scheduler instead. When your app schedules any task,
+`vercel:build` adds a cron that calls `/_oriel/schedule`, daily at 03:00 UTC. Add a `CRON_SECRET` to the project's
+environment variables (a long random string): Vercel sends it with every call, and without it the route answers 404,
+so nobody else can run your tasks.
+
+Each call runs every task that fell due since the previous call, once, however often it fell due in between: a task
+scheduled every five minutes runs once a day, and a task at 04:00 runs at the next morning's call. `vercel:build` names
+the tasks due more often than the cron. Vercel's Hobby plan runs a cron at most once a day, sometime within the hour
+you chose; a paid plan can call more often:
+
+```sh
+node oriel vercel:build --cron="*/10 * * * *"
+```
+
+`--cron=false` writes no cron.
 
 ## Debug mode
 

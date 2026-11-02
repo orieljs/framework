@@ -72,6 +72,8 @@ export class Kernel implements ConsoleKernelContract {
   private readonly defaultOutput: ConsoleOutput
   private lastOutput = ''
   private running = 0
+  private loader: (() => Promise<void>) | undefined
+  private bootstrapping: Promise<void> | undefined
 
   constructor(
     private readonly app: KernelApp,
@@ -79,6 +81,15 @@ export class Kernel implements ConsoleKernelContract {
   ) {
     this.defaultInput = io.input ?? new NodeConsoleInput()
     this.defaultOutput = io.output ?? new NodeConsoleOutput()
+  }
+
+  /** What bootstrap() runs once: the provider hands it the loading of the app's commands and routes/console.ts. */
+  bootstrapWith(loader: () => Promise<void>): void {
+    this.loader = loader
+  }
+
+  bootstrap(): Promise<void> {
+    return (this.bootstrapping ??= this.loader?.() ?? Promise.resolve())
   }
 
   register(...commands: Array<CommandContract | (new () => CommandContract)>): void {

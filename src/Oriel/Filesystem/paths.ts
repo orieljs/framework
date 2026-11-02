@@ -29,3 +29,11 @@ export function joinDiskPath(directory: string, name: string): string {
 export function uniqueFileName(extension: string): string {
   return /^[a-z0-9]+$/i.test(extension) ? `${Str.random(40)}.${extension}` : Str.random(40)
 }
+
+/** A key as it appears in an object's URL: each segment encoded per RFC 3986 (also `!'()*`), the slashes kept. */
+export function encodeKey(key: string): string {
+  return key
+    .split('/')
+    .map((segment) => encodeURIComponent(segment).replace(/[!'()*]/g, (char) => `%${char.charCodeAt(0).toString(16).toUpperCase()}`))
+    .join('/')
+}

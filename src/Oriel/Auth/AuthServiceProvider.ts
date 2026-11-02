@@ -1,4 +1,5 @@
-import { AuthFactory, DatabaseManager, EventDispatcher, Gate as GateToken, PasswordBroker as PasswordBrokerToken, Router } from '@orieljs/contracts'
+import { relative } from 'node:path'
+import { AuthFactory, ConsoleKernel, DatabaseManager, EventDispatcher, Gate as GateToken, PasswordBroker as PasswordBrokerToken, Router, type CommandContext } from '@orieljs/contracts'
 import { ServiceProvider } from '@orieljs/support'
 import { AccessGate } from './Access/Gate'
 import { AuthManager } from './AuthManager'
@@ -11,6 +12,10 @@ import { EnsureEmailIsVerified } from './middleware/EnsureEmailIsVerified'
 import { RedirectIfAuthenticated } from './middleware/RedirectIfAuthenticated'
 import { PasswordBrokerManager } from './Passwords/PasswordBroker'
 import { TokenRepository } from './tokens/PersonalAccessTokens'
+import { TWO_FACTOR_DEFAULTS } from './TwoFactor/config'
+import { installTwoFactorMigration } from './TwoFactor/InstallCommand'
+import { TwoFactorChallenge } from './TwoFactor/middleware'
+import { TwoFactorManager } from './TwoFactor/TwoFactorManager'
 
 export class AuthServiceProvider extends ServiceProvider {
   override register(): void {
@@ -26,6 +31,7 @@ export class AuthServiceProvider extends ServiceProvider {
         providers: { users: { driver: 'eloquent', model: null } },
         passwords: { users: { provider: 'users', table: 'password_reset_tokens', expire: 60, throttle: 60 } },
         password_timeout: 10800,
+        two_factor: { ...TWO_FACTOR_DEFAULTS },
       },
       'auth',
     )
@@ -36,6 +42,7 @@ export class AuthServiceProvider extends ServiceProvider {
     this.app.singleton(PasswordBrokerManager, (container) => new PasswordBrokerManager(container))
     this.app.singleton(PasswordBrokerToken, (container) => container.make(PasswordBrokerManager).broker())
     this.app.singleton(TokenRepository, (container) => new TokenRepository(() => container.make(DatabaseManager)))
+    this.app.singleton(TwoFactorManager, () => new TwoFactorManager())
   }
 
   override async boot(): Promise<void> {
@@ -46,9 +53,25 @@ export class AuthServiceProvider extends ServiceProvider {
         .aliasMiddleware('guest', RedirectIfAuthenticated)
         .aliasMiddleware('can', Authorize)
         .aliasMiddleware('verified', EnsureEmailIsVerified)
+        .aliasMiddleware('two-factor.challenge', TwoFactorChallenge)
     }
     // Laravel's default: Registered sends the verification mail to users who must verify their email.
     if (this.app.bound(EventDispatcher)) this.app.make(EventDispatcher).listen(Registered, SendEmailVerificationNotification)
     await discoverPolicies(this.app.appPath('Policies'), this.app.make(GateToken) as AccessGate)
+    if (this.app.bound(ConsoleKernel)) {
+      const app = this.app
+      this.app
+        .make(ConsoleKernel)
+        .command('two-factor:install', function (this: CommandContext) {
+          try {
+            this.info(`Wrote ${relative(app.basePath(), installTwoFactorMigration(app.databasePath('migrations')))}: run \`oriel migrate\`.`)
+            return 0
+          } catch (error) {
+            this.error(error instanceof Error ? error.message : String(error))
+            return 1
+          }
+        })
+        .purpose("Write the migration for two-factor login's columns on users")
+    }
   }
 }

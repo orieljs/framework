@@ -3,7 +3,7 @@ import { dispatch, dispatchTo, on } from './events'
 import { onModel, setOffline } from './features'
 import { bind, initialize, unbindAll } from './lifecycle'
 import { navigate, onNavigateEvent, onPopState } from './navigate'
-import { config, settled } from './request'
+import { config, forgetSession, settled } from './request'
 import { onFileInput } from './uploads'
 
 export type { Component, Effects, Snapshot, UploadCallbacks } from './component'
@@ -18,7 +18,7 @@ let started = false
 /** The Live client runtime: `import { Live } from '@orieljs/live-client'; Live.start()`. */
 export const Live = {
   /** Starts every component on the page and listens for directives. Also sets window.Live. */
-  start(options: { updateUri?: string } = {}): void {
+  start(options: { updateUri?: string; sessionUri?: string } = {}): void {
     if (started) return
     // Another copy of the client already runs the page (a new build's, which o:navigate loaded after a deploy): one
     // runtime only, or every action would be sent twice.
@@ -26,6 +26,7 @@ export const Live = {
     if (running !== undefined && running !== Live) return
     started = true
     if (options.updateUri !== undefined) config.updateUri = options.updateUri
+    if (options.sessionUri !== undefined) config.sessionUri = options.sessionUri
     ;(window as unknown as { Live: typeof Live }).Live = Live
     for (const type of NAVIGATION) document.addEventListener(type, onNavigateEvent)
     for (const type of MODEL) document.addEventListener(type, onModel)
@@ -42,6 +43,7 @@ export const Live = {
   /** Stops listening and destroys every component (tests, or before handing the page to something else). */
   stop(): void {
     started = false
+    forgetSession()
     for (const type of NAVIGATION) document.removeEventListener(type, onNavigateEvent)
     for (const type of MODEL) document.removeEventListener(type, onModel)
     for (const type of FILES) document.removeEventListener(type, onFileInput)

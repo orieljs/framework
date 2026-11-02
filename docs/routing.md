@@ -431,7 +431,7 @@ yourself. Until the first run, any name is accepted.
 Your [Inertia](inertia.md#links-and-the-route-helper) pages build URLs with the same `route()`, from your adapter. It
 takes the same names and parameters, and returns a path. The browser's route table leaves out the routes that
 `types.except_routes` in `config/inertia.ts` names, with `*` as a wildcard. Unless you set it, it leaves out `live.*`,
-Live's own routes.
+Live's own routes, and `vercel.*`, the route Vercel Cron calls.
 
 ```tsx tab="React" title="resources/js/components/PostLink.tsx"
 import { Link, route } from '@orieljs/inertia-react'

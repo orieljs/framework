@@ -3,7 +3,7 @@ export { On, Locked, Computed } from './metadata'
 export { Live, live, type LiveProps } from './embed'
 export { Testable, TestRequestScope } from './Testable'
 export { LiveComponentManager, type ComponentResult } from './LiveComponentManager'
-export { LiveServiceProvider, UPDATE_URI } from './LiveServiceProvider'
+export { LiveServiceProvider, SESSION_URI, UPDATE_URI } from './LiveServiceProvider'
 export { componentFiles, componentName } from './naming'
 export { describeComponent } from './describe'
 export {

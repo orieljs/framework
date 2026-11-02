@@ -38,6 +38,7 @@ import {
   RedirectIfAuthenticated,
   TokenRepository,
   auth,
+  TwoFactorChallenge,
 } from '@orieljs/auth'
 import { afterEach, beforeEach, describe, expect, test } from 'vitest'
 import { fakeRequest, type FakeRequestOptions } from '../Cookie/support'
@@ -110,6 +111,17 @@ describe('AuthServiceProvider', () => {
       providers: { users: { driver: 'eloquent', model: null } },
       passwords: { users: { provider: 'users', table: 'password_reset_tokens', expire: 60, throttle: 60 } },
       password_timeout: 10800,
+      two_factor: {
+        enabled: false,
+        methods: ['email', 'app'],
+        default: 'email',
+        code_ttl: 600,
+        pending_ttl: 600,
+        max_attempts: 5,
+        resend_after: 30,
+        window: 1,
+        recovery_codes: 8,
+      },
     })
   })
 
@@ -124,10 +136,16 @@ describe('AuthServiceProvider', () => {
     expect(app.make(TokenRepository)).toBe(app.make(TokenRepository))
   })
 
-  test('boot() aliases auth, guest, can and verified when a Router is bound', async () => {
+  test('boot() aliases auth, guest, can, verified and two-factor.challenge when a Router is bound', async () => {
     const { router, aliases, groups } = fakeRouter()
     await boot({ router })
-    expect(aliases).toEqual({ auth: Authenticate, guest: RedirectIfAuthenticated, can: Authorize, verified: EnsureEmailIsVerified })
+    expect(aliases).toEqual({
+      auth: Authenticate,
+      guest: RedirectIfAuthenticated,
+      can: Authorize,
+      verified: EnsureEmailIsVerified,
+      'two-factor.challenge': TwoFactorChallenge,
+    })
     expect(groups.web).toHaveLength(4) // the cookie and session middleware, not Auth's
   })
 

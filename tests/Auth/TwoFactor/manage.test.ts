@@ -1,0 +1,70 @@
+import type { Application } from '@orieljs/foundation'
+import { totpCode, TwoFactor, TwoFactorAppDisabled, TwoFactorAppEnabled, TwoFactorManager } from '@orieljs/auth'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { createUser, User } from '../support'
+import { bootTwoFactor, credentials, storeOf, visit } from './support'
+
+let app: Application
+let events: object[]
+const manager = () => app.make(TwoFactorManager)
+const named = (cls: abstract new (...args: never[]) => object) => events.filter((event) => event instanceof cls)
+const fresh = async (user: User) => (await User.find(user.getKey()))!
+
+beforeEach(async () => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  ;({ app, events } = await bootTwoFactor())
+})
+afterEach(() => vi.useRealTimers())
+
+test('enableApp gives the secret, its otpauth URL and a QR code; nothing counts until confirmed', async () => {
+  const user = await createUser()
+  const setup = await app.run(() => manager().enableApp(user))
+  expect(setup.secret).toMatch(/^[A-Z2-7]{32}$/)
+  expect(setup.url).toBe(`otpauth://totp/Oriel:ann%40example.com?secret=${setup.secret}&issuer=Oriel&algorithm=SHA1&digits=6&period=30`)
+  expect(setup.svg.startsWith('<svg')).toBe(true)
+  expect(app.run(() => storeOf(app).method(user))).toBe('email')
+})
+
+test('a wrong confirm code leaves email; the right one makes the app the method and gives 8 recovery codes', async () => {
+  const user = await createUser()
+  const { secret } = await app.run(() => manager().enableApp(user))
+  const right = totpCode(secret, Date.now())
+  expect(await app.run(() => manager().confirmApp(user, right === '000000' ? '111111' : '000000'))).toBe(false)
+  expect(app.run(() => storeOf(app).method(user))).toBe('email')
+  expect(await app.run(() => manager().confirmApp(user, right))).toBe(true)
+  expect(app.run(() => storeOf(app).method(user))).toBe('app')
+  expect(await app.run(() => manager().recoveryCodes(user))).toHaveLength(8)
+  expect(named(TwoFactorAppEnabled)).toHaveLength(1)
+})
+
+test('disableApp goes back to email and forgets the secret', async () => {
+  const user = await createUser()
+  const { secret } = await app.run(() => manager().enableApp(user))
+  await app.run(() => manager().confirmApp(user, totpCode(secret, Date.now())))
+  await app.run(() => manager().disableApp(user))
+  const reloaded = await fresh(user)
+  expect(app.run(() => storeOf(app).secret(reloaded))).toBeUndefined()
+  expect(app.run(() => storeOf(app).method(reloaded))).toBe('email')
+  expect(named(TwoFactorAppDisabled)).toHaveLength(1)
+})
+
+test('recoveryCodes creates them on first ask and keeps them; regenerating replaces them all', async () => {
+  const user = await createUser()
+  const first = await app.run(() => TwoFactor.recoveryCodes(user))
+  expect(first).toHaveLength(8)
+  expect(await app.run(() => manager().recoveryCodes(user))).toEqual(first)
+  const again = await app.run(() => manager().regenerateRecoveryCodes(user))
+  expect(again).toHaveLength(8)
+  expect(again.filter((code) => first.includes(code))).toEqual([])
+  await visit(app, async (twoFactor) => {
+    await twoFactor.attempt(credentials)
+    expect(await twoFactor.verify(first[0]!)).toBe(false)
+    expect(await twoFactor.verify(again[0]!)).toBe(true)
+  })
+})
+
+test('setMethod chooses among the open methods', async () => {
+  const user = await createUser()
+  await app.run(() => manager().setMethod(user, 'app'))
+  expect(app.run(() => storeOf(app).method(user))).toBe('email')
+})

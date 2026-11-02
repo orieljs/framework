@@ -1,7 +1,9 @@
 import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs'
 import { cp, mkdir, rm, writeFile } from 'node:fs/promises'
 import { basename, dirname, join, relative, resolve } from 'node:path'
-import type { Application } from '@orieljs/contracts'
+import { ConsoleKernel, Schedule, type Application } from '@orieljs/contracts'
+import { CronExpressionParser } from 'cron-parser'
+import { DEFAULT_CRON, SCHEDULE_PATH } from './cron'
 import { LAUNCHER } from './launcher'
 
 export interface VercelBuildOptions {
@@ -13,6 +15,11 @@ export interface VercelBuildOptions {
   maxFunctionBytes?: number
   /** The machine the build runs on, which decides the native packages copied. Default: `process.platform`. */
   platform?: string
+  /**
+   * When Vercel calls the app's scheduler, as a cron expression (UTC), or `false` for never. Default: `0 3 * * *`,
+   * daily at 03:00: Vercel's Hobby plan runs a cron at most once a day. Written only when the app schedules tasks.
+   */
+  cron?: string | false
 }
 
 export interface VercelBuildResult {
@@ -77,8 +84,10 @@ export async function buildVercelOutput(app: Application, options: VercelBuildOp
   await writeFile(join(fn, 'index.mjs'), LAUNCHER)
   const vcConfig = { runtime: options.runtime ?? 'nodejs22.x', handler: 'index.mjs', launcherType: 'Nodejs', shouldAddHelpers: false, supportsResponseStreaming: true }
   await writeFile(join(fn, '.vc-config.json'), `${JSON.stringify(vcConfig, null, 2)}\n`)
+  const { crons, cronWarnings } = await scheduleCron(app, options.cron)
   const config = {
     version: 3,
+    ...(crons === undefined ? {} : { crons }),
     routes: [
       // The built assets' names change with their content, so they're cached for a year, as serve() does.
       { src: '^/build/assets/(.*)$', headers: { 'cache-control': 'public, max-age=31536000, immutable' }, continue: true },
@@ -100,7 +109,32 @@ export async function buildVercelOutput(app: Application, options: VercelBuildOp
       : [
           `Built on ${PLATFORM_NAMES[platform] ?? platform}: the function's native packages (such as esbuild, which tsx needs) only run on this kind of machine, and Vercel's functions run on Linux. Let Vercel run the build, or build on Linux.`,
         ]
-  return { functionBytes, staticFiles: countFiles(staticFolder), warnings }
+  return { functionBytes, staticFiles: countFiles(staticFolder), warnings: [...warnings, ...cronWarnings] }
+}
+
+/**
+ * The cron entry Vercel calls the scheduler with, when the app schedules anything, and a warning for each task due more
+ * often than it: such a task runs once per trigger. A task counts as more frequent when it falls due in both halves of
+ * one trigger period.
+ */
+async function scheduleCron(app: Application, cron: string | false | undefined): Promise<{ crons?: { path: string; schedule: string }[]; cronWarnings: string[] }> {
+  if (cron === false) return { cronWarnings: [] }
+  if (app.bound(ConsoleKernel)) await app.make(ConsoleKernel).bootstrap()
+  if (!app.bound(Schedule)) return { cronWarnings: [] }
+  const schedule = app.make(Schedule)
+  if (schedule.events().length === 0) return { cronWarnings: [] }
+  const expression = cron ?? DEFAULT_CRON
+  const fires = CronExpressionParser.parse(expression, { tz: 'UTC' })
+  const start = fires.next().toDate()
+  const end = fires.next().toDate()
+  const middle = new Date((start.getTime() + end.getTime()) / 2)
+  const later = new Set(schedule.dueBetween(middle, end))
+  const often = schedule.dueBetween(start, middle).filter((event) => later.has(event))
+  const plan = cron === undefined ? " (once a day on Vercel's Hobby plan)" : ''
+  return {
+    crons: [{ path: SCHEDULE_PATH, schedule: expression }],
+    cronWarnings: often.map((event) => `"${event.getSummaryForDisplay()}" (${event.expression}) is due more often than the cron "${expression}", so it runs once per trigger${plan}.`),
+  }
 }
 
 /**

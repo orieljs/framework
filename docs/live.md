@@ -689,6 +689,26 @@ export default class PostCount extends Component {
 `lazy={false}` turns `static lazy` off. Without `placeholder()`, the placeholder is the `live.lazy_placeholder` view,
 or an empty `<div>`. Give the placeholder the same root element as `render()`.
 
+## Pages cached without a session
+
+A page that is the same for every visitor can be cached by a CDN (see
+[Caching pages on the CDN](deployment.md#caching-pages-on-the-cdn)), and its Live components still work. Such a page
+leaves `StartSession` and `VerifyCsrfToken` out, so it comes with no session and no `XSRF-TOKEN` cookie. Before its
+first update, the client asks `/oriel/live/session` for both, once for the whole page, and then sends the update with
+the token:
+
+```ts title="routes/web.ts"
+import { Route, StartSession, VerifyCsrfToken, view } from '@orieljs/framework'
+
+Route.get('/docs/{page}', (page: string) => view('docs', { page }))
+  .middleware('cache.headers:public;s_maxage=86400;stale_while_revalidate=60')
+  .withoutMiddleware(StartSession, VerifyCsrfToken)
+```
+
+The cached HTML is the same for everyone, so render nothing there that belongs to one visitor: no name, no flashed
+message, no CSRF field. A lazy component suits such a page: its placeholder is cached, and what it shows for this
+visitor comes with its own load. `Live.start({ sessionUri })` moves the session route if you moved the update route.
+
 ## Pagination
 
 `WithPagination` gives a component a page, which `paginate()` uses:

@@ -31,19 +31,22 @@ describe('route:types', () => {
     expect(server).toContain("    'live.update': Record<never, never>")
   })
 
-  test('inertia.types.except_routes defaults to live.*, also when the app sets other types options', async () => {
+  test('inertia.types.except_routes defaults to live.* and vercel.*, also when the app sets other types options', async () => {
     const file = join(output, 'routes.ts')
     const server = join(output, 'server.d.ts')
-    expect(t.app.make(ConfigRepository).get('inertia.types.except_routes')).toEqual(['live.*'])
+    expect(t.app.make(ConfigRepository).get('inertia.types.except_routes')).toEqual(['live.*', 'vercel.*'])
     t.app.make(ConfigRepository).set('inertia.types', { routes: file })
     await t.artisan('route:types', { '--server': server }).assertExitCode(0)
     expect(readFileSync(file, 'utf8')).not.toContain('live.update')
+    expect(readFileSync(file, 'utf8')).not.toContain('vercel.schedule')
   })
 
-  test('except_routes: [] puts the Live endpoint back in the browser table', async () => {
+  test("except_routes: [] puts Live's and Vercel's endpoints back in the browser table", async () => {
     const file = join(output, 'routes.ts')
     t.app.make(ConfigRepository).set('inertia.types.except_routes', [])
-    await t.artisan('route:types', { '--output': file, '--server': join(output, 'server.d.ts') }).expectsOutputToContain('Route types for 4 named routes').assertExitCode(0)
+    await t.artisan('route:types', { '--output': file, '--server': join(output, 'server.d.ts') }).expectsOutputToContain('Route types for 6 named routes').assertExitCode(0)
+    expect(readFileSync(file, 'utf8')).toContain("'live.session': { uri: 'oriel/live/session', methods: ['GET', 'HEAD'] },")
+    expect(readFileSync(file, 'utf8')).toContain("'vercel.schedule': { uri: '_oriel/schedule', methods: ['GET', 'HEAD'] },")
     expect(readFileSync(file, 'utf8')).toContain("'live.update': { uri: 'oriel/live/update', methods: ['POST'] },")
     expect(readFileSync(file, 'utf8')).toContain("'live.upload-file': { uri: 'oriel/live/upload-file', methods: ['POST'] },")
     expect(readFileSync(file, 'utf8')).toContain("'live.preview-file': { uri: 'oriel/live/preview-file/{filename}', methods: ['GET', 'HEAD'] },")

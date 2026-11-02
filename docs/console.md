@@ -116,7 +116,7 @@ These are the commands every app has. A new app adds one of its own, `inspire`, 
 | `schedule:run` | Runs the scheduled tasks that are due |
 | `schedule:work` | Runs the tasks that are due, every minute, until you stop it |
 | `storage:link` | Links `public/storage` to `storage/app/public` |
-| `vercel:build` | Writes your app's build for Vercel into `.vercel/output` ([Deploying to Vercel](deployment.md#deploying-to-vercel)) |
+| `vercel:build` | Writes your app's build for Vercel into `.vercel/output` ([Deploying to Vercel](deployment.md#deploying-to-vercel)); `--cron=` sets when Vercel calls the scheduler ([Scheduled tasks](deployment.md#scheduled-tasks)) |
 
 `node oriel help <command>` lists a command's options. A few that are worth knowing up front:
 

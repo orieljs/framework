@@ -5,9 +5,9 @@ service), through one API.
 
 ## Configuration
 
-Your disks are in `config/filesystems.ts`. Each disk names its driver, `local` or `s3`, and its settings; `default`
-names the disk `Storage` uses when you don't name one (`FILESYSTEM_DISK`, else `local`). A new app has three disks:
-`local`, `public` and `s3`.
+Your disks are in `config/filesystems.ts`. Each disk names its driver, `local`, `s3` or `vercel-blob`, and its
+settings; `default` names the disk `Storage` uses when you don't name one (`FILESYSTEM_DISK`, else `local`). A new app
+has four disks: `local`, `public`, `s3` and `blob`.
 
 ### The local driver
 
@@ -39,6 +39,27 @@ app's `config/filesystems.ts` isn't read yet.
 The `s3` disk reads `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_DEFAULT_REGION`, `AWS_BUCKET`, `AWS_URL`,
 `AWS_ENDPOINT` and `AWS_USE_PATH_STYLE_ENDPOINT` from your `.env`. For an S3-compatible service, such as MinIO or
 Cloudflare R2, set `endpoint`, and `usePathStyleEndpoint` if it wants the bucket in the path.
+
+### The Vercel Blob driver
+
+On Vercel, files your app stores need a disk that outlives the function: the `blob` disk keeps them in a
+[Vercel Blob](https://vercel.com/docs/vercel-blob) store. Create a store in your Vercel project's Storage tab and
+connect it to the project: Vercel then sets `BLOB_READ_WRITE_TOKEN`, which the disk reads.
+
+```ts
+import { Storage } from '@orieljs/framework'
+declare const cover: Uint8Array
+// ---cut---
+await Storage.disk('blob').put('covers/launch.png', cover)
+
+const address = Storage.disk('blob').url('covers/launch.png')
+```
+
+`url()` gives the file's public address in the store, worked out from the token; set `BLOB_URL` to use another one
+(a custom domain). `root` (`BLOB_ROOT`) keeps every path under a folder, so preview deployments can write under
+`preview` and never touch production's files. Blob stores here are public: a `private` disk or file is refused, and
+`temporaryUrl()` returns the public address. A Vercel function accepts request bodies up to 4.5 MB, which limits what
+a form can upload through it.
 
 ## Obtaining disk instances
 

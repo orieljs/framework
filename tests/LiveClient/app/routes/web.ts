@@ -1,8 +1,8 @@
-import { redirect, request, Route, view } from '@orieljs/framework'
+import { redirect, request, Route, StartSession, VerifyCsrfToken, view } from '@orieljs/framework'
 import { liveClientBundle } from '../../bundle'
 import Announcer from '../app/Live/Announcer'
 import BrowserConfirmations from '../app/Live/BrowserConfirmations'
-import { BrowserLazy, BrowserUploads } from '../app/Live/BrowserStories'
+import { BrowserCached, BrowserLazy, BrowserUploads } from '../app/Live/BrowserStories'
 import Confirmations from '../app/Live/Confirmations'
 import ContactForm from '../app/Live/ContactForm'
 import Counter from '../app/Live/Counter'
@@ -32,6 +32,8 @@ Route.get('/lazy', LazyPage)
 Route.get('/browser/confirm', BrowserConfirmations)
 Route.get('/browser/uploads', BrowserUploads)
 Route.get('/browser/lazy', BrowserLazy)
+// Cached at a CDN, as a docs page is: no session, so no cookie (cache.headers caches only a response without one).
+Route.get('/browser/cached', BrowserCached).middleware('cache.headers:public;s_maxage=60').withoutMiddleware(StartSession, VerifyCsrfToken)
 Route.get('/browser/scripts/one', ScriptsOne)
 Route.get('/browser/scripts/two', ScriptsTwo)
 Route.get('/browser/scripts/head.js', () => new Response("window.headLoaded = true\nwindow.ran.push('head')", { headers: { 'Content-Type': 'text/javascript; charset=utf-8' } }))
@@ -47,4 +49,8 @@ Route.get('/browser/scripts/slow.js', async () => {
   await new Promise((resolve) => setTimeout(resolve, 800))
   return new Response("window.ran.push('slow head')", { headers: { 'Content-Type': 'text/javascript; charset=utf-8' } })
 })
-Route.get('/live.js', async () => new Response(await liveClientBundle(), { headers: { 'Content-Type': 'text/javascript; charset=utf-8' } }))
+// The client bundle, as a static file is served: no session, so it sets no cookie (a page's own response does).
+Route.get('/live.js', async () => new Response(await liveClientBundle(), { headers: { 'Content-Type': 'text/javascript; charset=utf-8' } })).withoutMiddleware(
+  StartSession,
+  VerifyCsrfToken,
+)

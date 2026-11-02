@@ -37,7 +37,14 @@ export class ConsoleServiceProvider extends ServiceProvider {
   override register(): void {
     // Reserved for future per-stub override paths (spec §4.7 mentions an optional stub:publish, out of v1 scope).
     this.mergeConfigFrom({ stubs: {} }, 'console')
-    this.app.singleton(ConsoleKernel, () => new Kernel(this.app))
+    this.app.singleton(ConsoleKernel, () => {
+      const kernel = new Kernel(this.app)
+      kernel.bootstrapWith(async () => {
+        await discoverCommands(kernel, this.app.appPath('Console/Commands'))
+        await loadConsoleRoutes(this.app, kernel)
+      })
+      return kernel
+    })
     this.app.singleton(ScheduleToken, () => new ScheduleImpl())
   }
 
@@ -80,9 +87,7 @@ export class ConsoleServiceProvider extends ServiceProvider {
     // and after every provider, the app's own included, has booted.
     this.app.booted(async (app) => {
       if (!app.runningInConsole()) return
-      const kernel = app.make(ConsoleKernel)
-      await discoverCommands(kernel, app.appPath('Console/Commands'))
-      await loadConsoleRoutes(app, kernel)
+      await app.make(ConsoleKernel).bootstrap()
     })
   }
 }
