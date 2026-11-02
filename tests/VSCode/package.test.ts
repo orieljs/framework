@@ -11,7 +11,7 @@ test('the manifest names the extension, its publisher, version and editors, and 
     displayName: 'OrielJS',
     publisher: 'orieljs',
     private: true,
-    version: '0.1.0',
+    version: '1.0.0',
     engines: { vscode: '^1.90.0' },
     license: 'Apache-2.0',
     homepage: 'https://orieljs.vercel.app/docs',
@@ -25,6 +25,11 @@ test('the manifest names the extension, its publisher, version and editors, and 
 test('it starts in a folder with an oriel file, or one or two folders down (orieljs.appPath), from one bundled CommonJS file', () => {
   expect(manifest.main).toBe('./dist/extension.cjs')
   expect(manifest.activationEvents).toEqual(['workspaceContains:oriel', 'workspaceContains:*/oriel', 'workspaceContains:*/*/oriel'])
+})
+
+test('it packages a release, not a pre-release (1.0.0 is the first release in both stores)', () => {
+  expect(manifest.scripts.package).toContain('vsce package')
+  expect(manifest.scripts.package).not.toContain('--pre-release')
 })
 
 test('in a restricted workspace it offers only what runs no code from the app', () => {

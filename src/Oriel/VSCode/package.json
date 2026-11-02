@@ -2,7 +2,7 @@
   "name": "orieljs",
   "displayName": "OrielJS",
   "description": "Completions, hovers, go-to-definition and warnings for the strings Oriel reads, fresh route and page types, and the oriel CLI in the command palette.",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "publisher": "orieljs",
   "private": true,
   "type": "module",
@@ -195,7 +195,7 @@
   },
   "scripts": {
     "build": "tsup && node ../../../scripts/copy-license.mjs",
-    "package": "vsce package --no-dependencies --pre-release --allow-missing-repository",
+    "package": "vsce package --no-dependencies --allow-missing-repository",
     "test:integration": "tsup && node test-integration/run.mjs"
   },
   "devDependencies": {
