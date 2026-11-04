@@ -1,6 +1,7 @@
 name: Site
 # Rebuilds orieljs.vercel.app when a release is published, so its docs follow the new tag; run it by hand to rebuild
-# at any time. The Vercel deploy hook's URL is the SITE_DEPLOY_HOOK secret.
+# at any time. The Vercel deploy hook's URL is the SITE_DEPLOY_HOOK secret. A published release also starts a news draft
+# on the site, sent with the SITE_RELEASE_TOKEN secret.
 on:
   release:
     types: [published]
@@ -17,3 +18,14 @@ jobs:
         run: |
           if [ -z "$HOOK" ]; then echo "The SITE_DEPLOY_HOOK secret isn't set." >&2; exit 1; fi
           curl --fail --silent --show-error --retry 3 --retry-all-errors --max-time 30 -X POST "$HOOK"
+      - name: Start a news draft for the release
+        if: github.event_name == 'release'
+        env:
+          RELEASE: ${{ toJson(github.event.release) }}
+          TOKEN: ${{ secrets.SITE_RELEASE_TOKEN }}
+        run: |
+          if [ -z "$TOKEN" ]; then echo "The SITE_RELEASE_TOKEN secret isn't set." >&2; exit 1; fi
+          printf '%s' "$RELEASE" | jq '{tag: .tag_name, name: .name, body: .body}' > release.json
+          curl --fail-with-body --silent --show-error --retry 3 --retry-all-errors --max-time 30 \
+            -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' -H 'X-Requested-With: XMLHttpRequest' \
+            --data @release.json https://orieljs.vercel.app/api/releases
