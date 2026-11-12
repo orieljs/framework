@@ -1,7 +1,7 @@
 import { CookieJar as CookieJarToken, Encrypter as EncrypterToken, HttpRequest, type Next } from '@orieljs/contracts'
 import { Container } from '@orieljs/container'
 import { AddQueuedCookiesToResponse, CookieJar, CookieValuePrefix, EncryptCookies, parseSetCookie } from '@orieljs/cookie'
-import { Encrypter } from '@orieljs/encryption'
+import { Encrypter, MissingAppKeyError } from '@orieljs/encryption'
 import { afterEach, describe, expect, test } from 'vitest'
 import { fakeRequest, type FakeRequestOptions } from './support'
 
@@ -22,6 +22,67 @@ const laravelCookie = (name: string, value: string) =>
   encodeURIComponent(encrypter.encrypt(CookieValuePrefix.create(name, encrypter.getKey()) + value, false))
 
 afterEach(() => EncryptCookies.flushState())
+
+describe('EncryptCookies without APP_KEY', () => {
+  function withoutKey(options: FakeRequestOptions = {}) {
+    const root = new Container()
+    root.bind(EncrypterToken, () => {
+      throw new MissingAppKeyError()
+    })
+    const scope = root.createScope()
+    const request = fakeRequest(options)
+    scope.instance(HttpRequest, request)
+    return { scope, request }
+  }
+
+  test('a request with no cookies and a response that sets none needs no APP_KEY', async () => {
+    const { scope, request } = withoutKey()
+
+    const response = await scope.run(() => new EncryptCookies().handle(request, async () => new Response('ok')))
+
+    expect(await response.text()).toBe('ok')
+  })
+
+  test('a cookie the app never set reads as absent without APP_KEY', async () => {
+    const { scope, request } = withoutKey({ headers: { cookie: '_ga=GA1.2.3' } })
+    let seen: string | undefined = 'unread'
+
+    const response = await scope.run(() =>
+      new EncryptCookies().handle(request, async (r) => {
+        seen = r.cookie('_ga')
+        return new Response('ok')
+      }),
+    )
+
+    expect(response.status).toBe(200)
+    expect(seen).toBeUndefined()
+  })
+
+  test('a cookie excepted from encryption is still read without APP_KEY', async () => {
+    const { scope, request } = withoutKey({ headers: { cookie: 'appearance=dark' } })
+    EncryptCookies.except('appearance')
+    let seen: string | undefined
+
+    await scope.run(() =>
+      new EncryptCookies().handle(request, async (r) => {
+        seen = r.cookie('appearance')
+        return new Response('ok')
+      }),
+    )
+
+    expect(seen).toBe('dark')
+  })
+
+  test('a response that sets a cookie without APP_KEY throws MissingAppKeyError', async () => {
+    const { scope, request } = withoutKey()
+
+    const running = scope.run(() =>
+      new EncryptCookies().handle(request, async () => new Response('ok', { headers: { 'Set-Cookie': 'theme=dark; Path=/' } })),
+    )
+
+    await expect(running).rejects.toBeInstanceOf(MissingAppKeyError)
+  })
+})
 
 describe('EncryptCookies', () => {
   test('decrypts request cookies, drops ones that fail or carry another cookie\'s prefix, keeps excepted ones', async () => {

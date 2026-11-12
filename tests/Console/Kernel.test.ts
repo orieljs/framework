@@ -3,12 +3,15 @@ import {
   BufferedConsoleOutput,
   Command,
   CommandNotFoundError,
+  ConsoleAbortedError,
   InvalidSignatureError,
   Kernel,
   QueuedConsoleInput,
 } from '@orieljs/console'
+import { join } from 'node:path'
 import { ConsoleKernel, token } from '@orieljs/contracts'
 import { beforeEach, describe, expect, test } from 'vitest'
+import { discoverCommands } from '../../src/Oriel/Console/discover'
 
 class Greet extends Command {
   override readonly signature = 'greet {name}'
@@ -302,5 +305,136 @@ describe('the default input', () => {
     })
     await k.handle(['outer'])
     expect(events).toEqual(['inner', 'outer', 'close'])
+  })
+})
+
+class Asks extends Command {
+  override readonly signature = 'asks'
+  override async handle() {
+    this.line(`secret: ${await this.secret('Password')}`)
+    this.line(`name: ${await this.ask('Name')}`)
+    return 0
+  }
+}
+
+describe('commands that ask', () => {
+  test('Ctrl-C at a prompt exits 130 without a stack trace', async () => {
+    const stopped = new Kernel(app, {
+      output,
+      input: {
+        question: async () => {
+          throw new ConsoleAbortedError()
+        },
+      },
+    })
+    stopped.register(Asks)
+
+    await expect(stopped.handle(['asks'])).resolves.toBe(130)
+
+    expect(output.stderr).toBe('Aborted.\n')
+  })
+
+  test('call() answers questions with the answers it is given, in order', async () => {
+    kernel.register(Asks)
+
+    await expect(kernel.call('asks', {}, { answers: ['s3cret', 'Ada'] })).resolves.toBe(0)
+
+    expect(kernel.output()).toContain('secret: s3cret')
+    expect(kernel.output()).toContain('name: Ada')
+  })
+
+  test('a question beyond the answers fails with the queue\'s message', async () => {
+    kernel.register(Asks)
+
+    await expect(kernel.call('asks', {}, { answers: ['s3cret'] })).rejects.toThrow('QueuedConsoleInput ran out of answers.')
+  })
+})
+
+class Private extends Command {
+  override readonly signature = 'private {name}'
+  #calls = 0
+
+  #greet(): string {
+    this.#calls++
+    return `Hello, ${this.argument('name')}, call ${this.#calls}`
+  }
+
+  override handle() {
+    this.line(this.#greet())
+    return 0
+  }
+}
+
+class Slow extends Command {
+  override readonly signature = 'slow {name}'
+
+  override async handle() {
+    const name = this.argument('name')
+    await new Promise((resolve) => setTimeout(resolve, name === 'first' ? 20 : 1))
+    output.write(`${String(this.argument('name'))} saw ${String(name)}\n`)
+    return 0
+  }
+}
+
+describe('the object a command runs on', () => {
+  test('a command class with #private fields and methods runs', async () => {
+    kernel.register(Private)
+
+    await expect(kernel.call('private', { name: 'Ann' })).resolves.toBe(0)
+
+    expect(kernel.output()).toContain('Hello, Ann, call 1')
+  })
+
+  test('a discovered command with #private runs', async () => {
+    await discoverCommands(kernel, join(import.meta.dirname, 'fixtures/private-commands'))
+
+    await expect(kernel.call('private:greet', { name: 'Ann' })).resolves.toBe(0)
+
+    expect(kernel.output()).toContain('Hello, Ann!')
+  })
+
+  test('each run of a class-registered command gets a fresh instance', async () => {
+    kernel.register(Private)
+
+    await kernel.call('private', { name: 'Ann' })
+    await kernel.call('private', { name: 'Bo' })
+
+    expect(kernel.output()).toContain('Hello, Bo, call 1')
+  })
+
+  test('a command class resolves inject() in the run, not at registration', async () => {
+    const Greeting = token<string>('test.greeting')
+    class Injects extends Command {
+      override readonly signature = 'injects'
+      readonly greeting = app.bound(Greeting) ? inject(Greeting) : 'none'
+      override handle() {
+        this.line(this.greeting)
+        return 0
+      }
+    }
+    kernel.register(Injects)
+    app.instance(Greeting, 'bound after registering')
+
+    await kernel.call('injects')
+
+    expect(kernel.output()).toContain('bound after registering')
+  })
+
+  test('two concurrent runs of one command keep their own arguments', async () => {
+    kernel.register(Slow)
+
+    await Promise.all([kernel.call('slow', { name: 'first' }), kernel.call('slow', { name: 'second' })])
+
+    expect(output.stdout).toContain('first saw first')
+    expect(output.stdout).toContain('second saw second')
+  })
+
+  test('so do two concurrent runs of a command registered as an instance', async () => {
+    kernel.register(new Slow())
+
+    await Promise.all([kernel.call('slow', { name: 'first' }), kernel.call('slow', { name: 'second' })])
+
+    expect(output.stdout).toContain('first saw first')
+    expect(output.stdout).toContain('second saw second')
   })
 })

@@ -179,6 +179,87 @@ describe('libraries', () => {
   }, 60_000)
 })
 
+describe('library stylesheets @imported from the app\'s CSS', () => {
+  beforeEach(() => {
+    const lib = join(root, 'node_modules/fancy-lib')
+    mkdirSync(lib, { recursive: true })
+    writeFileSync(join(lib, 'package.json'), JSON.stringify({ name: 'fancy-lib', type: 'module', main: 'index.js', style: 'bare.css' }))
+    writeFileSync(join(lib, 'index.js'), 'export {}\n')
+    writeFileSync(join(lib, 'style.css'), '.lib-card{border:1px solid}\n')
+    writeFileSync(join(lib, 'a.css'), "@import './b.css';\n.lib-a{color:red}\n")
+    writeFileSync(join(lib, 'b.css'), '.lib-deep{color:blue}\n')
+    writeFileSync(join(lib, 'bare.css'), '.lib-bare{color:green}\n')
+    writeFileSync(join(root, 'resources/js/app.js'), `import '../css/app.css'\nconst el = document.createElement('div')\nel.className = 'card lib-card'\n`)
+  })
+
+  const appCss = (imports: string) => writeFileSync(join(root, 'resources/css/app.css'), `${imports}\n.card{color:red}\n`)
+
+  test("a library stylesheet @imported from the app's CSS keeps its class names", async () => {
+    appCss("@import 'fancy-lib/style.css';")
+
+    await viteBuild(true)
+
+    const map = classes().classes
+    expect(map['lib-card']).toBeUndefined()
+    expect(map.card).toBeDefined()
+    expect(read('.css')).toContain('.lib-card{')
+    expect(read('.css')).not.toContain('.card{')
+    expect(read('.js')).toContain(`${map.card} lib-card`)
+  }, 60_000)
+
+  test('url(), layer() and nested imports keep their names too', async () => {
+    appCss('@import url("fancy-lib/a.css") layer(lib);')
+
+    await viteBuild(true)
+
+    const map = classes().classes
+    expect(map['lib-a']).toBeUndefined()
+    expect(map['lib-deep']).toBeUndefined()
+    expect(read('.css')).toContain('.lib-a{')
+    expect(read('.css')).toContain('.lib-deep{')
+  }, 60_000)
+
+  test('a package imported by name, through its style field, keeps its names', async () => {
+    appCss("@import 'fancy-lib';")
+
+    await viteBuild(true)
+
+    expect(classes().classes['lib-bare']).toBeUndefined()
+    expect(read('.css')).toContain('.lib-bare{')
+  }, 60_000)
+
+  test("a library reached through the app's own imported file keeps its names", async () => {
+    writeFileSync(join(root, 'resources/css/parts.css'), "@import 'fancy-lib/style.css';\n.part{color:red}\n")
+    appCss("@import './parts.css';")
+
+    await viteBuild(true)
+
+    const map = classes().classes
+    expect(map['lib-card']).toBeUndefined()
+    expect(map.part).toBeDefined()
+  }, 60_000)
+
+  test("the app's own @imported file is still renamed", async () => {
+    writeFileSync(join(root, 'resources/css/parts.css'), '.part{color:blue}\n')
+    appCss("@import './parts.css';")
+
+    await viteBuild(true)
+
+    const map = classes().classes
+    expect(map.part).toBeDefined()
+    expect(read('.css')).not.toContain('.part{')
+    expect(read('.css')).toContain(`.${map.part}{`)
+  }, 60_000)
+
+  test('a stylesheet that is not there is left for Vite to report', async () => {
+    appCss("@import 'https://example.com/remote.css';")
+
+    await viteBuild(true)
+
+    expect(classes().classes.card).toBeDefined()
+  }, 60_000)
+})
+
 describe('without obfuscate', () => {
   test('obfuscate: false (the default) changes nothing and writes no map', async () => {
     await viteBuild(false)

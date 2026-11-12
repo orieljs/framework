@@ -1,6 +1,6 @@
 export { TestCase } from './TestCase'
 export { InteractsWithApplication, type BootOptions, type TestHooks, type TestTrait } from './Concerns/InteractsWithApplication'
-export { applyEnvironment, TESTING_ENVIRONMENT } from './environment'
+export { applyEnvironment, TESTING_ENVIRONMENT, testingConfig } from './environment'
 export { TestResponse, type ExpectedErrors, type ResponseContext } from './TestResponse'
 export { AssertableJson } from './Fluent/AssertableJson'
 export { AssertableInertia, inertiaPageOf } from './Fluent/AssertableInertia'

@@ -84,6 +84,17 @@ function runtimeDependencies(folder: string, seen = new Set<string>()): Record<s
   return result
 }
 
+/** The optional peers of a component and every component it depends on: drivers an app installs for itself. */
+function componentPeers(folder: string, seen = new Set<string>()): Record<string, string> {
+  if (seen.has(folder)) return {}
+  seen.add(folder)
+  const result: Record<string, string> = { ...manifest(folder).peerDependencies }
+  for (const name of Object.keys(manifest(folder).dependencies ?? {})) {
+    if (name.startsWith('@orieljs/')) Object.assign(result, componentPeers(folderOf(name)!, seen))
+  }
+  return result
+}
+
 describe('src/Oriel/Framework (bundle)', () => {
   const pkg = manifest(BUNDLER)
   const bundled = [...importedPackages(BUNDLER)].filter((name) => name.startsWith('@orieljs/'))
@@ -102,7 +113,9 @@ describe('src/Oriel/Framework (bundle)', () => {
     // They are declared as a caret range starting at the version the components pin, so a patch release resolves.
     const peers = pkg.peerDependencies ?? {}
     const optionalPeers = Object.fromEntries(Object.entries(expected).filter(([name]) => name in peers).map(([name, version]) => [name, `^${version}`]))
-    expect(peers).toEqual(optionalPeers)
+    // The drivers its components declare as optional peers themselves (SQLite, S3, Blob) are the bundle's peers too.
+    const driverPeers = Object.assign({}, ...bundled.map((name) => componentPeers(folderOf(name)!)))
+    expect(peers).toEqual({ ...driverPeers, ...optionalPeers })
     for (const name of Object.keys(peers)) {
       expect(pkg.peerDependenciesMeta?.[name]?.optional).toBe(true)
       delete expected[name]

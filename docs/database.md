@@ -152,6 +152,18 @@ const users = await DB.table('users').select(DB.raw('count(*) as user_count, sta
 
 A raw expression is SQL you write, so never put a user's input in it: bind it with `?` instead.
 
+
+### Drivers
+
+Each connection's driver is a package of its own: `better-sqlite3` for SQLite on Node, which a new app has (Bun has SQLite
+built in), `pg` for PostgreSQL and `mysql2` for MySQL. Install the one you use:
+
+```sh
+npm install pg
+```
+
+A driver that isn't installed says so the first time the connection is used: `The pgsql connection needs the pg package.
+Install it with: npm install pg`, with the command for your package manager.
 ### Values in bindings
 
 Oriel turns some values into what the database stores: `true` and `false` become `1` and `0` (except on PostgreSQL,

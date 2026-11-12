@@ -94,8 +94,23 @@ describe('prepareManifest', () => {
     const { manifest, files } = prepareManifest(template, { name: 'blog', pm: { name: 'bun', version: '1.4.2' }, allowBuilds })
     expect(manifest.packageManager).toBeUndefined()
     expect(manifest.allowScripts).toBeUndefined()
-    expect(manifest.scripts).toEqual({ start: 'bun oriel serve', typecheck: 'bun oriel route:types && tsc --noEmit', test: 'vitest run' })
+    expect(manifest.scripts).toEqual({ start: 'bun oriel serve', typecheck: 'bun oriel route:types && tsc --noEmit', test: 'bun --bun vitest run' })
     expect(files).toEqual({})
+  })
+
+  const withSqlite = { ...template, dependencies: { ...template.dependencies, 'better-sqlite3': '13.0.3' } }
+
+  test.each(['npm', 'pnpm', 'yarn'] as const)('a Node app gets better-sqlite3: %s', (name) => {
+    const { manifest } = prepareManifest(withSqlite, { name: 'blog', pm: { name, version: '10.34.5' }, allowBuilds })
+
+    expect(manifest.dependencies).toHaveProperty(['better-sqlite3'], '13.0.3')
+  })
+
+  test('a Bun app gets no better-sqlite3', () => {
+    const { manifest } = prepareManifest(withSqlite, { name: 'blog', pm: { name: 'bun', version: '1.4.2' }, allowBuilds })
+
+    expect(manifest.dependencies).not.toHaveProperty(['better-sqlite3'])
+    expect(manifest.dependencies).toHaveProperty(['@orieljs/framework'])
   })
 
   test('yarn: classic gets nothing extra; Yarn 2+ gets the node_modules linker and packageManager, so corepack picks that Yarn', () => {

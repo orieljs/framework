@@ -1,5 +1,5 @@
 import { dirname } from 'node:path'
-import { Application, EncryptCookies } from '@orieljs/framework'
+import { Application, AuthenticateSession, EncryptCookies } from '@orieljs/framework'
 import { HandleAppearance } from '../app/Http/Middleware/HandleAppearance'
 import providers from './providers'
 
@@ -14,7 +14,7 @@ export function createApplication(): Promise<Application> {
     .withMiddleware((middleware) => {
       // The browser writes the appearance cookie (resources/js/appearance.ts), so it is read as it is.
       EncryptCookies.except('appearance')
-      middleware.web({ append: [HandleAppearance] })
+      middleware.web({ append: [HandleAppearance, AuthenticateSession] })
     })
     .withProviders(providers)
     .create()

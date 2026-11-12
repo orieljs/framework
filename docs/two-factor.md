@@ -143,7 +143,10 @@ import type { User } from '../app/Models/User'
 // ---cut---
 Route.middleware('auth').group(() => {
   Route.post('/account/two-factor/app', async () => {
-    const { svg, secret } = await TwoFactor.enableApp((await request().user<User>())!)
+    const user = (await request().user<User>())!
+    // A form sent again after the app is set up: enableApp() would refuse.
+    if (TwoFactor.hasApp(user)) return back().with('status', 'Your app is set up already.')
+    const { svg, secret } = await TwoFactor.enableApp(user)
     return view('account.two-factor-app', { svg, secret })
   })
 
@@ -157,6 +160,12 @@ Route.middleware('auth').group(() => {
 `enableApp()` returns the secret (for typing in by hand), its `otpauth://` URL and the QR code as an SVG image.
 `confirmApp()` makes the app the user's method and gives them recovery codes. `disableApp()` removes it, and
 `setMethod()` lets a user who has both choose which is asked for.
+
+`TwoFactor.hasApp(user)` says whether the user's app works, so a page can offer to set one up or to remove it. `enableApp()`
+on a working app throws `TwoFactorAppAlreadyEnabledError`, since a new secret would silently stop the old app's codes: call
+`disableApp(user)` first. Before the app is confirmed, calling `enableApp()` again just replaces the secret.
+
+In a test, `totpCode(secret, Date.now())` from `@orieljs/framework` gives the code the app would show.
 
 ## Recovery codes
 

@@ -25,6 +25,16 @@ export class Logout {
   constructor(readonly guard: string, readonly user: Authenticatable | undefined) {}
 }
 
+/** Fired after a user is logged out on this device only; their other sessions and remember token are untouched. */
+export class CurrentDeviceLogout {
+  constructor(readonly guard: string, readonly user: Authenticatable | undefined) {}
+}
+
+/** Fired by logoutOtherDevices(), once the password is rehashed: the user's other sessions end on their next request. */
+export class OtherDeviceLogout {
+  constructor(readonly guard: string, readonly user: Authenticatable) {}
+}
+
 /** Fired after a password reset. */
 export class PasswordReset {
   constructor(readonly user: Authenticatable) {}

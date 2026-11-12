@@ -39,14 +39,18 @@ Before each application is created, the test case sets these variables, unless t
 | `CACHE_STORE` | `array` |
 | `DB_CONNECTION` | `sqlite` |
 | `DB_DATABASE` | `:memory:` |
+| `DB_URL` | empty |
 | `MAIL_MAILER` | `array` |
 | `QUEUE_CONNECTION` | `sync` |
 | `SESSION_DRIVER` | `array` |
 
 So your tests send no mail, run jobs at once, and each test gets its own empty in-memory database. A new app's
-`vitest.config.ts` sets the same values as Vitest's `env`, because Bun reads `.env` before the tests start. Vitest's
-`env` replaces what your shell or your CI sets, so to run your tests with another value, such as a MySQL database,
-change it in `vitest.config.ts`.
+`vitest.config.ts` sets the same values through `testingConfig()`, because Bun reads `.env` before the tests start. They
+replace what your shell or your CI sets, and each run prints which database it is on. To run your tests on MySQL or
+PostgreSQL, see [Running the tests on another database](database-testing.md#running-the-tests-on-another-database).
+
+An app made before alpha.14 has `env: { ...TESTING_ENVIRONMENT }` in `vitest.config.ts`. Replace it with `...testingConfig()`,
+imported from `@orieljs/framework/testing`, to get that.
 
 With `APP_ENV` set to `testing`, a `.env.testing` file, when you add one, is read in place of `.env`. For the other
 variables, what you set in your shell or your CI wins over both files.
@@ -128,9 +132,8 @@ Vitest runs your test files at the same time, in several workers. With the defau
 test has its own database, so tests can't see each other's rows.
 
 > [!WARNING]
-> On a database in a file, or a MySQL or PostgreSQL server (set in `vitest.config.ts`), every worker uses the same
-> database. Run those tests one
-> file at a time, with `node oriel test -- --no-file-parallelism`, or give each worker its own database.
+> On a database in a file every worker uses the same database, so run those tests one file at a time, with `node oriel
+> test -- --no-file-parallelism`. `TEST_DATABASE_URL` does that for you.
 
 ## Test traits
 

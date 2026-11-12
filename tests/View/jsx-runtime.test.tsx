@@ -92,6 +92,43 @@ describe('escaping', () => {
 })
 
 describe('attributes', () => {
+  test("React's SVG camelCase props become SVG attributes", async () => {
+    expect(
+      await html(<path strokeWidth={2} strokeLinecap="round" stopColor="#fff" clipPath="url(#a)" fillRule="evenodd" xlinkHref="#i" />),
+    ).toBe('<path stroke-width="2" stroke-linecap="round" stop-color="#fff" clip-path="url(#a)" fill-rule="evenodd" xlink:href="#i"></path>')
+  })
+
+  test("all of React's other SVG names are mapped too", async () => {
+    const names: Record<string, string> = {
+      accentHeight: 'accent-height', alignmentBaseline: 'alignment-baseline', baselineShift: 'baseline-shift',
+      clipRule: 'clip-rule', colorInterpolation: 'color-interpolation', colorInterpolationFilters: 'color-interpolation-filters',
+      dominantBaseline: 'dominant-baseline', fillOpacity: 'fill-opacity', floodColor: 'flood-color', floodOpacity: 'flood-opacity',
+      fontFamily: 'font-family', fontSize: 'font-size', fontWeight: 'font-weight', imageRendering: 'image-rendering',
+      letterSpacing: 'letter-spacing', lightingColor: 'lighting-color', markerEnd: 'marker-end', markerMid: 'marker-mid',
+      markerStart: 'marker-start', paintOrder: 'paint-order', panose1: 'panose-1', pointerEvents: 'pointer-events',
+      shapeRendering: 'shape-rendering', stopOpacity: 'stop-opacity', strokeDasharray: 'stroke-dasharray',
+      strokeDashoffset: 'stroke-dashoffset', strokeLinejoin: 'stroke-linejoin', strokeMiterlimit: 'stroke-miterlimit',
+      strokeOpacity: 'stroke-opacity', textAnchor: 'text-anchor', textDecoration: 'text-decoration', textRendering: 'text-rendering',
+      transformOrigin: 'transform-origin', unicodeBidi: 'unicode-bidi', vectorEffect: 'vector-effect', wordSpacing: 'word-spacing',
+      writingMode: 'writing-mode', xHeight: 'x-height', xlinkActuate: 'xlink:actuate', xlinkArcrole: 'xlink:arcrole',
+      xlinkRole: 'xlink:role', xlinkShow: 'xlink:show', xlinkTitle: 'xlink:title', xlinkType: 'xlink:type', xmlBase: 'xml:base',
+      xmlLang: 'xml:lang', xmlSpace: 'xml:space', xmlnsXlink: 'xmlns:xlink',
+    }
+    for (const [prop, attribute] of Object.entries(names)) {
+      expect(await html(<g {...{ [prop]: 'v' }} />)).toBe(`<g ${attribute}="v"></g>`)
+    }
+  })
+
+  test('real SVG camelCase attributes stay as written', async () => {
+    expect(await html(<svg viewBox="0 0 24 24" preserveAspectRatio="none" />)).toBe('<svg viewBox="0 0 24 24" preserveAspectRatio="none"></svg>')
+    expect(await html(<linearGradient gradientTransform="r" gradientUnits="u" />)).toBe('<linearGradient gradientTransform="r" gradientUnits="u"></linearGradient>')
+    expect(await html(<pattern patternUnits="u" patternContentUnits="v" patternTransform="w" />)).toBe('<pattern patternUnits="u" patternContentUnits="v" patternTransform="w"></pattern>')
+  })
+
+  test('hyphenated names pass through unchanged', async () => {
+    expect(await html(<path stroke-width="2" clip-path="url(#a)" />)).toBe('<path stroke-width="2" clip-path="url(#a)"></path>')
+  })
+
   test('className → class, htmlFor → for', async () => {
     expect(await html(<label className="l" htmlFor="email">E</label>)).toBe('<label class="l" for="email">E</label>')
   })

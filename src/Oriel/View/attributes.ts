@@ -3,8 +3,32 @@ import { ViewRenderError } from './errors'
 
 /** Props that are never attributes. */
 const SKIPPED = new Set(['children', 'dangerouslySetInnerHTML', 'key', 'ref'])
-/** React-style prop names that map to a different HTML attribute. */
-const RENAMED: Record<string, string> = { className: 'class', htmlFor: 'for' }
+/** React's SVG props written in camelCase whose attribute is hyphenated. Names SVG itself writes in camelCase (viewBox) aren't here. */
+const HYPHENATED = [
+  'accentHeight', 'alignmentBaseline', 'arabicForm', 'baselineShift', 'capHeight', 'clipPath', 'clipRule', 'colorInterpolation',
+  'colorInterpolationFilters', 'colorProfile', 'colorRendering', 'dominantBaseline', 'enableBackground', 'fillOpacity', 'fillRule',
+  'floodColor', 'floodOpacity', 'fontFamily', 'fontSize', 'fontSizeAdjust', 'fontStretch', 'fontStyle', 'fontVariant', 'fontWeight',
+  'glyphName', 'glyphOrientationHorizontal', 'glyphOrientationVertical', 'horizAdvX', 'horizOriginX', 'imageRendering', 'letterSpacing',
+  'lightingColor', 'markerEnd', 'markerMid', 'markerStart', 'overlinePosition', 'overlineThickness', 'paintOrder', 'panose1',
+  'pointerEvents', 'renderingIntent', 'shapeRendering', 'stopColor', 'stopOpacity', 'strikethroughPosition', 'strikethroughThickness',
+  'strokeDasharray', 'strokeDashoffset', 'strokeLinecap', 'strokeLinejoin', 'strokeMiterlimit', 'strokeOpacity', 'strokeWidth',
+  'textAnchor', 'textDecoration', 'textRendering', 'transformOrigin', 'underlinePosition', 'underlineThickness', 'unicodeBidi',
+  'unicodeRange', 'unitsPerEm', 'vAlphabetic', 'vHanging', 'vIdeographic', 'vMathematical', 'vectorEffect', 'vertAdvY', 'vertOriginX',
+  'vertOriginY', 'wordSpacing', 'writingMode', 'xHeight',
+]
+/** React's namespaced SVG props. */
+const NAMESPACED: Record<string, string> = {
+  xlinkActuate: 'xlink:actuate', xlinkArcrole: 'xlink:arcrole', xlinkHref: 'xlink:href', xlinkRole: 'xlink:role', xlinkShow: 'xlink:show',
+  xlinkTitle: 'xlink:title', xlinkType: 'xlink:type', xmlBase: 'xml:base', xmlLang: 'xml:lang', xmlSpace: 'xml:space', xmlnsXlink: 'xmlns:xlink',
+}
+const hyphenate = (prop: string) => prop.replace(/[A-Z]|(?<=[a-z])\d/g, (letter) => `-${letter.toLowerCase()}`)
+/** React-style prop names that map to a different attribute. */
+const RENAMED: Record<string, string> = {
+  className: 'class',
+  htmlFor: 'for',
+  ...Object.fromEntries(HYPHENATED.map((prop) => [prop, hyphenate(prop)])),
+  ...NAMESPACED,
+}
 /** HTML attribute names: no whitespace, quotes, `<`, `>`, `/`, `=` or control characters (WHATWG). */
 const VALID_NAME = /^[^\s"'<>/=\u0000-\u001f\u007f]+$/
 /** CSS properties whose numbers get no `px` (React's list, trimmed to what HTML pages use). */

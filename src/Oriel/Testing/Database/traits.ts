@@ -1,5 +1,6 @@
 import { ConfigRepository, ConsoleKernel, DatabaseManager, type Application, type DatabaseConnection } from '@orieljs/contracts'
 import type { InteractsWithApplication, TestTrait } from '../Concerns/InteractsWithApplication'
+import { ownDatabases, serverDatabase } from '../environment'
 
 /** Options a test case may declare (InteractsWithDatabase declares them): Laravel's $seed, $seeder, $connectionsToTransact. */
 export interface DatabaseTestOptions {
@@ -33,11 +34,12 @@ function seedOptions(test: DatabaseTest): Record<string, unknown> {
   return test.seed === true ? { '--seed': true } : {}
 }
 
-/** Laravel's usingInMemoryDatabase(): the default connection's database is ':memory:'. */
+/** Laravel's usingInMemoryDatabase(), by the driver too: only SQLite has a database in memory, whatever DB_DATABASE says. */
 export function usingInMemoryDatabase(app: Application): boolean {
   const config = app.make(ConfigRepository)
   const name = config.get<string | undefined>('database.default')
-  return name !== undefined && config.get(`database.connections.${name}.database`) === ':memory:'
+  if (name === undefined) return false
+  return config.get(`database.connections.${name}.driver`) === 'sqlite' && config.get(`database.connections.${name}.database`) === ':memory:'
 }
 
 function connectionsOf(test: DatabaseTest): DatabaseConnection[] {
@@ -68,6 +70,21 @@ async function rollBackTo(connection: DatabaseConnection, level: number): Promis
 }
 
 /**
+ * Before a trait empties the default connection's database: never the one the app's .env points at. testingConfig()
+ * keeps a test run off it; this catches an app whose vitest.config.ts doesn't use it, where Bun's .env would reach here.
+ */
+function refuseOwnDatabase(app: Application, trait: string): void {
+  const config = app.make(ConfigRepository)
+  const connection = config.get<Record<string, unknown> | undefined>(`database.connections.${config.get<string>('database.default')}`)
+  const target = serverDatabase(connection ?? {})
+  if (target === undefined || !ownDatabases({}, app.basePath()).includes(target.place)) return
+  throw new Error(
+    `${trait} would empty the app's own database (${target.driver} at ${target.shown}, from .env). Give the tests a database of their own: ` +
+      'set TEST_DATABASE_URL, and spread testingConfig() into vitest.config.ts.',
+  )
+}
+
+/**
  * Laravel's RefreshDatabase.
  * - In-memory SQLite: every test's new application has an empty database, so it just runs `migrate`.
  * - Otherwise: `migrate:fresh` once per process (or the test's own migrateFreshUsing()), then each test runs inside a
@@ -76,6 +93,7 @@ async function rollBackTo(connection: DatabaseConnection, level: number): Promis
 export const RefreshDatabase: TestTrait = {
   async setUp(test: DatabaseTest) {
     if (usingInMemoryDatabase(test.app)) return runCommand(test.app, 'migrate', seedOptions(test))
+    refuseOwnDatabase(test.app, 'RefreshDatabase')
     if (!RefreshDatabaseState.migrated) {
       if (test.migrateFreshUsing !== undefined) await test.migrateFreshUsing()
       else await runCommand(test.app, 'migrate:fresh', seedOptions(test))
@@ -88,6 +106,7 @@ export const RefreshDatabase: TestTrait = {
 /** Laravel's DatabaseMigrations: `migrate:fresh` before each test, `migrate:rollback` after it. */
 export const DatabaseMigrations: TestTrait = {
   async setUp(test: DatabaseTest) {
+    refuseOwnDatabase(test.app, 'DatabaseMigrations')
     await runCommand(test.app, 'migrate:fresh', seedOptions(test))
     test.beforeApplicationDestroyed(() => runCommand(test.app, 'migrate:rollback'))
   },

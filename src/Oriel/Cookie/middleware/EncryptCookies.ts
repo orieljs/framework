@@ -38,7 +38,12 @@ export class EncryptCookies implements Middleware {
   /** Subclasses list cookie names that are not encrypted. */
   protected except: string[] = []
 
-  protected readonly encrypter = inject(Encrypter)
+  #encrypter: Encrypter | undefined
+
+  /** Resolved when there's a cookie to read or write, so a page that uses none works without APP_KEY. */
+  protected get encrypter(): Encrypter {
+    return (this.#encrypter ??= inject(Encrypter))
+  }
 
   isDisabled(name: string): boolean {
     return this.except.includes(name) || neverEncrypt.has(name)
@@ -50,7 +55,6 @@ export class EncryptCookies implements Middleware {
   }
 
   protected decrypt(request: HttpRequest): void {
-    const keys = (this.encrypter as { getAllKeys?(): Uint8Array[] }).getAllKeys?.() ?? [this.encrypter.getKey()]
     const decrypted: Record<string, string> = {}
     for (const [name, value] of Object.entries(parseCookieHeader(request.header('cookie')))) {
       if (this.isDisabled(name)) {
@@ -58,10 +62,12 @@ export class EncryptCookies implements Middleware {
         continue
       }
       try {
+        const keys = (this.encrypter as { getAllKeys?(): Uint8Array[] }).getAllKeys?.() ?? [this.encrypter.getKey()]
         const plain = CookieValuePrefix.validate(name, this.encrypter.decrypt<string>(value, false), keys)
         if (plain !== undefined) decrypted[name] = plain
       } catch {
-        // A cookie that doesn't decrypt reads as absent (Laravel sets it to null).
+        // A cookie that doesn't decrypt reads as absent (Laravel sets it to null). So does one on an app with no key: it
+        // can't have set it, and an analytics cookie set by the browser mustn't take the page down.
       }
     }
     request.setCookies(decrypted)

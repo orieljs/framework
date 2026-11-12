@@ -1,21 +1,15 @@
 import { posix } from 'node:path'
-import {
-  CopyObjectCommand,
-  DeleteObjectCommand,
-  GetObjectCommand,
-  HeadObjectCommand,
-  ListObjectsV2Command,
-  PutObjectCommand,
-  type CommonPrefix,
-  type ListObjectsV2CommandOutput,
-  type S3ServiceException,
-  type _Object as S3Object,
-} from '@aws-sdk/client-s3'
-import { getSignedUrl } from '@aws-sdk/s3-request-presigner'
+import type { CommonPrefix, ListObjectsV2CommandOutput, S3ServiceException, _Object as S3Object } from '@aws-sdk/client-s3'
 import type { Filesystem, PutOptions, UploadedFile } from '@orieljs/contracts'
+import { importOptional } from '@orieljs/support'
 import { FileNotFoundError, UnsupportedOperationError } from './errors'
 import { mimeFromExtension } from './mime'
 import { encodeKey, joinDiskPath, uniqueFileName } from './paths'
+
+/** The SDK, loaded when a disk is first used: an app that uses no s3 disk doesn't install it. */
+const loadSdk = () => importOptional('@aws-sdk/client-s3', 'The s3 disk', () => import('@aws-sdk/client-s3'))
+
+type S3Command = 'CopyObjectCommand' | 'DeleteObjectCommand' | 'GetObjectCommand' | 'HeadObjectCommand' | 'ListObjectsV2Command' | 'PutObjectCommand'
 
 /** The subset of `S3Client` this driver needs. A test fake only has to implement `send()`. */
 export interface S3ClientLike {
@@ -63,13 +57,26 @@ async function collectStream(stream: ReadableStream<Uint8Array>): Promise<Uint8A
 
 /** The `s3` disk driver. Every operation is a single S3 API call through the injected client. */
 export class S3Filesystem implements Filesystem {
+  #client: Promise<S3ClientLike> | undefined
+
+  /** `client` is the client, or what builds it on the first operation. */
   constructor(
-    private readonly client: S3ClientLike,
+    private readonly client: S3ClientLike | (() => Promise<S3ClientLike>),
     private readonly config: S3DiskConfig,
   ) {}
 
+  private resolveClient(): Promise<S3ClientLike> {
+    const { client } = this
+    return (this.#client ??= typeof client === 'function' ? client() : Promise.resolve(client))
+  }
+
+  private async send(command: S3Command, input: Record<string, unknown>): Promise<unknown> {
+    const sdk = await loadSdk()
+    return (await this.resolveClient()).send(new (sdk[command] as unknown as new (input: Record<string, unknown>) => unknown)(input))
+  }
+
   private async head(key: string) {
-    return (await this.client.send(new HeadObjectCommand({ Bucket: this.config.bucket, Key: key }))) as {
+    return (await this.send('HeadObjectCommand', { Bucket: this.config.bucket, Key: key })) as {
       ContentLength?: number
       LastModified?: Date
       ContentType?: string
@@ -92,7 +99,7 @@ export class S3Filesystem implements Filesystem {
 
   private async getObject(path: string) {
     try {
-      return (await this.client.send(new GetObjectCommand({ Bucket: this.config.bucket, Key: path }))) as { Body?: unknown }
+      return (await this.send('GetObjectCommand', { Bucket: this.config.bucket, Key: path })) as { Body?: unknown }
     } catch (error) {
       if (isNotFound(error)) throw new FileNotFoundError(path)
       throw error
@@ -138,29 +145,25 @@ export class S3Filesystem implements Filesystem {
   }
 
   private async putObject(path: string, body: string | Uint8Array, contentType: string | undefined, options?: PutOptions): Promise<void> {
-    await this.client.send(
-      new PutObjectCommand({
-        Bucket: this.config.bucket,
-        Key: path,
-        Body: body,
-        ContentType: contentType,
-        ACL: options?.visibility === 'public' ? 'public-read' : undefined,
-      }),
-    )
+    await this.send('PutObjectCommand', {
+      Bucket: this.config.bucket,
+      Key: path,
+      Body: body,
+      ContentType: contentType,
+      ACL: options?.visibility === 'public' ? 'public-read' : undefined,
+    })
   }
 
   async delete(paths: string | string[]): Promise<boolean> {
     for (const path of Array.isArray(paths) ? paths : [paths]) {
-      await this.client.send(new DeleteObjectCommand({ Bucket: this.config.bucket, Key: path }))
+      await this.send('DeleteObjectCommand', { Bucket: this.config.bucket, Key: path })
     }
     return true
   }
 
   async copy(from: string, to: string): Promise<boolean> {
     try {
-      await this.client.send(
-        new CopyObjectCommand({ Bucket: this.config.bucket, Key: to, CopySource: `${this.config.bucket}/${encodeURIComponent(from)}` }),
-      )
+      await this.send('CopyObjectCommand', { Bucket: this.config.bucket, Key: to, CopySource: `${this.config.bucket}/${encodeURIComponent(from)}` })
     } catch (error) {
       if (isNotFound(error)) throw new FileNotFoundError(from)
       throw error
@@ -219,9 +222,11 @@ export class S3Filesystem implements Filesystem {
   }
 
   async temporaryUrl(path: string, expiresAt: Date): Promise<string> {
+    const { GetObjectCommand } = await loadSdk()
+    const { getSignedUrl } = await importOptional('@aws-sdk/s3-request-presigner', "The s3 disk's temporaryUrl()", () => import('@aws-sdk/s3-request-presigner'))
     const command = new GetObjectCommand({ Bucket: this.config.bucket, Key: path })
     const expiresIn = Math.max(1, Math.round((expiresAt.getTime() - Date.now()) / 1000))
-    return getSignedUrl(this.client as never, command, { expiresIn })
+    return getSignedUrl((await this.resolveClient()) as never, command, { expiresIn })
   }
 
   async files(directory = '', recursive = false): Promise<string[]> {
@@ -236,14 +241,14 @@ export class S3Filesystem implements Filesystem {
 
   async makeDirectory(path: string): Promise<boolean> {
     const key = path.endsWith('/') ? path : `${path}/`
-    await this.client.send(new PutObjectCommand({ Bucket: this.config.bucket, Key: key, Body: new Uint8Array() }))
+    await this.send('PutObjectCommand', { Bucket: this.config.bucket, Key: key, Body: new Uint8Array() })
     return true
   }
 
   async deleteDirectory(path: string): Promise<boolean> {
     const prefix = path === '' ? '' : path.endsWith('/') ? path : `${path}/`
     const keys = await this.listAllKeys(prefix)
-    for (const key of keys) await this.client.send(new DeleteObjectCommand({ Bucket: this.config.bucket, Key: key }))
+    for (const key of keys) await this.send('DeleteObjectCommand', { Bucket: this.config.bucket, Key: key })
     return true
   }
 
@@ -255,9 +260,7 @@ export class S3Filesystem implements Filesystem {
     const keys: string[] = []
     let continuationToken: string | undefined
     do {
-      const page = (await this.client.send(
-        new ListObjectsV2Command({ Bucket: this.config.bucket, Prefix: prefix, ContinuationToken: continuationToken }),
-      )) as ListObjectsV2CommandOutput
+      const page = (await this.send('ListObjectsV2Command', { Bucket: this.config.bucket, Prefix: prefix, ContinuationToken: continuationToken })) as ListObjectsV2CommandOutput
       for (const object of page.Contents ?? []) if (object.Key) keys.push(object.Key)
       continuationToken = page.IsTruncated ? page.NextContinuationToken : undefined
     } while (continuationToken)
@@ -275,9 +278,7 @@ export class S3Filesystem implements Filesystem {
       const prefixes: string[] = []
       let continuationToken: string | undefined
       do {
-        const page = (await this.client.send(
-          new ListObjectsV2Command({ Bucket: this.config.bucket, Prefix: prefix, Delimiter: '/', ContinuationToken: continuationToken }),
-        )) as ListObjectsV2CommandOutput
+        const page = (await this.send('ListObjectsV2Command', { Bucket: this.config.bucket, Prefix: prefix, Delimiter: '/', ContinuationToken: continuationToken })) as ListObjectsV2CommandOutput
         for (const key of (page.Contents ?? []).map((o: S3Object) => o.Key)) if (key && key !== prefix) objects.push(key)
         for (const p of (page.CommonPrefixes ?? []).map((c: CommonPrefix) => c.Prefix)) if (p) prefixes.push(p.replace(/\/$/, ''))
         continuationToken = page.IsTruncated ? page.NextContinuationToken : undefined

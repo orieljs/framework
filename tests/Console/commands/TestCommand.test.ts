@@ -23,23 +23,44 @@ describe('TestCommand', () => {
   test('spawns "npx vitest run", resolving with its exit code', async () => {
     const calls: Array<[string, string[]]> = []
     const code = await run(
-      new TestCommand((command, args) => {
-        calls.push([command, args])
-        return child(0)
-      }),
+      new TestCommand(
+        (command, args) => {
+          calls.push([command, args])
+          return child(0)
+        },
+        () => false,
+      ),
     )
     expect(code).toBe(0)
     expect(calls).toEqual([['npx', ['vitest', 'run']]])
+  })
+
+  test('under Bun it runs Vitest on Bun, so a Bun app needs no Node driver', async () => {
+    const calls: Array<[string, string[]]> = []
+    await run(
+      new TestCommand(
+        (command, args) => {
+          calls.push([command, args])
+          return child(0)
+        },
+        () => true,
+      ),
+      ['test', '--filter=login'],
+    )
+    expect(calls).toEqual([['bun', ['--bun', 'vitest', 'run', '--testNamePattern', 'login']]])
   })
 
   test('--filter adds --testNamePattern', async () => {
     const calls: Array<[string, string[]]> = []
     const kernel = new Kernel(new Container(), { output: new BufferedConsoleOutput(), input: new QueuedConsoleInput() })
     kernel.register(
-      new TestCommand((command, args) => {
-        calls.push([command, args])
-        return child(0)
-      }),
+      new TestCommand(
+        (command, args) => {
+          calls.push([command, args])
+          return child(0)
+        },
+        () => false,
+      ),
     )
     await kernel.handle(['test', '--filter=Login'])
     expect(calls[0]![1]).toEqual(['vitest', 'run', '--testNamePattern', 'Login'])
@@ -59,20 +80,26 @@ describe('TestCommand', () => {
 
   test('file paths are passed on to vitest', async () => {
     const calls: string[][] = []
-    const command = new TestCommand((_command, args) => {
-      calls.push(args)
-      return child(0)
-    })
+    const command = new TestCommand(
+      (_command, args) => {
+        calls.push(args)
+        return child(0)
+      },
+      () => false,
+    )
     expect(await run(command, ['test', 'tests/Feature/LoginTest.test.ts', 'tests/Unit'])).toBe(0)
     expect(calls).toEqual([['vitest', 'run', 'tests/Feature/LoginTest.test.ts', 'tests/Unit']])
   })
 
   test('everything after -- is passed on to vitest, including flags', async () => {
     const calls: string[][] = []
-    const command = new TestCommand((_command, args) => {
-      calls.push(args)
-      return child(0)
-    })
+    const command = new TestCommand(
+      (_command, args) => {
+        calls.push(args)
+        return child(0)
+      },
+      () => false,
+    )
     expect(await run(command, ['test', '--filter=Login', '--', '--coverage', '--help'])).toBe(0)
     expect(calls).toEqual([['vitest', 'run', '--testNamePattern', 'Login', '--coverage', '--help']])
   })

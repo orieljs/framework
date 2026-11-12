@@ -8,6 +8,14 @@ const dist = new URL('../../src/Oriel/Framework/dist/', import.meta.url)
 
 // Importing the whole bundle takes about a second alone, and several times that on a busy machine: 30 s, not the default 5.
 describe.skipIf(!existsSync(new URL('index.js', dist)))('built framework', { timeout: 30_000 }, () => {
+  test('the framework imports no driver when it loads', () => {
+    const dir = fileURLToPath(dist)
+    const staticImport = /(?:\bfrom\s*|\bimport\s*)["'](better-sqlite3|pg|mysql2|@vercel\/blob|@aws-sdk\/[^"']+)["']/
+    for (const file of readdirSync(dir).filter((name) => name.endsWith('.js'))) {
+      expect(staticImport.exec(readFileSync(join(dir, file), 'utf8'))?.[0], file).toBeUndefined()
+    }
+  })
+
   test('class Container is defined in exactly one dist file', () => {
     const dir = fileURLToPath(dist)
     const definitions = readdirSync(dir)

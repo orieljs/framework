@@ -44,8 +44,14 @@ export function prepareManifest(template: Manifest, options: ManifestOptions): P
   delete manifest.packageManager
   if (pm.name === 'pnpm' && pm.version) manifest.packageManager = `pnpm@${pm.version}`
   if (pm.name === 'yarn' && pm.version && versionAtLeast(pm.version, '2.0.0')) manifest.packageManager = `yarn@${pm.version}`
+  // Bun has SQLite built in, so its apps don't install better-sqlite3.
+  if (pm.name === 'bun' && manifest.dependencies?.['better-sqlite3'] !== undefined) {
+    const { 'better-sqlite3': _sqlite, ...dependencies } = manifest.dependencies
+    manifest.dependencies = dependencies
+  }
   if (pm.name === 'bun' && manifest.scripts) {
-    manifest.scripts = Object.fromEntries(Object.entries(manifest.scripts).map(([name, command]) => [name, command.replace(/\bnode oriel\b/g, 'bun oriel')]))
+    // Vitest's own command starts Node; `bun --bun` keeps the tests on Bun, whose SQLite needs no driver.
+    manifest.scripts = Object.fromEntries(Object.entries(manifest.scripts).map(([name, command]) => [name, command.replace(/^vitest\b/, 'bun --bun vitest').replace(/\bnode oriel\b/g, 'bun oriel')]))
   }
 
   const overrides = options.packagesDir ? localPackages(options.packagesDir) : {}

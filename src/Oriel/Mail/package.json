@@ -44,7 +44,7 @@
     "@orieljs/contracts": "workspace:*",
     "@orieljs/container": "workspace:*",
     "@orieljs/support": "workspace:*",
-    "nodemailer": "10.0.10"
+    "nodemailer": "10.3.1"
   },
   "devDependencies": {
     "@types/nodemailer": "8.0.2"

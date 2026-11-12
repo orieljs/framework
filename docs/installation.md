@@ -171,7 +171,8 @@ come from the `.env` file at the root of your app, which the config files read w
 
 ### Databases and migrations
 
-A new app uses SQLite, in `database/database.sqlite`, which the installer created and migrated. To use PostgreSQL or
+A new app uses SQLite, in `database/database.sqlite`, which the installer created and migrated. On Node it uses the
+`better-sqlite3` package, which a new app has in its dependencies; Bun has SQLite built in, so a Bun app doesn't. To use PostgreSQL or
 MySQL instead, install its driver, `pg` or `mysql2`:
 
 ```sh

@@ -192,6 +192,8 @@ export class SendEmails extends Command {
 }
 ```
 
+Each run gets a new instance of your class, so its fields start fresh and `#private` members work.
+
 Each run of a command has its own scope, as a request does, so `inject()`, the helpers and the facades work inside
 `handle()`, and a scoped service lasts for that one run.
 
@@ -434,9 +436,8 @@ declare const command: Command
 const password = await command.secret('What is the password?')
 ```
 
-> [!WARNING]
-> Laravel hides what the user types for `secret()`. Oriel's `secret()` reads the answer as `ask()` does, and the
-> terminal shows it as it is typed.
+Nothing typed appears in a terminal, and the answer isn't trimmed, as a secret may start or end with a space. When the
+input is a pipe, `secret()` takes the next line, as `ask()` does. Ctrl-C at any question ends the command with exit code 130.
 
 #### Asking for confirmation
 
@@ -647,8 +648,18 @@ test('the mail is sent', async () => {
 it; `doesntExpectOutput()` and `doesntExpectOutputToContain()` want the opposite. `assertSuccessful()` and
 `assertFailed()` check the exit code is `0`, or isn't.
 
+A command that asks questions gets its answers from `withAnswers()`, in order, whichever way it asks. A question beyond
+them fails the test:
+
+```ts
+import { TestCase } from '@orieljs/framework/testing'
+declare const t: TestCase
+// ---cut---
+await t.artisan('admin:create').withAnswers('a-password', 'a-password').assertExitCode(0)
+```
+
 > [!NOTE]
-> Laravel's `expectsQuestion()` and `expectsConfirmation()` aren't in Oriel: a command that asks a question fails in
-> a test. Give it the answer as an argument or an option instead.
+> Laravel's `expectsQuestion()` and `expectsConfirmation()` aren't in Oriel: `withAnswers()` gives the answers without
+> checking how the questions are worded.
 
 The [Testing](testing.md) pages cover the rest.

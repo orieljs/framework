@@ -79,8 +79,25 @@ await Schema.create('sessions', (t) => {
 })
 ```
 
-Each row also records the signed-in user's id, the IP address and the user agent of the session's last request.
-`connection` names the database connection to use, the default one when it is `null`, and `table` the table.
+Each row also records the signed-in user's id. `connection` names the database connection to use, the default one when
+it is `null`, and `table` the table.
+
+The `ip_address` and `user_agent` columns stay empty unless you turn on `client_details`, in `config/session.ts`:
+
+```ts
+import { env } from '@orieljs/framework'
+
+export default {
+  client_details: env('SESSION_CLIENT_DETAILS', false),
+}
+```
+
+The columns are there either way, so turning it on needs no migration. Turning it off clears a session's values the next
+time that session is written.
+
+> [!NOTE]
+> Laravel stores both on every write. Oriel doesn't by default, because Live on a cached page gives anonymous readers a
+> session, and storing them would keep every reader's address.
 
 #### Redis
 

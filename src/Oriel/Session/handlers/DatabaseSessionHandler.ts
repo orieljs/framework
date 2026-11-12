@@ -3,7 +3,8 @@ import { AuthFactory, ExceptionHandler, HttpRequest, type Container, type Databa
 /**
  * Laravel's DatabaseSessionHandler over the DatabaseManager contract: table `sessions` with `id`, `user_id`,
  * `ip_address`, `user_agent`, `payload` (base64) and `last_activity` (unix seconds). One instance per Store,
- * because `exists` is per-request state.
+ * because `exists` is per-request state. Unlike Laravel's, it keeps the visitor's address and browser only when asked:
+ * Live on a cached page gives anonymous readers a session too.
  */
 export class DatabaseSessionHandler implements SessionHandler {
   #exists = false
@@ -15,6 +16,7 @@ export class DatabaseSessionHandler implements SessionHandler {
     /** The current container, for the request (ip, user agent) and the logged-in user. */
     private readonly container: () => Container | undefined = () => undefined,
     private readonly clock: () => number = Date.now,
+    private readonly options: { clientDetails?: boolean } = {},
   ) {}
 
   async read(id: string): Promise<string> {
@@ -64,7 +66,11 @@ export class DatabaseSessionHandler implements SessionHandler {
     const payload: Row = { payload: Buffer.from(data, 'utf8').toString('base64'), last_activity: this.#now() }
     const container = this.container()
     if (container === undefined) return payload
-    if (container.bound(HttpRequest)) {
+    if (this.options.clientDetails !== true) {
+      // Written as null, so turning the setting off clears what a session stored before.
+      payload.ip_address = null
+      payload.user_agent = null
+    } else if (container.bound(HttpRequest)) {
       const request = container.make(HttpRequest)
       payload.ip_address = request.ip() ?? null
       payload.user_agent = (request.header('user-agent') ?? '').slice(0, 500)

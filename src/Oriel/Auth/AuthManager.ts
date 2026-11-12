@@ -132,6 +132,16 @@ export class AuthManager implements AuthFactory {
     return this.#stateful().logout()
   }
 
+  /** Logs the default guard out on this device only (the remember token isn't cycled). */
+  async logoutCurrentDevice(): Promise<void> {
+    return this.#deviceGuard().logoutCurrentDevice()
+  }
+
+  /** Ends the user's other sessions, on their next request through `auth.session`. This one stays signed in. */
+  async logoutOtherDevices(password: string): Promise<Authenticatable | undefined> {
+    return this.#deviceGuard().logoutOtherDevices(password)
+  }
+
   viaRemember(): boolean {
     const guard = this.guard() as Guard & { viaRemember?(): boolean }
     return guard.viaRemember?.() ?? false
@@ -197,6 +207,14 @@ export class AuthManager implements AuthFactory {
     if (state.resolverInstalled || !container.bound(HttpRequest)) return
     state.resolverInstalled = true
     container.make(HttpRequest).setUserResolver((guard?: string) => this.guardIn(container, guard).user())
+  }
+
+  #deviceGuard(): SessionGuard {
+    const guard = this.guard() as Guard & Partial<SessionGuard>
+    if (typeof guard.logoutOtherDevices !== 'function') {
+      throw new Error(`The [${guard.name ?? this.#state(this.#container()).defaultGuard ?? this.getDefaultDriver()}] guard can't log out other devices.`)
+    }
+    return guard as SessionGuard
   }
 
   #stateful(): StatefulGuard {

@@ -221,7 +221,7 @@ Vue's `computed()` and `ref()`, Svelte's `$derived` and Solid's `createMemo()` c
 like `buttonClass` or `classes` holds classes wherever it's used.
 
 Your dependencies keep their class names, and so do the classes their style sheets define, so a library's markup
-always matches its CSS, whether you import it or the library injects it. CSS modules' names are hashed already, and
+always matches its CSS, whether you import it from a script, `@import` it from your own CSS, or the library injects it. CSS modules' names are hashed already, and
 stay as Vite wrote them. `dark` is never renamed: the kits' appearance script sets it before the page draws.
 
 ### Classes the build can't rename

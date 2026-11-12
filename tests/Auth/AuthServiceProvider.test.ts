@@ -27,6 +27,7 @@ import {
   AuthManager,
   AuthServiceProvider,
   Authenticate,
+  AuthenticateSession,
   AuthenticationError,
   Authorize,
   EnsureEmailIsVerified,
@@ -136,11 +137,12 @@ describe('AuthServiceProvider', () => {
     expect(app.make(TokenRepository)).toBe(app.make(TokenRepository))
   })
 
-  test('boot() aliases auth, guest, can, verified and two-factor.challenge when a Router is bound', async () => {
+  test('boot() aliases auth, auth.session, guest, can, verified and two-factor.challenge when a Router is bound', async () => {
     const { router, aliases, groups } = fakeRouter()
     await boot({ router })
     expect(aliases).toEqual({
       auth: Authenticate,
+      'auth.session': AuthenticateSession,
       guest: RedirectIfAuthenticated,
       can: Authorize,
       verified: EnsureEmailIsVerified,

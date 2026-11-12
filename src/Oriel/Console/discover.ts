@@ -26,8 +26,8 @@ export async function discoverCommands(kernel: ConsoleKernel, directory: string)
       if (typeof exported !== 'function') continue
       const prototype = (exported as { prototype?: { handle?: unknown } }).prototype
       if (typeof prototype?.handle !== 'function') continue
-      const instance = new (exported as new () => Command)()
-      if (typeof instance.signature === 'string') kernel.register(instance)
+      const commandClass = exported as new () => Command
+      if (typeof new commandClass().signature === 'string') kernel.register(commandClass)
     }
   }
 }

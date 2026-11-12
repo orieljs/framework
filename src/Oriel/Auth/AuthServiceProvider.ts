@@ -7,6 +7,7 @@ import { discoverPolicies } from './discoverPolicies'
 import { Registered } from './events'
 import { SendEmailVerificationNotification } from './listeners/SendEmailVerificationNotification'
 import { Authenticate } from './middleware/Authenticate'
+import { AuthenticateSession } from './middleware/AuthenticateSession'
 import { Authorize } from './middleware/Authorize'
 import { EnsureEmailIsVerified } from './middleware/EnsureEmailIsVerified'
 import { RedirectIfAuthenticated } from './middleware/RedirectIfAuthenticated'
@@ -50,6 +51,7 @@ export class AuthServiceProvider extends ServiceProvider {
       this.app
         .make(Router)
         .aliasMiddleware('auth', Authenticate)
+        .aliasMiddleware('auth.session', AuthenticateSession)
         .aliasMiddleware('guest', RedirectIfAuthenticated)
         .aliasMiddleware('can', Authorize)
         .aliasMiddleware('verified', EnsureEmailIsVerified)

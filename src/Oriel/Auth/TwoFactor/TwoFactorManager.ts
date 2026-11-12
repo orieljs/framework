@@ -14,6 +14,7 @@ import {
 } from '@orieljs/contracts'
 import { sendNotification } from '../AuthenticatableModel'
 import { Attempting, Failed } from '../events'
+import { TwoFactorAppAlreadyEnabledError } from '../errors'
 import { twoFactorConfig, type TwoFactorConfig, type TwoFactorMethod } from './config'
 import { RecoveryCodeUsed, TwoFactorAppDisabled, TwoFactorAppEnabled, TwoFactorAuthenticated, TwoFactorChallenged, TwoFactorFailed } from './events'
 import { qrSvg } from './qr'
@@ -152,14 +153,21 @@ export class TwoFactorManager {
 
   /**
    * Starts setting up an authenticator app: a new secret (unconfirmed, so it doesn't count yet), the `otpauth://` URL
-   * and a QR code of it for the app to scan.
+   * and a QR code of it for the app to scan. A user whose app already works must disableApp() first: a new secret would
+   * stop the old app's codes without a word.
    */
   async enableApp(user: TwoFactorUser): Promise<{ secret: string; url: string; svg: string }> {
+    if (this.#store().hasApp(user)) throw new TwoFactorAppAlreadyEnabledError()
     const secret = generateSecret()
     await this.#store().setSecret(user, secret)
     const issuer = this.#config().issuer ?? inject(ConfigRepository).get<string>('app.name', 'Oriel')
     const url = otpauthUrl({ secret, issuer, account: String(user.getAttribute('email') ?? user.getAuthIdentifier()) })
     return { secret, url, svg: qrSvg(url) }
+  }
+
+  /** Whether the user's authenticator app works: set up and confirmed. */
+  hasApp(user: TwoFactorUser): boolean {
+    return this.#store().hasApp(user)
   }
 
   /** Confirms the app with a code from it: then it counts, becomes the user's method, and recovery codes are made. */

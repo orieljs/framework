@@ -31,6 +31,8 @@ export interface SessionConfig {
   secure?: boolean | null
   http_only?: boolean
   same_site?: 'lax' | 'strict' | 'none' | null
+  /** Whether the database driver stores each session's IP address and browser. */
+  client_details?: boolean
 }
 
 /** Builds a handler for a custom driver. Called once per Store (per request scope). */
@@ -105,6 +107,8 @@ export class SessionManager {
           config.table ?? 'sessions',
           lifetime,
           () => container,
+          undefined,
+          { clientDetails: config.client_details === true },
         )
       case 'cookie':
         return new CookieSessionHandler(

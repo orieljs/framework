@@ -784,6 +784,8 @@ export default class ProfilePhoto extends WithFileUploads(Component) {
 With `multiple`, the field is an array of files. A temporary file has the methods of an [uploaded
 file](requests.md#files), such as `store()` and `storeAs()`, and `temporaryUrl()`, a signed link that previews an image,
 audio or video.
+`store()` moves the temporary file, so reset the property afterwards, as above: a second `store()`, or `temporaryUrl()`
+after it, throws `UploadAlreadyStoredError`.
 
 Temporary files go in `live-tmp` on your default disk, and [Storage](storage.md#live-uploads) explains how they are
 cleaned up. `o:loading` shows while a file uploads, and these browser events follow it, on the input:

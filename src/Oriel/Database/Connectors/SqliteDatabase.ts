@@ -1,4 +1,5 @@
 import type { SqliteDatabase, SqliteStatement } from 'kysely'
+import { importOptional } from '@orieljs/support'
 import { isBun } from '../runtime'
 
 /** The part of bun:sqlite's Statement this adapter uses. */
@@ -41,8 +42,11 @@ export async function openSqlite(filename: string): Promise<SqliteDatabase> {
     // A variable specifier keeps bundlers, Vite and the dependency checker from trying to resolve bun:sqlite on Node.
     const specifier = 'bun:sqlite'
     const { Database } = (await import(/* @vite-ignore */ specifier)) as { Database: new (filename: string) => BunDatabase }
-    return new BunSqliteDatabase(new Database(filename))
+    const database = new Database(filename)
+    // better-sqlite3 waits 5 seconds for a lock by default; bun:sqlite fails at once with SQLITE_BUSY.
+    database.prepare('PRAGMA busy_timeout = 5000').run()
+    return new BunSqliteDatabase(database)
   }
-  const { default: Database } = await import('better-sqlite3')
+  const { default: Database } = await importOptional('better-sqlite3', 'The sqlite connection', () => import('better-sqlite3'))
   return new Database(filename)
 }

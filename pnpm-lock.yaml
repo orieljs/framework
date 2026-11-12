@@ -191,6 +191,9 @@ importers:
       alpinejs:
         specifier: 3.17.4
         version: 3.17.4
+      better-sqlite3:
+        specifier: 13.0.3
+        version: 13.0.3
       es-module-lexer:
         specifier: 2.3.2
         version: 2.3.2
@@ -385,9 +388,6 @@ importers:
       '@orieljs/support':
         specifier: workspace:*
         version: link:../Support
-      better-sqlite3:
-        specifier: 13.0.3
-        version: 13.0.3
       kysely:
         specifier: 0.29.6
         version: 0.29.6
@@ -404,6 +404,9 @@ importers:
       '@types/pg':
         specifier: 8.23.1
         version: 8.23.1
+      better-sqlite3:
+        specifier: 13.0.3
+        version: 13.0.3
 
   src/Oriel/Encryption:
     dependencies:
@@ -431,18 +434,19 @@ importers:
 
   src/Oriel/Filesystem:
     dependencies:
-      '@aws-sdk/client-s3':
-        specifier: 3.1139.0
-        version: 3.1139.0
-      '@aws-sdk/s3-request-presigner':
-        specifier: 3.1139.0
-        version: 3.1139.0
       '@orieljs/contracts':
         specifier: workspace:*
         version: link:../Contracts
       '@orieljs/support':
         specifier: workspace:*
         version: link:../Support
+    devDependencies:
+      '@aws-sdk/client-s3':
+        specifier: 3.1139.0
+        version: 3.1139.0
+      '@aws-sdk/s3-request-presigner':
+        specifier: 3.1139.0
+        version: 3.1139.0
       '@vercel/blob':
         specifier: 2.8.2
         version: 2.8.2
@@ -467,24 +471,12 @@ importers:
 
   src/Oriel/Framework:
     dependencies:
-      '@aws-sdk/client-s3':
-        specifier: 3.1139.0
-        version: 3.1139.0
-      '@aws-sdk/s3-request-presigner':
-        specifier: 3.1139.0
-        version: 3.1139.0
       '@node-rs/argon2':
         specifier: 2.2.1
         version: 2.2.1
-      '@vercel/blob':
-        specifier: 2.8.2
-        version: 2.8.2
       bcryptjs:
         specifier: 3.0.3
         version: 3.0.3
-      better-sqlite3:
-        specifier: 13.0.3
-        version: 13.0.3
       cron-parser:
         specifier: 5.10.1
         version: 5.10.1
@@ -501,8 +493,8 @@ importers:
         specifier: ^3.24.4
         version: 3.24.4(@types/node@24.13.6)
       nodemailer:
-        specifier: 10.0.10
-        version: 10.0.10
+        specifier: 10.3.1
+        version: 10.3.1
       pg:
         specifier: ^8.23.0
         version: 8.23.0
@@ -516,6 +508,12 @@ importers:
         specifier: 0.1.3
         version: 0.1.3
     devDependencies:
+      '@aws-sdk/client-s3':
+        specifier: 3.1139.0
+        version: 3.1139.0
+      '@aws-sdk/s3-request-presigner':
+        specifier: 3.1139.0
+        version: 3.1139.0
       '@orieljs/auth':
         specifier: workspace:*
         version: link:../Auth
@@ -609,6 +607,12 @@ importers:
       '@orieljs/view':
         specifier: workspace:*
         version: link:../View
+      '@vercel/blob':
+        specifier: 2.8.2
+        version: 2.8.2
+      better-sqlite3:
+        specifier: 13.0.3
+        version: 13.0.3
 
   src/Oriel/Hashing:
     dependencies:
@@ -804,8 +808,8 @@ importers:
         specifier: workspace:*
         version: link:../Support
       nodemailer:
-        specifier: 10.0.10
-        version: 10.0.10
+        specifier: 10.3.1
+        version: 10.3.1
     devDependencies:
       '@types/nodemailer':
         specifier: 8.0.2
@@ -912,6 +916,9 @@ importers:
       '@orieljs/support':
         specifier: workspace:*
         version: link:../Support
+      dotenv:
+        specifier: 18.0.3
+        version: 18.0.3
 
   src/Oriel/VSCode:
     devDependencies:
@@ -4842,8 +4849,8 @@ packages:
     resolution: {integrity: sha512-kQK9LGGFiHtrWiNhZtA7Qbw17AQz+dmsEKODRIVTXA9+e5MS/2gZEBhYJt13GrAz5/IOZKddH/0Z3TP/Zgo+yw==}
     engines: {node: '>=18'}
 
-  nodemailer@10.0.10:
-    resolution: {integrity: sha512-He9XskOFms62SyAKkLu8CcGcYHAo+BSHSsORI8s4PJH8qZgZY4L4lDfvyN0twvmbpyG+eGrxpyBlskj9d9rJ8A==}
+  nodemailer@10.3.1:
+    resolution: {integrity: sha512-uF0AFsJC07Y1vdW7p580DKAnh7rAO+4UPSSB3mDCPNDufoiaOebV6JmrzpxB14OjEEEiBsNdYoM2Y+fN8M7BBA==}
     engines: {node: '>=20.0.0'}
 
   npm-run-path@4.0.1:
@@ -9324,7 +9331,7 @@ snapshots:
 
   node-releases@2.0.57: {}
 
-  nodemailer@10.0.10: {}
+  nodemailer@10.3.1: {}
 
   npm-run-path@4.0.1:
     dependencies:

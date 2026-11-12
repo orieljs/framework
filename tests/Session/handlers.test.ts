@@ -95,15 +95,38 @@ describe('DatabaseSessionHandler', () => {
     expect(db.rows('sessions').map((row) => row.id)).toEqual([ID, OTHER])
   })
 
-  test('records the ip, user agent and the user id of a guard that already holds a user', async () => {
-    const db = new FakeDatabase()
+  /** A request scope whose guard holds user `id` while `holds()` says so. */
+  function signedInScope(id: number, userAgent: string, holds: () => boolean = () => true) {
     const root = new Container()
-    let hasUser = true
-    const guard = { hasUser: () => hasUser, id: async () => 42 } as unknown as Guard
+    const guard = { hasUser: holds, id: async () => id } as unknown as Guard
     root.instance(AuthFactory, { guard: () => guard } as unknown as AuthFactory)
     const scope = root.createScope()
-    scope.instance(HttpRequest, fakeRequest({ headers: { 'user-agent': 'x'.repeat(600) } }))
-    const handler = new DatabaseSessionHandler(() => db, 'sessions', 120, () => scope)
+    scope.instance(HttpRequest, fakeRequest({ headers: { 'user-agent': userAgent } }))
+    return scope
+  }
+
+  test('by default a session row has the user id but no ip or user agent', async () => {
+    const db = new FakeDatabase()
+    const scope = signedInScope(7, 'Test')
+    await new DatabaseSessionHandler(() => db, 'sessions', 120, () => scope).write(ID, 'x')
+    expect(db.rows('sessions')[0]).toMatchObject({ user_id: 7, ip_address: null, user_agent: null })
+  })
+
+  test('turning client details off clears them at the next write', async () => {
+    const db = new FakeDatabase()
+    const scope = signedInScope(7, 'Test')
+    await new DatabaseSessionHandler(() => db, 'sessions', 120, () => scope, undefined, { clientDetails: true }).write(ID, 'x')
+    expect(db.rows('sessions')[0]).toMatchObject({ ip_address: '127.0.0.1', user_agent: 'Test' })
+    await new DatabaseSessionHandler(() => db, 'sessions', 120, () => scope).write(ID, 'y')
+    expect(db.rows('sessions')).toHaveLength(1)
+    expect(db.rows('sessions')[0]).toMatchObject({ ip_address: null, user_agent: null })
+  })
+
+  test('with clientDetails on, records the ip, user agent and user id', async () => {
+    const db = new FakeDatabase()
+    let hasUser = true
+    const scope = signedInScope(42, 'x'.repeat(600), () => hasUser)
+    const handler = new DatabaseSessionHandler(() => db, 'sessions', 120, () => scope, undefined, { clientDetails: true })
     await handler.write(ID, 'x')
     expect(db.rows('sessions')[0]).toMatchObject({ ip_address: '127.0.0.1', user_id: 42 })
     expect(String(db.rows('sessions')[0]!.user_agent)).toHaveLength(500)

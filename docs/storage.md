@@ -36,7 +36,13 @@ app's `config/filesystems.ts` isn't read yet.
 
 ### The S3 driver
 
-The `s3` disk reads `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_DEFAULT_REGION`, `AWS_BUCKET`, `AWS_URL`,
+The `s3` disk needs the AWS SDK, which you install yourself:
+
+```sh
+npm install @aws-sdk/client-s3 @aws-sdk/s3-request-presigner
+```
+
+It reads `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_DEFAULT_REGION`, `AWS_BUCKET`, `AWS_URL`,
 `AWS_ENDPOINT` and `AWS_USE_PATH_STYLE_ENDPOINT` from your `.env`. For an S3-compatible service, such as MinIO or
 Cloudflare R2, set `endpoint`, and `usePathStyleEndpoint` if it wants the bucket in the path.
 
@@ -44,7 +50,17 @@ Cloudflare R2, set `endpoint`, and `usePathStyleEndpoint` if it wants the bucket
 
 On Vercel, files your app stores need a disk that outlives the function: the `blob` disk keeps them in a
 [Vercel Blob](https://vercel.com/docs/vercel-blob) store. Create a store in your Vercel project's Storage tab and
-connect it to the project: Vercel then sets `BLOB_READ_WRITE_TOKEN`, which the disk reads.
+connect it to the project: Vercel then sets `BLOB_READ_WRITE_TOKEN`, which the disk reads. The disk needs
+`@vercel/blob` in your dependencies: `npm install @vercel/blob`.
+
+> [!NOTE]
+> `npm audit` reports an advisory in `zod`, which `@vercel/blob` brings in through Vercel's own packages (`@vercel/oidc`,
+> then `@vercel/cli-config`). Until Vercel releases a fix there, an override in your `package.json` gives them the fixed
+> version (`pnpm.overrides` for pnpm, `resolutions` for Yarn):
+>
+> ```json
+> { "overrides": { "zod": "^4.6.6" } }
+> ```
 
 ```ts
 import { Storage } from '@orieljs/framework'
@@ -187,7 +203,9 @@ same for folders. `makeDirectory()` creates a folder and `deleteDirectory()` del
 ## Live uploads
 
 A Live component's upload is first stored as a temporary file, under `live-tmp` on your default disk, with a random
-name. Your component's `store()` moves it to its place. When an upload finishes, temporary files older than a day are
+name. Your component's `store()` moves it to its place, or copies it there and deletes the temporary file when you store it
+on another disk, so nothing is left behind. An upload stores once: a second `store()`, or a `temporaryUrl()` after it,
+throws `UploadAlreadyStoredError`, so reset the property afterwards. When an upload finishes, temporary files older than a day are
 deleted, except on an S3 disk, where listing the folder on every upload would be slow: give the bucket a lifecycle rule
 for `live-tmp` instead. `live.temporary_file_upload.disk` and `directory` choose another place.
 

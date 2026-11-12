@@ -88,6 +88,7 @@
     "@vitejs/plugin-react": "6.1.1",
     "@vitejs/plugin-vue": "6.0.9",
     "alpinejs": "3.17.4",
+    "better-sqlite3": "13.0.3",
     "es-module-lexer": "2.3.2",
     "eslint": "^10.11.0",
     "expect-type": "1.4.0",

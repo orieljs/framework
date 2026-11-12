@@ -1,9 +1,11 @@
-import { ConfigRepository, UrlGenerator, ValidationFactory, type Application } from '@orieljs/framework/contracts'
-import { LiveError, TemporaryUploadedFile } from '@orieljs/live'
+import { ConfigRepository, FilesystemManager, UrlGenerator, ValidationFactory, type Application } from '@orieljs/framework/contracts'
+import { VercelBlobFilesystem } from '@orieljs/filesystem'
+import { LiveError, TemporaryUploadedFile, UploadAlreadyStoredError } from '@orieljs/live'
 import { FakeFile, StorageFake, travelBack, travelTo } from '@orieljs/framework/testing'
 import { afterEach, describe, expect, test } from 'vitest'
 import { dehydrate, hydrate } from '../../src/Oriel/Live/synthesizers'
 import { temporaryFileFromReference } from '../../src/Oriel/Live/uploads'
+import { FakeBlobClient } from '../Filesystem/support/FakeBlobClient'
 import { LiveTest } from './support/LiveTest'
 
 /** The upload route's throttle counts in the array cache here (an app's default store is its database). */
@@ -83,10 +85,87 @@ describe('a temporary file', () => {
     const stored = await file.store('avatars')
     expect(stored).toMatch(/^avatars\/[A-Za-z0-9]{40}\.png$/)
     expect(await disk.exists(stored)).toBe(true)
-    expect(await file.storeAs('avatars', 'me.png')).toBe('avatars/me.png')
+    expect(new Uint8Array(await disk.getBytes(stored))).toEqual(new Uint8Array(await image.arrayBuffer()))
+  })
+
+  test('delete() removes the temporary file', async () => {
+    StorageFake.fake('local')
+    const file = temporaryFileFromReference((await upload(FakeFile.image('photo.png')))[0]!)
     expect(await file.exists()).toBe(true)
+
     await file.delete()
+
     expect(await file.exists()).toBe(false)
+  })
+
+  test('store() moves the upload, leaving no temporary file', async () => {
+    const disk = StorageFake.fake('local')
+    const file = temporaryFileFromReference((await upload(FakeFile.image('photo.png')))[0]!)
+
+    const stored = await file.store('avatars')
+
+    expect(await file.exists()).toBe(false)
+    expect(await disk.files('live-tmp')).toEqual([])
+    expect(await disk.exists(stored)).toBe(true)
+  })
+
+  test('store() on another disk copies it there and deletes the temporary file', async () => {
+    const temporary = StorageFake.fake('local')
+    const other = StorageFake.fake('s3')
+    const file = temporaryFileFromReference((await upload(FakeFile.image('photo.png')))[0]!)
+
+    const stored = await file.store('avatars', 's3')
+
+    expect(stored).toMatch(/^avatars\/[A-Za-z0-9]{40}\.png$/)
+    expect(await other.exists(stored)).toBe(true)
+    expect(await temporary.files('live-tmp')).toEqual([])
+  })
+
+  test('storeAs() moves it under the given name', async () => {
+    const disk = StorageFake.fake('local')
+    const file = temporaryFileFromReference((await upload(FakeFile.image('photo.png')))[0]!)
+
+    expect(await file.storeAs('avatars', 'me.png')).toBe('avatars/me.png')
+
+    expect(await disk.exists('avatars/me.png')).toBe(true)
+    expect(await file.exists()).toBe(false)
+  })
+
+  test('a second store() throws UploadAlreadyStoredError naming the stored path', async () => {
+    const disk = StorageFake.fake('local')
+    const file = temporaryFileFromReference((await upload(FakeFile.image('photo.png')))[0]!)
+    await file.storeAs('avatars', 'me.png')
+
+    const again = file.store('elsewhere')
+
+    await expect(again).rejects.toBeInstanceOf(UploadAlreadyStoredError)
+    await expect(again).rejects.toThrow('This upload was stored already, at avatars/me.png. Reset the property after storing it.')
+    await expect(file.storeAs('elsewhere', 'me.png')).rejects.toBeInstanceOf(UploadAlreadyStoredError)
+    expect(await disk.files('elsewhere')).toEqual([])
+  })
+
+  test('temporaryUrl() after store() throws UploadAlreadyStoredError', async () => {
+    StorageFake.fake('local')
+    const file = temporaryFileFromReference((await upload(FakeFile.image('photo.png')))[0]!)
+    await file.storeAs('avatars', 'me.png')
+
+    expect(() => file.temporaryUrl()).toThrow(UploadAlreadyStoredError)
+  })
+
+  test('on a Blob disk, store() leaves nothing under live-tmp', async () => {
+    const client = new FakeBlobClient()
+    const blob = new VercelBlobFilesystem(client, { token: 'vercel_blob_rw_AbC123_secret' })
+    t.app.make(FilesystemManager).extend('fake-blob', () => blob)
+    const config = t.app.make(ConfigRepository)
+    config.set('filesystems.disks.news', { driver: 'fake-blob' })
+    config.set('live.temporary_file_upload.disk', 'news')
+    const file = temporaryFileFromReference((await upload(FakeFile.image('photo.png')))[0]!)
+    expect(await blob.files('live-tmp')).toHaveLength(1)
+
+    const stored = await file.store('covers')
+
+    expect(await blob.files('live-tmp')).toEqual([])
+    expect(await blob.exists(stored)).toBe(true)
   })
 
   test("reads as text or a stream, and hashName() is a random name with the upload's extension", async () => {

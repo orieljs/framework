@@ -13,6 +13,7 @@ type Check = (output: string, lines: string[], exitCode: number) => void
  * and checks nothing.
  */
 export class PendingCommand implements PromiseLike<number> {
+  private readonly answers: string[] = []
   private readonly checks: Check[] = []
   private result: Promise<number> | undefined
 
@@ -74,6 +75,12 @@ export class PendingCommand implements PromiseLike<number> {
     return this.assertNotExitCode(0)
   }
 
+  /** Answers the command's questions (ask(), secret(), confirm(), choice()), in order. A question beyond them fails. */
+  withAnswers(...answers: string[]): this {
+    this.answers.push(...answers)
+    return this
+  }
+
   /** Runs the command once and checks the expectations; resolves to the exit code. */
   run(): Promise<number> {
     return (this.result ??= this.execute())
@@ -89,7 +96,7 @@ export class PendingCommand implements PromiseLike<number> {
   private async execute(): Promise<number> {
     if (!this.app.bound(ConsoleKernel)) throw new Error(`Cannot run [${this.command}]: the Console component (ConsoleKernel) is not registered.`)
     const kernel = this.app.make(ConsoleKernel)
-    const exitCode = await kernel.call(this.command, this.parameters)
+    const exitCode = await kernel.call(this.command, this.parameters, { answers: this.answers })
     const output = kernel.output()
     const lines = output.split('\n').map((line) => line.replace(/\r$/, ''))
     for (const check of this.checks) check(output, lines, exitCode)

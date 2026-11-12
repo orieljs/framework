@@ -14,6 +14,7 @@ import {
   NodeConsoleInput,
   NodeConsoleOutput,
   QueuedConsoleInput,
+  ConsoleAbortedError,
   type ConsoleInput,
   type ConsoleIo,
   type ConsoleOutput,
@@ -71,6 +72,8 @@ export class Kernel implements ConsoleKernelContract {
   private readonly defaultInput: ConsoleInput
   private readonly defaultOutput: ConsoleOutput
   private lastOutput = ''
+  /** The classes of the commands registered as classes: each run makes a new one. */
+  private readonly classes = new Map<string, new () => CommandContract>()
   private running = 0
   private loader: (() => Promise<void>) | undefined
   private bootstrapping: Promise<void> | undefined
@@ -98,6 +101,8 @@ export class Kernel implements ConsoleKernelContract {
       const name = parseSignature(instance.signature).name
       // Last registration wins (Laravel: Artisan's command map is a plain object keyed by name).
       this.commands.set(name, instance)
+      if (typeof entry === 'function') this.classes.set(name, entry)
+      else this.classes.delete(name)
     }
   }
 
@@ -118,9 +123,9 @@ export class Kernel implements ConsoleKernelContract {
     return this.lastOutput
   }
 
-  async call(command: string, parameters: Record<string, unknown> = {}): Promise<number> {
+  async call(command: string, parameters: Record<string, unknown> = {}, options: { answers?: string[] } = {}): Promise<number> {
     const output = new BufferedConsoleOutput()
-    const code = await this.callWithIo(command, parameters, { input: new QueuedConsoleInput(), output })
+    const code = await this.callWithIo(command, parameters, { input: new QueuedConsoleInput(options.answers), output })
     this.lastOutput = output.combined
     return code
   }
@@ -150,6 +155,10 @@ export class Kernel implements ConsoleKernelContract {
   }
 
   private reportTopLevelError(error: unknown, output: ConsoleOutput): number {
+    if (error instanceof ConsoleAbortedError) {
+      output.writeError(`${error.message}\n`)
+      return 130
+    }
     if (error instanceof CommandNotFoundError) {
       output.writeError(`${error.message}\n`)
       if (error.suggestions.length > 0) {
@@ -192,13 +201,15 @@ export class Kernel implements ConsoleKernelContract {
     io: ConsoleIo,
   ): Promise<number> {
     validateRequiredArguments(signature, input)
-    // A per-run object layered over the registered instance, so concurrent runs never share bound input or I/O.
-    const run = Object.create(instance) as CommandContract & Partial<BindableCommand>
-    run.bind?.(resolveArguments(signature, input), resolveOptions(signature, input), io)
     const scope = this.app.createScope()
     // The kernel running the command is the one inject(ConsoleKernel) and Command.call() see, bound app or not.
     scope.instance(ConsoleKernelToken, this)
     return scope.run(async () => {
+      // Its own object for each run, so concurrent runs never share bound input or I/O: a new one from a class, which
+      // private members need, and from an instance a layer over it, as it can't be built again.
+      const CommandClass = this.classes.get(signature.name)
+      const run = (CommandClass === undefined ? Object.create(instance) : new CommandClass()) as CommandContract & Partial<BindableCommand>
+      run.bind?.(resolveArguments(signature, input), resolveOptions(signature, input), io)
       try {
         const result = await run.handle()
         return typeof result === 'number' ? result : 0

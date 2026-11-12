@@ -16,6 +16,7 @@ export {
   InvalidUploadSignatureError,
   TemporaryFileNotFoundError,
   FileNotPreviewableError,
+  UploadAlreadyStoredError,
   UploadValidationError,
 } from './errors'
 export { TemporaryUploadedFile, TEMPORARY_UPLOAD_DEFAULTS, type TemporaryFileData } from './TemporaryUploadedFile'

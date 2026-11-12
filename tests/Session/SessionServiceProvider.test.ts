@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
   ConfigRepository,
+  DatabaseManager,
   HttpRequest,
   Router,
   Session as SessionToken,
@@ -32,6 +33,7 @@ import {
 } from '@orieljs/session'
 import { afterEach, beforeEach, describe, expect, test } from 'vitest'
 import { fakeRequest, type FakeRequestOptions } from '../Cookie/support'
+import { FakeDatabase } from './support'
 
 let dir: string
 beforeEach(() => {
@@ -82,7 +84,25 @@ describe('SessionServiceProvider', () => {
       secure: null,
       http_only: true,
       same_site: 'lax',
+      client_details: false,
     })
+  })
+
+  test('session.client_details is off by default', async () => {
+    const app = await boot()
+    expect(app.make(ConfigRepository).get('session.client_details')).toBe(false)
+  })
+
+  test('the database driver passes client_details to the handler', async () => {
+    for (const [setting, address] of [[undefined, null], [false, null], [true, '127.0.0.1']] as const) {
+      const db = new FakeDatabase()
+      const app = await boot({ session: { driver: 'database', ...(setting === undefined ? {} : { client_details: setting }) } })
+      const scope = app.createScope()
+      scope.instance(DatabaseManager, { connection: () => db } as unknown as DatabaseManager)
+      scope.instance(HttpRequest, fakeRequest())
+      await app.make(SessionManager).handler('database', scope).write('a'.repeat(40), 'x')
+      expect(db.rows('sessions')[0]!.ip_address).toBe(address)
+    }
   })
 
   test('binds a SessionManager singleton and a scoped Session (one per scope; never on the root)', async () => {

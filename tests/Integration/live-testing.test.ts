@@ -25,6 +25,17 @@ class Login extends Component {
   }
 }
 
+/** Changes something in the session. */
+class Basket extends Component {
+  replace() {
+    request().session().put('cart', [2])
+  }
+
+  render() {
+    return '<form></form>'
+  }
+}
+
 /** Reads the signed-in user, as the kit's profile page does. */
 class Profile extends Component {
   name = ''
@@ -60,6 +71,16 @@ test('Live.test(): what withSession() put in, an action that empties the session
   const logout = await Live.test(Logout)
   await logout.call('logout')
   ;(await t.get('/session-cart')).assertJson({ cart: null })
+})
+
+test('Live.test(): what an action does to the session wins over what an earlier request stored', async () => {
+  ;(await t.withSession({ cart: [1] }).get('/session-cart')).assertJson({ cart: [1] })
+
+  const basket = await Live.test(Basket)
+  await basket.call('replace')
+
+  ;(await t.get('/session-cart')).assertJson({ cart: [2] })
+  ;(await t.get('/session-cart')).assertJson({ cart: [2] })
 })
 
 test('Live.test(): a login made by an action carries on to the next request', async () => {

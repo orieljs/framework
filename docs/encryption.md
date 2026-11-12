@@ -15,6 +15,8 @@ The encrypter's key is `key` in `config/app.ts`, which reads `APP_KEY` from `.en
 `node oriel key:generate` writes a new one: a random key for your cipher, written as `base64:` and its bytes (see
 [The application key](configuration.md#the-application-key)).
 
+A page that reads and writes no cookies works without a key, such as a page cached [without a session](live.md#pages-cached-without-a-session). A cookie that needs decrypting then reads as absent, and writing an encrypted cookie throws `MissingAppKeyError`.
+
 `cipher` in `config/app.ts` names the cipher, `AES-256-GCM` in a new app. `AES-128-GCM`, `AES-256-CBC` and `AES-128-CBC`
 are the others, in upper or lower case. The key must have the length the cipher takes: 32 bytes for AES-256 and 16 for
 AES-128.

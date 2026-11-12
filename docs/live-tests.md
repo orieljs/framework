@@ -189,6 +189,26 @@ component.assertRedirect('/posts').assertDispatched('post-created', { title: 'He
 `assertRedirect()` with no URL passes on any redirect. `effects().redirectUsingNavigate` is `true` when the action
 asked for `{ navigate: true }`.
 
+## Testing cookies
+
+A component sees the cookies you give the test, and `cookies()` shows what the last call queued, by name, with `null` for
+one it deleted. Cookies it queues are sent on later requests in the test, as a browser would:
+
+```ts
+import { Live, Component } from '@orieljs/framework'
+import { TestCase } from '@orieljs/framework/testing'
+import { expect } from 'vitest'
+declare const t: TestCase
+declare const Theme: new () => Component
+// ---cut---
+t.withCookie('theme', 'dark')
+
+const component = await Live.test(Theme)
+await component.call('remember')
+
+expect(component.cookies()).toEqual({ seen: '1' })
+```
+
 ## Testing file uploads
 
 In a `WithFileUploads` component, `set()` with a `FakeFile` uploads it as the browser would: through the upload rules,

@@ -15,3 +15,8 @@ test('the new type exports are the components\' own', () => {
   expectTypeOf<VerifiableUser>().toEqualTypeOf<AuthVerifiableUser>()
   expectTypeOf<VerifyEmailMail>().toEqualTypeOf<AuthVerifyEmailMail>()
 })
+
+test("the Blob disk's types come from @orieljs/framework", () => {
+  expectTypeOf<import('@orieljs/framework').BlobClientLike>().toHaveProperty('put')
+  expectTypeOf<import('@orieljs/framework').VercelBlobDiskConfig>().toHaveProperty('token')
+})

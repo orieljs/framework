@@ -89,6 +89,15 @@ export class FileNotPreviewableError extends LiveError {
   }
 }
 
+/** store() or temporaryUrl() on an upload that was stored already, so its temporary file has gone. */
+export class UploadAlreadyStoredError extends LiveError {
+  override readonly name: string = 'UploadAlreadyStoredError'
+
+  constructor(readonly path: string) {
+    super(`This upload was stored already, at ${path}. Reset the property after storing it.`)
+  }
+}
+
 /** The errors an upload came back with (`_uploadErrored`): the component re-renders with them on the property. */
 export class UploadValidationError extends LiveError {
   override readonly name: string = 'UploadValidationError'

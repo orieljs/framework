@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node
 import { dirname, join, relative } from 'node:path'
 import { buildClassMap, classNamesInCss, markClassNames, markPattern, markReplacement, replaceCssClasses, suspectWarnings, unescapeCssName, type AstNode, type Suspect } from '@orieljs/obfuscate'
 import MagicString from 'magic-string'
-import { isCSSRequest, type Plugin, type ResolvedConfig } from 'vite'
+import { createIdResolver, isCSSRequest, type Plugin, type ResolvedConfig } from 'vite'
 
 export interface ObfuscateOptions {
   /** Class names that keep their names: the ones scripts build from pieces, or read from outside the build. */
@@ -26,6 +26,10 @@ const VERSION = 1
 const CSS_MODULE = /\.module\.\w+(\?|$)/
 /** A library's code and style sheets keep their class names: its scripts and its CSS (imported or injected) agree. */
 const LIBRARY = /[\\/]node_modules[\\/]/
+/** An @import in a style sheet: its specifier, quoted or in url(). */
+const CSS_IMPORT = /@import\s+(?:url\(\s*)?(["']?)([^"')\s;]+)\1[^;]*;/g
+/** An @import of an address, which stays an @import: nothing to read. */
+const REMOTE = /^(?:[a-z][a-z0-9+.-]*:|\/\/)/i
 
 /**
  * Scrambles class names in production builds. As Vite compiles each of the app's style sheets, its class names are
@@ -51,6 +55,7 @@ export function obfuscatePlugins(options: ObfuscateOptions): Plugin[] {
   let config: ResolvedConfig
   let ssr = false
   let map: Record<string, string> = {}
+  let resolveCssImport: ReturnType<typeof createIdResolver> | undefined
 
   /** Both kinds of mark in a file's text, swapped for short names (or the names as written). */
   const unmark = (code: string): MagicString | undefined => {
@@ -65,6 +70,39 @@ export function obfuscatePlugins(options: ObfuscateOptions): Plugin[] {
   }
 
   return [
+    {
+      // Before Vite (or Tailwind) inlines a style sheet's @imports, when what came from a library can still be told apart.
+      name: 'oriel:obfuscate-css-imports',
+      apply: 'build',
+      enforce: 'pre',
+      async transform(code, id) {
+        if (!isCSSRequest(id) || CSS_MODULE.test(id) || LIBRARY.test(id)) return
+        // The options Vite's own CSS plugin resolves @imports with, so `@import 'pkg'` finds its `style` field.
+        const resolve = (resolveCssImport ??= createIdResolver(config, {
+          extensions: ['.css'],
+          mainFields: ['style'],
+          conditions: ['style'],
+          tryIndex: false,
+          preferRelative: true,
+        }))
+        const seen = new Set<string>()
+        const visit = async (css: string, importer: string, inLibrary: boolean): Promise<void> => {
+          for (const [, , specifier] of css.matchAll(CSS_IMPORT)) {
+            if (REMOTE.test(specifier!)) continue
+            const file = (await resolve(this.environment, specifier!, importer))?.split('?')[0]
+            if (file === undefined || seen.has(file) || !existsSync(file)) continue
+            seen.add(file)
+            const source = readFileSync(file, 'utf8')
+            const library = inLibrary || LIBRARY.test(file)
+            if (library) for (const name of classNamesInCss(source.replace(CSS_IMPORT, ''))) keptNames.add(name)
+            await visit(source, file, library)
+          }
+        }
+        const file = id.split('?')[0]!
+        // From the file, as an earlier plugin may have inlined the imports in `code` already.
+        await visit(existsSync(file) ? readFileSync(file, 'utf8') : code, file, false)
+      },
+    },
     {
       // In the normal order: after Vite compiles a style sheet, before it becomes a JavaScript module.
       name: 'oriel:obfuscate-css',

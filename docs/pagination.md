@@ -217,6 +217,16 @@ The page number is the component's `page`: its actions `nextPage`, `previousPage
 move it. It isn't written to the address bar, so a reload shows page 1. `Pagination` takes `paginate()` and
 `simplePaginate()` paginators, not cursor ones.
 
+Its buttons have the starter kits' classes, `btn btn-secondary`, and `btn` on the current page. On a site with its own CSS,
+give it yours, or `''` for none. Write them in your file, so Tailwind generates them. `class` is for the `<nav>` around them:
+
+```tsx
+import { Pagination, type PaginationSource } from '@orieljs/framework'
+declare const posts: PaginationSource
+// ---cut---
+<Pagination paginator={posts} class="flex gap-2" buttonClass="pager" currentClass="pager is-current" />
+```
+
 ## Converting results to JSON
 
 A paginator returned from a route, or given to `JSON.stringify()`, becomes Laravel's JSON shape:

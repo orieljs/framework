@@ -28,3 +28,11 @@ test('the welcome page links Log in and Register (or Dashboard) only when the ap
   expect(view).toContain('>Register</a>')
   expect(view).toContain('>Dashboard</a>')
 })
+
+test("the base template depends on better-sqlite3 at the repository's version", () => {
+  const base = JSON.parse(readFileSync(join(templates, 'base/package.json'), 'utf8')) as { dependencies: Record<string, string> }
+  const root = JSON.parse(readFileSync(join(templates, '../../../../package.json'), 'utf8')) as { devDependencies: Record<string, string> }
+
+  expect(base.dependencies['better-sqlite3']).toBe('catalog:')
+  expect(root.devDependencies['better-sqlite3']).toBe('13.0.3')
+})

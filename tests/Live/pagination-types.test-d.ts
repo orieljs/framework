@@ -45,3 +45,10 @@ test('<Pagination> takes paginate() and simplePaginate() results, not cursorPagi
   expectTypeOf<Paginator<{ id: number }>>().toMatchTypeOf<Parameters<typeof Pagination>[0]['paginator']>()
   expectTypeOf<CursorPaginator<{ id: number }>>().not.toMatchTypeOf<Parameters<typeof Pagination>[0]['paginator']>()
 })
+
+test('<Pagination> takes its button classes as strings', () => {
+  const paginator = {} as LengthAwarePaginator<unknown>
+  expectTypeOf(Pagination).toBeCallableWith({ paginator, buttonClass: 'pager', currentClass: 'pager is-current' })
+  // @ts-expect-error a class is a string
+  Pagination({ paginator, buttonClass: 1 })
+})

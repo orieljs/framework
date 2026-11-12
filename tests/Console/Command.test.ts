@@ -188,6 +188,22 @@ describe('interactive prompts, via QueuedConsoleInput (testable without a TTY)',
     await expect(cmd.choice('Colour?', ['red', 'blue'])).rejects.toThrow(/not a valid choice/)
   })
 
+  test('secret() asks hidden and returns the answer untrimmed', async () => {
+    const calls: unknown[] = []
+    class Recording extends QueuedConsoleInput {
+      override question(prompt: string, options?: { hidden?: boolean }) {
+        calls.push({ prompt, options })
+        return super.question(prompt, options)
+      }
+    }
+    const cmd = new Greet()
+    bound(cmd, { name: 'Bob' }, {}, { input: new Recording([' spaced ']) })
+
+    await expect(cmd.secret('Password')).resolves.toBe(' spaced ')
+
+    expect(calls).toEqual([{ prompt: 'Password: ', options: { hidden: true } }])
+  })
+
   test('secret() reads through the same injectable stream as ask()', async () => {
     const cmd = new Greet()
     bound(cmd, { name: 'Bob' }, {}, { input: new QueuedConsoleInput(['s3cret']) })

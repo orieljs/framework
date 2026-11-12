@@ -15,7 +15,11 @@ export class TestCommand extends Command {
   override readonly signature = 'test {args?*} {--filter=}'
   override description = 'Run the test suite'
 
-  constructor(private readonly spawner: Spawner = defaultSpawner) {
+  constructor(
+    private readonly spawner: Spawner = defaultSpawner,
+    /** Whether `oriel` itself runs on Bun: then Vitest does too, as a Bun app has no Node-only drivers. */
+    private readonly onBun: () => boolean = () => typeof process.versions.bun === 'string',
+  ) {
     super()
   }
 
@@ -26,7 +30,7 @@ export class TestCommand extends Command {
     const extra = this.argument('args')
     if (Array.isArray(extra)) args.push(...extra)
     return new Promise((resolve) => {
-      const child = this.spawner('npx', args)
+      const child = this.onBun() ? this.spawner('bun', ['--bun', ...args]) : this.spawner('npx', args)
       child.on('error', (error: Error) => {
         this.error(error.message)
         resolve(1)

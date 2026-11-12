@@ -1,6 +1,6 @@
-import { S3Client } from '@aws-sdk/client-s3'
 import type { Container, Filesystem, PutOptions, UploadedFile } from '@orieljs/contracts'
 import { FilesystemManager as FilesystemManagerToken, ConfigRepository } from '@orieljs/contracts'
+import { importOptional } from '@orieljs/support'
 import { UnknownDiskError, UnknownFilesystemDriverError } from './errors'
 import { LocalFilesystem } from './LocalFilesystem'
 import { S3Filesystem, type S3ClientLike } from './S3Filesystem'
@@ -30,7 +30,7 @@ export class FilesystemManager implements FilesystemManagerToken {
           visibility: config.visibility as 'public' | 'private' | undefined,
         }),
     )
-    this.drivers.set('s3', (config) => new S3Filesystem(this.buildS3Client(config), this.s3Config(config)))
+    this.drivers.set('s3', (config) => new S3Filesystem(() => this.buildS3Client(config), this.s3Config(config)))
     this.drivers.set('vercel-blob', (config) => {
       const token = (config.token as string | undefined) ?? process.env.BLOB_READ_WRITE_TOKEN
       return new VercelBlobFilesystem(vercelBlobClient(token), {
@@ -42,7 +42,8 @@ export class FilesystemManager implements FilesystemManagerToken {
     })
   }
 
-  private buildS3Client(config: DiskConfig): S3ClientLike {
+  private async buildS3Client(config: DiskConfig): Promise<S3ClientLike> {
+    const { S3Client } = await importOptional('@aws-sdk/client-s3', 'The s3 disk', () => import('@aws-sdk/client-s3'))
     const key = config.key as string | undefined
     const secret = config.secret as string | undefined
     return new S3Client({

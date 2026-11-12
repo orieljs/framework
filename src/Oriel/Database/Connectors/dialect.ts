@@ -1,3 +1,4 @@
+import { importOptional } from '@orieljs/support'
 import { CompiledQuery, MysqlDialect, PostgresDialect, SqliteDialect, type Dialect } from 'kysely'
 import type { DriverName } from '@orieljs/contracts'
 import { DatabaseConfigError } from '../errors'
@@ -86,7 +87,7 @@ export function createDialect(config: ConnectionConfig): Dialect {
     case 'pgsql':
       return new PostgresDialect({
         pool: async () => {
-          const { default: pg } = await import('pg')
+          const { default: pg } = await importOptional('pg', 'The pgsql connection', () => import('pg'))
           return new pg.Pool({
             connectionString: config.url,
             host: config.host,
@@ -114,7 +115,7 @@ export function createDialect(config: ConnectionConfig): Dialect {
     case 'mysql':
       return new MysqlDialect({
         pool: async () => {
-          const { createPool } = await import('mysql2')
+          const { createPool } = await importOptional('mysql2', 'The mysql connection', () => import('mysql2'))
           type PoolOptions = Parameters<typeof createPool>[0] & object
           return createPool(mysqlPoolOptions(config) as PoolOptions)
         },

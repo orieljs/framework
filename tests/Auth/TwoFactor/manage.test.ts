@@ -1,5 +1,5 @@
 import type { Application } from '@orieljs/foundation'
-import { totpCode, TwoFactor, TwoFactorAppDisabled, TwoFactorAppEnabled, TwoFactorManager } from '@orieljs/auth'
+import { totpCode, TwoFactor, TwoFactorAppAlreadyEnabledError, TwoFactorAppDisabled, TwoFactorAppEnabled, TwoFactorManager, verifyTotp } from '@orieljs/auth'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { createUser, User } from '../support'
 import { bootTwoFactor, credentials, storeOf, visit } from './support'
@@ -35,6 +35,47 @@ test('a wrong confirm code leaves email; the right one makes the app the method 
   expect(app.run(() => storeOf(app).method(user))).toBe('app')
   expect(await app.run(() => manager().recoveryCodes(user))).toHaveLength(8)
   expect(named(TwoFactorAppEnabled)).toHaveLength(1)
+})
+
+test('hasApp is true only once the app is confirmed', async () => {
+  const user = await createUser()
+  expect(app.run(() => manager().hasApp(user))).toBe(false)
+
+  const { secret } = await app.run(() => manager().enableApp(user))
+  expect(app.run(() => manager().hasApp(user))).toBe(false)
+
+  await app.run(() => manager().confirmApp(user, totpCode(secret, Date.now())))
+  expect(app.run(() => manager().hasApp(user))).toBe(true)
+
+  await app.run(() => manager().disableApp(user))
+  expect(app.run(() => manager().hasApp(user))).toBe(false)
+})
+
+test('enableApp on a confirmed app throws, names disableApp, and keeps the app working', async () => {
+  const user = await createUser()
+  const { secret } = await app.run(() => manager().enableApp(user))
+  await app.run(() => manager().confirmApp(user, totpCode(secret, Date.now())))
+  const confirmedAt = app.run(() => storeOf(app).confirmedAt(user))
+
+  const again = app.run(() => manager().enableApp(user))
+
+  await expect(again).rejects.toBeInstanceOf(TwoFactorAppAlreadyEnabledError)
+  await expect(again).rejects.toThrow("This user's authenticator app is set up already. Call TwoFactor.disableApp(user) first to set up another.")
+  expect(app.run(() => storeOf(app).confirmedAt(user))).toEqual(confirmedAt)
+  expect(app.run(() => manager().hasApp(user))).toBe(true)
+  const kept = app.run(() => storeOf(app).secret(user))!
+  expect(kept).toBe(secret)
+  expect(verifyTotp(kept, totpCode(secret, Date.now()), Date.now())).toBeDefined()
+})
+
+test('enableApp again before confirming replaces the unconfirmed secret', async () => {
+  const user = await createUser()
+  const first = await app.run(() => manager().enableApp(user))
+
+  const second = await app.run(() => manager().enableApp(user))
+
+  expect(second.secret).not.toBe(first.secret)
+  expect(app.run(() => storeOf(app).secret(user))).toBe(second.secret)
 })
 
 test('disableApp goes back to email and forgets the secret', async () => {

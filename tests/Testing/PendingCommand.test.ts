@@ -10,7 +10,9 @@ class ScriptedKernel implements ConsoleKernel {
   readonly calls: Array<[string, Record<string, unknown>]> = []
   private last = ''
   async handle(): Promise<number> { return 0 }
-  async call(command: string, parameters: Record<string, unknown> = {}): Promise<number> {
+  readonly options: unknown[] = []
+  async call(command: string, parameters: Record<string, unknown> = {}, options?: { answers?: string[] }): Promise<number> {
+    this.options.push(options)
     const run = this.commands.get(command)
     if (run === undefined) throw new Error(`Command "${command}" is not defined.`)
     this.calls.push([command, parameters])
@@ -81,4 +83,10 @@ describe('artisan()', () => {
     expect(t.console.calls).toHaveLength(1)
     await expect(t.artisan('nope')).rejects.toThrow('Command "nope" is not defined.')
   })
+})
+
+test('withAnswers() hands its answers to the kernel, in order', async () => {
+  await t.artisan('greet', { name: 'Ann' }).withAnswers('one').withAnswers('two', 'three')
+
+  expect(t.console.options).toEqual([{ answers: ['one', 'two', 'three'] }])
 })

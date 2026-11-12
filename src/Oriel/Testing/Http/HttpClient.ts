@@ -1,5 +1,6 @@
 import {
   AuthFactory,
+  CookieJar,
   ConfigRepository,
   Encrypter,
   ExceptionHandler,
@@ -16,7 +17,7 @@ import { IncomingRequest } from '@orieljs/http'
 import { fail } from '../assert'
 import { clonePlain } from '../environment'
 import { TestResponse, type ResponseContext } from '../TestResponse'
-import { cookieHeader, encryptCookie, isExpired, responseCookies } from './cookies'
+import { cookieHeader, decryptCookie, encryptCookie, isExpired, responseCookies } from './cookies'
 import { actingAsAuthFactory, recordingExceptionHandler, recordingViewFactory } from './recorders'
 
 export type RequestData = Record<string, unknown>
@@ -95,7 +96,9 @@ export class HttpClient {
       this.beforeRequest(scope, context)
       // No StartSession runs here, so the pending withSession()/flushSession() changes apply now, not on a later request.
       if (context.session !== undefined) this.applyPending(context.session)
-      scope.instance(HttpRequest, new IncomingRequest(request))
+      const incoming = new IncomingRequest(request)
+      incoming.setCookies(this.plainCookies())
+      scope.instance(HttpRequest, incoming)
       // As the auth middleware does: the guard has the session's (or actingAs) user before the component runs. An
       // app whose guard can't be built (no user provider) has nobody to find, as before.
       if (scope.bound(AuthFactory)) {
@@ -105,9 +108,34 @@ export class HttpClient {
           // Auth calls in the component, await request().user() among them, report the configuration error.
         }
       }
-      return run()
+      const result = await run()
+      // As a browser keeps a response's cookies, so later requests and Live tests send them.
+      if (scope.bound(CookieJar)) {
+        for (const cookie of scope.make(CookieJar).queued()) {
+          if (cookie.minutes < 0) this.cookies.delete(cookie.name)
+          else this.cookies.set(cookie.name, { value: cookie.value, encrypt: true })
+        }
+      }
+      // As `auth.session` does after a request: a password the component changed doesn't sign this session out next time.
+      if (scope.bound(AuthFactory)) {
+        try {
+          ;(scope.make(AuthFactory).guard() as { keepPasswordHash?(): void }).keepPasswordHash?.()
+        } catch {
+          // The same guard that can't be built above; it has been reported to whoever asked for it.
+        }
+      }
+      return result
     })
     await scope.run(() => this.afterRequest(scope, context))
+    // A real request's StartSession reads what an earlier request stored over the carried session, so what this scope did
+    // to the session is applied after that read, as withSession() is.
+    if (context.session !== undefined) {
+      const carried = clonePlain(context.session.all())
+      this.sessionChanges.splice(0, Infinity, (session) => {
+        session.flush()
+        session.put(clonePlain(carried))
+      })
+    }
     return result
   }
 
@@ -238,8 +266,28 @@ export class HttpClient {
     return typeof configured === 'string' && configured !== '' ? configured : 'http://localhost'
   }
 
+  /** The cookies as EncryptCookies would leave them, since no middleware runs for a Live test. */
+  protected plainCookies(): Record<string, string> {
+    const plain: Record<string, string> = {}
+    for (const [name, { value, encrypt }] of this.cookies) {
+      plain[name] = encrypt ? value : (this.decrypted(name, value) ?? value)
+    }
+    return plain
+  }
+
+  /** A cookie kept from a response is as it was sent: encrypted, unless the app excepts it. */
+  protected decrypted(name: string, value: string): string | undefined {
+    try {
+      return this.app.bound(Encrypter) ? decryptCookie(this.app.make(Encrypter), name, value) : undefined
+    } catch {
+      return undefined
+    }
+  }
+
   protected cookieHeader(): string {
-    const encrypter = this.app.bound(Encrypter) ? this.app.make(Encrypter) : undefined
+    // Only when a cookie needs it: a page that uses no cookies works without APP_KEY, in a test as in production.
+    const needsKey = [...this.cookies.values()].some(({ encrypt }) => encrypt)
+    const encrypter = needsKey && this.app.bound(Encrypter) ? this.app.make(Encrypter) : undefined
     const values = new Map<string, string>()
     for (const [name, { value, encrypt }] of this.cookies) {
       values.set(name, encrypt && encrypter !== undefined ? encryptCookie(encrypter, name, value) : value)

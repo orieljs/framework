@@ -300,7 +300,44 @@ export class LogoutController extends Controller {
 ```
 
 > [!NOTE]
-> Laravel's `logoutOtherDevices()` and its password confirmation pages (`password.confirm`) aren't in Oriel.
+> Laravel's password confirmation pages (`password.confirm`) aren't in Oriel.
+
+### Invalidating sessions on other devices
+
+A new password usually means someone else may have the old one, so it should end the user's other sessions. The
+`auth.session` middleware does that, on every session driver. It keeps a keyed hash of the user's password in the session
+and signs the session out when the password no longer matches. The starter kits add it to the `web` group, so Live updates
+are covered too. An existing app adds one line, in `bootstrap/app.ts`:
+
+```ts
+import { dirname } from 'node:path'
+import { Application, AuthenticateSession } from '@orieljs/framework'
+
+Application.configure({ basePath: dirname(import.meta.dirname) })
+  .withMiddleware((middleware) => {
+    middleware.web({ append: [AuthenticateSession] })
+  })
+```
+
+With it in place:
+
+- A new password or a password reset ends the user's other sessions, on their next request.
+- The session that changes the password stays signed in, and so does that device's "Remember me" cookie.
+- A session from before you added the middleware has no hash yet. It stores one and carries on, so nobody is signed out by
+  upgrading, and rotating the app key signs nobody out either.
+- A page cached [without a session](live.md#pages-cached-without-a-session) passes straight through.
+
+To end the other sessions without a new password, such as for a "Sign out everywhere else" button, ask for the current
+password and pass it to `logoutOtherDevices()`. It throws `InvalidPasswordError` when the password is wrong:
+
+```ts
+import { Auth, request } from '@orieljs/framework'
+
+await Auth.logoutOtherDevices(String(request().input('password')))
+```
+
+It works by rehashing the password, so it needs the middleware to take effect. `Auth.logoutCurrentDevice()` signs out here
+only: unlike `logout()`, it leaves the remember token alone, so the user's other remembered devices keep working.
 
 ## API tokens
 
@@ -483,6 +520,8 @@ Signing in and out dispatches these events, which you can [listen](events.md) fo
 | `Failed` | The credentials didn't match |
 | `Login` | A user signed in with `attempt()`, `login()`, `loginUsingId()` or the "Remember me" cookie (`once()` dispatches none) |
 | `Logout` | A user signed out |
+| `CurrentDeviceLogout` | `logoutCurrentDevice()` or `auth.session` signed a user out on this device |
+| `OtherDeviceLogout` | `logoutOtherDevices()` rehashed the password, which ends the other sessions |
 | `Lockout` | The kits' login throttle stopped a user |
 | `Registered` | The kits registered a user (it sends the verification mail) |
 | `Verified` | A user verified their email address |

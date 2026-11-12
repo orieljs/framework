@@ -40,6 +40,7 @@ export { TestCommand, type SpawnResult, type Spawner } from './commands/TestComm
 export { TinkerCommand, type ReplStarter, type TinkerOptions, type TinkerRepl } from './commands/TinkerCommand'
 export {
   BufferedConsoleOutput,
+  ConsoleAbortedError,
   NodeConsoleInput,
   NodeConsoleOutput,
   QueuedConsoleInput,

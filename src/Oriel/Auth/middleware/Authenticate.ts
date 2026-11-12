@@ -1,6 +1,7 @@
 import { AuthFactory, ConfigRepository, type HttpRequest, type Middleware, type Next } from '@orieljs/contracts'
 import { inject } from '@orieljs/container'
 import { AuthenticationError } from '../errors'
+import { guestRedirect } from './redirects'
 
 /**
  * Laravel's Authenticate middleware (`auth`, `auth:web,token`). The first guard that has a user becomes the default
@@ -31,8 +32,6 @@ export class Authenticate implements Middleware {
 
   /** config('http.redirect_guests_to') (set by withMiddleware(m => m.redirectGuestsTo(...))); Http falls back to route('login'). */
   protected redirectTo(request: HttpRequest): string | undefined {
-    const target = this.config.get<unknown>('http.redirect_guests_to')
-    if (typeof target === 'function') return String((target as (r: HttpRequest) => string)(request))
-    return typeof target === 'string' && target !== '' ? target : undefined
+    return guestRedirect(request, this.config)
   }
 }

@@ -1,6 +1,6 @@
 import { AssertionError } from 'node:assert'
 import { isDeepStrictEqual } from 'node:util'
-import { LiveManager, Session, token, type Class, type LiveEffects } from '@orieljs/contracts'
+import { CookieJar, LiveManager, Session, token, type Class, type LiveEffects } from '@orieljs/contracts'
 import { Container, currentContainer, inject } from '@orieljs/container'
 import { stateOf, type Component } from './Component'
 import { trackFlash } from './flash'
@@ -40,6 +40,17 @@ function currentSession(): Session | undefined {
   }
 }
 
+/** The cookies queued in the current scope, by name; null for one being deleted. */
+function queuedCookies(): Record<string, string | null> {
+  const container = currentContainer()
+  if (container?.bound(CookieJar) !== true) return {}
+  try {
+    return Object.fromEntries(container.make(CookieJar).queued().map((cookie) => [cookie.name, cookie.minutes < 0 ? null : cookie.value]))
+  } catch {
+    return {} // the jar is per request, and without a test's request scope there is none
+  }
+}
+
 /**
  * Livewire's Livewire::test(): drives one component through the real mount → snapshot → checksum → update pipeline
  * (no HTTP), inside the test's request scope. Actions are async (`await counter.call('increment')`); assertions are
@@ -50,16 +61,19 @@ export class Testable<C extends Component = Component> {
   #html: string
   #effects: LiveEffects
   #instance: C
+  #cookies: Record<string, string | null>
 
   private constructor(
     private readonly manager: LiveComponentManager,
     private readonly scope: TestRequestScope,
     result: ComponentResult,
+    cookies: Record<string, string | null>,
   ) {
     this.#snapshot = JSON.stringify(result.snapshot)
     this.#html = result.html ?? ''
     this.#effects = result.effects
     this.#instance = result.instance as C
+    this.#cookies = cookies
   }
 
   /**
@@ -69,7 +83,11 @@ export class Testable<C extends Component = Component> {
   static async create<C extends Component>(component: Class<C> | string, params: Record<string, unknown> = {}): Promise<Testable<C>> {
     const scope = requestScope()
     const manager = inject(LiveManager) as unknown as LiveComponentManager
-    return new Testable<C>(manager, scope, await scope(() => manager.mountComponent(component, { lazy: false, ...params })))
+    const { result, cookies } = await scope(async () => {
+      const result = await manager.mountComponent(component, { lazy: false, ...params })
+      return { result, cookies: queuedCookies() }
+    })
+    return new Testable<C>(manager, scope, result, cookies)
   }
 
   /** The component instance after the last request. */
@@ -90,6 +108,11 @@ export class Testable<C extends Component = Component> {
   /** The effects of the last request. */
   effects(): LiveEffects {
     return this.#effects
+  }
+
+  /** The cookies the last request queued, by name; null for one it deleted. */
+  cookies(): Record<string, string | null> {
+    return { ...this.#cookies }
   }
 
   /**
@@ -132,12 +155,13 @@ export class Testable<C extends Component = Component> {
   async #update(updates: Record<string, unknown>, calls: Array<{ method: string; params: unknown[] }>): Promise<this> {
     // As an update request: a status flashed by the action is gone on the next request unless it redirects. The
     // test's request scope never saves its session, so the flash is forgotten once rendered.
-    const result = await this.scope(async () => {
+    const { result, cookies } = await this.scope(async () => {
       const flashed = trackFlash(currentSession(), { saved: false })
       const updated = await this.manager.updateComponent(this.#snapshot, updates, calls)
       flashed(updated.effects.redirect !== undefined)
-      return updated
+      return { result: updated, cookies: queuedCookies() }
     })
+    this.#cookies = cookies
     this.#snapshot = JSON.stringify(result.snapshot)
     if (result.html !== undefined) this.#html = result.html
     this.#effects = result.effects

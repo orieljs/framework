@@ -30,6 +30,44 @@ describe('<Pagination>', () => {
     )
   })
 
+  test("the defaults keep the kits' classes", () => {
+    const html = Pagination({ paginator: pages(2, 3) }).toHtml()
+
+    expect(html).toContain('<button type="button" class="btn btn-secondary" o:click="previousPage">')
+    expect(html).toContain('<button type="button" class="btn" aria-current="page" disabled>2</button>')
+  })
+
+  test('buttonClass and currentClass replace them', () => {
+    const html = Pagination({ paginator: pages(2, 3), buttonClass: 'pager', currentClass: 'pager is-current' }).toHtml()
+
+    expect(html).toBe(
+      '<nav aria-label="Pagination">' +
+        '<button type="button" class="pager" o:click="previousPage">« Previous</button>' +
+        '<button type="button" class="pager" aria-label="Go to page 1" o:click="gotoPage(1)">1</button>' +
+        '<button type="button" class="pager is-current" aria-current="page" disabled>2</button>' +
+        '<button type="button" class="pager" aria-label="Go to page 3" o:click="gotoPage(3)">3</button>' +
+        '<button type="button" class="pager" o:click="nextPage">Next »</button>' +
+        '</nav>',
+    )
+  })
+
+  test('an empty class leaves the attribute out', () => {
+    const html = Pagination({ paginator: pages(2, 3), buttonClass: '', currentClass: '' }).toHtml()
+
+    expect(html).not.toContain('class=')
+    expect(html).toContain('<button type="button" aria-current="page" disabled>2</button>')
+    expect(html).toContain('<button type="button" o:click="previousPage">')
+  })
+
+  test('a class with a quote is escaped', () => {
+    const html = Pagination({ paginator: pages(2, 3), buttonClass: 'a"b', currentClass: 'c"d' }).toHtml()
+
+    expect(html).not.toContain('a"b')
+    expect(html).not.toContain('c"d')
+    expect(html).toContain('class="a&quot;b"')
+    expect(html).toContain('class="c&quot;d"')
+  })
+
   test('the ends are disabled on the first and the last page', () => {
     const first = Pagination({ paginator: pages(1, 2) }).toHtml()
     expect(first).toContain('<button type="button" class="btn btn-secondary" disabled>« Previous</button>')

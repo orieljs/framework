@@ -1,6 +1,8 @@
 import { ConfigRepository, ConsoleKernel, DatabaseManager, type Application, type ModelInstance } from '@orieljs/contracts'
 import { DatabaseMigrations, DatabaseTransactions, RefreshDatabase, RefreshDatabaseState, type TestTrait } from '@orieljs/testing'
+import { Repository } from '@orieljs/config'
 import { afterEach, beforeAll, beforeEach, describe, expect, test } from 'vitest'
+import { usingInMemoryDatabase } from '../../src/Oriel/Testing/Database/traits'
 import { KernelTest } from './support/app'
 import { MemoryDatabase, type MemoryConnection, RecordingConsoleKernel } from './support/database'
 
@@ -211,5 +213,22 @@ describe('DatabaseMigrations and DatabaseTransactions', () => {
     kernel.handlers.set('migrate:fresh', () => 1)
     const test = { app: { bound: () => true, make: (token: unknown) => (token === ConsoleKernel ? kernel : { get: () => undefined }) }, beforeApplicationDestroyed() {} }
     await expect(DatabaseMigrations.setUp(test as never)).rejects.toThrow('[migrate:fresh] failed with exit code 1:\nmigrate:fresh blew up')
+  })
+})
+
+describe('usingInMemoryDatabase()', () => {
+  const appWith = (connection: Record<string, unknown>) =>
+    ({ make: () => new Repository({ database: { default: 'main', connections: { main: connection } } }) }) as unknown as Application
+
+  test('a pgsql connection whose database reads :memory: is not in memory', () => {
+    expect(usingInMemoryDatabase(appWith({ driver: 'pgsql', database: ':memory:', url: 'postgres://h/app' }))).toBe(false)
+  })
+
+  test('a SQLite memory database is', () => {
+    expect(usingInMemoryDatabase(appWith({ driver: 'sqlite', database: ':memory:' }))).toBe(true)
+  })
+
+  test('a SQLite file is not', () => {
+    expect(usingInMemoryDatabase(appWith({ driver: 'sqlite', database: '/tmp/app.sqlite' }))).toBe(false)
   })
 })

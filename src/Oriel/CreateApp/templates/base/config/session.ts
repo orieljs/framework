@@ -18,4 +18,7 @@ export default {
   secure: env('SESSION_SECURE_COOKIE', null),
   http_only: true,
   same_site: 'lax',
+  // Whether the database driver stores each session's IP address and browser. The columns are there; it's off because
+  // Live gives anonymous readers sessions too.
+  client_details: env('SESSION_CLIENT_DETAILS', false),
 }

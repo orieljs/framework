@@ -1,7 +1,7 @@
 import { ConfigRepository, FilesystemManager, UrlGenerator, type Filesystem, type UploadedFile } from '@orieljs/contracts'
 import { currentContainer } from '@orieljs/container'
 import { Str } from '@orieljs/support'
-import { FileNotPreviewableError, LiveError } from './errors'
+import { FileNotPreviewableError, LiveError, UploadAlreadyStoredError } from './errors'
 
 /**
  * Livewire's `temporary_file_upload` settings, read from config `live.temporary_file_upload.*` (each one falls back on
@@ -89,6 +89,8 @@ export class TemporaryUploadedFile implements UploadedFile {
   readonly mimeType: string
   readonly size: number
   readonly #extension: string
+  /** Where store() put it, once it has. */
+  #storedAt: string | undefined
 
   constructor(data: TemporaryFileData) {
     if (!isTemporaryFileData(data)) throw new LiveError('A temporary upload needs a stored name, a name, a size, a type and an extension.')
@@ -152,26 +154,37 @@ export class TemporaryUploadedFile implements UploadedFile {
     })
   }
 
-  /** Stores a copy under a random name in `directory`, on `disk` (by default the temporary disk, as Livewire's). */
+  /**
+   * Moves the file under a random name to `directory`, on `disk` (by default the temporary disk, as Livewire's), so no
+   * temporary copy is left behind: on a public disk it could be fetched at its address. An upload stores once.
+   */
   store(directory: string, disk?: string): Promise<string> {
-    return container()
-      .make(FilesystemManager)
-      .disk(disk ?? uploadSetting('disk') ?? undefined)
-      .putFile(directory, this)
+    return this.storeAs(directory, this.hashName(), disk)
   }
 
-  storeAs(directory: string, name: string, disk?: string): Promise<string> {
-    return container()
-      .make(FilesystemManager)
-      .disk(disk ?? uploadSetting('disk') ?? undefined)
-      .putFileAs(directory, this, name)
+  /** store(), under the name you give it. */
+  async storeAs(directory: string, name: string, disk?: string): Promise<string> {
+    if (this.#storedAt !== undefined) throw new UploadAlreadyStoredError(this.#storedAt)
+    const target = container().make(FilesystemManager).disk(disk ?? uploadSetting('disk') ?? undefined)
+    const temporary = temporaryDisk()
+    let path: string
+    if (target === temporary) {
+      const folder = directory.replace(/^\/+|\/+$/g, '')
+      path = folder === '' ? name : `${folder}/${name}`
+      await target.move(this.path, path)
+    } else {
+      path = await target.putFileAs(directory, this, name)
+      await temporary.delete(this.path)
+    }
+    this.#storedAt = path
+    return path
   }
 
   exists(): Promise<boolean> {
     return temporaryDisk().exists(this.path)
   }
 
-  /** Removes the temporary file (a stored copy stays). */
+  /** Removes the temporary file, if it hasn't been stored. */
   delete(): Promise<boolean> {
     return temporaryDisk().delete(this.path)
   }
@@ -186,6 +199,7 @@ export class TemporaryUploadedFile implements UploadedFile {
    * at least 30 minutes away (Livewire's), so a re-render keeps the same link and the browser doesn't reload it.
    */
   temporaryUrl(): string {
+    if (this.#storedAt !== undefined) throw new UploadAlreadyStoredError(this.#storedAt)
     if (!this.isPreviewable()) throw new FileNotPreviewableError(this.#extension)
     const expires = new Date((Math.floor((Date.now() + 30 * 60_000) / HOUR) + 1) * HOUR - 1000)
     return container().make(UrlGenerator).temporarySignedRoute('live.preview-file', expires, { filename: this.filename }, false)

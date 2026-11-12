@@ -336,6 +336,8 @@ Attributes take values as in HTML, with a few conveniences:
 - `true` writes a boolean attribute such as `disabled`, and `false`, `null` and `undefined` leave it out. `aria-*`
   and `data-*` attributes write `true` and `false` as text.
 - `htmlFor` is written `for`, and `for` works too.
+- React's SVG names work: `strokeWidth` is written `stroke-width`, `clipPath` `clip-path`, `xlinkHref` `xlink:href`. Names SVG
+  itself writes in camelCase, such as `viewBox`, stay as they are.
 
 An `<html>` element is preceded by `<!DOCTYPE html>`, as TSX has no way to write one.
 

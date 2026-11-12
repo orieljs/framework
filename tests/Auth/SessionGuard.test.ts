@@ -1,7 +1,9 @@
+import { randomBytes } from 'node:crypto'
 import { setTimeout as sleep } from 'node:timers/promises'
 import {
   ConfigRepository,
   CookieJar as CookieJarToken,
+  Encrypter as EncrypterToken,
   EventDispatcher,
   Hasher,
   HttpRequest,
@@ -12,10 +14,11 @@ import {
 import { Container } from '@orieljs/container'
 import { Repository } from '@orieljs/config'
 import { CookieJar } from '@orieljs/cookie'
+import { Encrypter } from '@orieljs/encryption'
 import { Application } from '@orieljs/foundation'
 import { BcryptHasher } from '@orieljs/hashing'
 import { ArraySessionHandler, Store } from '@orieljs/session'
-import { Attempting, AuthManager, Failed, Login, Logout, SessionGuard, Validated } from '@orieljs/auth'
+import { Attempting, AuthManager, CurrentDeviceLogout, Failed, InvalidPasswordError, Login, Logout, OtherDeviceLogout, SessionGuard, Validated } from '@orieljs/auth'
 import { afterEach, beforeEach, describe, expect, test } from 'vitest'
 import { fakeRequest, type FakeRequestOptions } from '../Cookie/support'
 import { SECRET_HASH, User, createUser, db, resetDatabase } from './support'
@@ -149,6 +152,105 @@ describe('SessionGuard', () => {
     }
     const ok = await request(app, undefined, { headers: { cookie: `${name}=${encodeURIComponent(`1|${'a'.repeat(60)}|x`)}` } })
     expect(await ok.guard().check()).toBe(true)
+  })
+
+  test('logoutOtherDevices rehashes the password and keeps this session', async () => {
+    await createUser()
+    const app = makeApp()
+    app.instance(EncrypterToken, new Encrypter(randomBytes(32)))
+    const { guard, session } = await request(app)
+    await guard().attempt({ email: 'ann@example.com', password: 'secret' })
+
+    const user = (await guard().logoutOtherDevices('secret')) as User
+
+    expect(user.getAuthPassword()).not.toBe(SECRET_HASH)
+    expect(await new BcryptHasher({ rounds: 4 }).check('secret', user.getAuthPassword())).toBe(true)
+    expect((await User.find(1))!.getAuthPassword()).toBe(user.getAuthPassword())
+    expect(session.get('password_hash_web')).toMatch(/^[0-9a-f]{64}$/)
+    expect(await guard().check()).toBe(true)
+    expect(events.at(-1)).toBeInstanceOf(OtherDeviceLogout)
+    expect((events.at(-1) as OtherDeviceLogout).user).toBe(user)
+  })
+
+  test('logoutOtherDevices with a wrong password throws InvalidPasswordError and changes nothing', async () => {
+    await createUser()
+    const { guard, session } = await request(makeApp())
+    await guard().attempt({ email: 'ann@example.com', password: 'secret' })
+    events.length = 0
+
+    await expect(guard().logoutOtherDevices('wrong')).rejects.toBeInstanceOf(InvalidPasswordError)
+
+    expect((await User.find(1))!.getAuthPassword()).toBe(SECRET_HASH)
+    expect(session.has('password_hash_web')).toBe(false)
+    expect(events).toEqual([])
+  })
+
+  test('logoutOtherDevices re-queues the remember cookie when this device was remembered', async () => {
+    await createUser({ remember_token: 'tok' })
+    const app = makeApp()
+    app.instance(EncrypterToken, new Encrypter(randomBytes(32)))
+    const name = (await request(app)).guard().getRecallerName()
+    const { guard, jar } = await request(app, undefined, { headers: { cookie: `${name}=${encodeURIComponent(`1|tok|${SECRET_HASH}`)}` } })
+    await guard().user()
+
+    const user = (await guard().logoutOtherDevices('secret')) as User
+
+    expect((jar() as CookieJar).queuedCookie(name)?.value).toBe(`1|tok|${user.getAuthPassword()}`)
+  })
+
+  test("logoutOtherDevices doesn't re-queue another user's remember cookie", async () => {
+    await createUser({ remember_token: 'tok' })
+    await createUser({ email: 'bo@example.com', remember_token: 'bo-token' })
+    const app = makeApp()
+    app.instance(EncrypterToken, new Encrypter(randomBytes(32)))
+    const name = (await request(app)).guard().getRecallerName()
+    const { guard, jar } = await request(app, undefined, { headers: { cookie: `${name}=${encodeURIComponent(`1|tok|${SECRET_HASH}`)}` } })
+    await guard().user()
+    await guard().login((await User.find(2))!)
+
+    await guard().logoutOtherDevices('secret')
+
+    expect((jar() as CookieJar).queuedCookie(name)?.value ?? '').not.toMatch(/^2\|/)
+  })
+
+  test('logoutOtherDevices does nothing for a guest', async () => {
+    const { guard } = await request(makeApp())
+
+    expect(await guard().logoutOtherDevices('secret')).toBeUndefined()
+    expect(events).toEqual([])
+  })
+
+  test('logoutCurrentDevice keeps the remember token and dispatches CurrentDeviceLogout', async () => {
+    await createUser({ remember_token: 'tok' })
+    const app = makeApp()
+    const name = (await request(app)).guard().getRecallerName()
+    const { guard, session, jar } = await request(app, undefined, { headers: { cookie: `${name}=${encodeURIComponent(`1|tok|${SECRET_HASH}`)}` } })
+    await guard().user()
+    events.length = 0
+
+    await guard().logoutCurrentDevice()
+
+    expect((await User.find(1))!.getRememberToken()).toBe('tok')
+    expect(session.has(guard().getName())).toBe(false)
+    expect((jar() as CookieJar).hasQueued(name)).toBe(true)
+    expect(await guard().guest()).toBe(true)
+    expect(events.map((e) => e.constructor)).toEqual([CurrentDeviceLogout])
+  })
+
+  test('the Auth manager logs out other devices on the default guard, and says so when it can not', async () => {
+    await createUser()
+    const app = makeApp({ guards: { web: { driver: 'session', provider: 'users' }, api: { driver: 'token', provider: 'users' } } })
+    app.instance(EncrypterToken, new Encrypter(randomBytes(32)))
+    const { auth, guard, scope } = await request(app)
+    await guard().attempt({ email: 'ann@example.com', password: 'secret' })
+
+    await scope.run(() => auth.logoutOtherDevices('secret'))
+    expect(events.at(-1)).toBeInstanceOf(OtherDeviceLogout)
+
+    await scope.run(async () => {
+      auth.shouldUse('api')
+      await expect(auth.logoutOtherDevices('secret')).rejects.toThrow("The [api] guard can't log out other devices.")
+    })
   })
 
   test('logout() forgets the session key and remember cookie, cycles the token and fires Logout', async () => {

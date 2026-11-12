@@ -45,6 +45,7 @@
     "@orieljs/container": "workspace:*",
     "@orieljs/support": "workspace:*",
     "@orieljs/foundation": "workspace:*",
-    "@orieljs/http": "workspace:*"
+    "@orieljs/http": "workspace:*",
+    "dotenv": "18.0.3"
   }
 }

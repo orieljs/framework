@@ -23,6 +23,7 @@ export class SessionServiceProvider extends ServiceProvider {
         secure: null,
         http_only: true,
         same_site: 'lax',
+        client_details: false,
       },
       'session',
     )

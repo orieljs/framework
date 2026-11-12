@@ -60,6 +60,27 @@ export class TestCase extends BaseTestCase {
 > [!NOTE]
 > Laravel's traits are PHP traits, added with `use RefreshDatabase;`. Oriel's are objects you list in `uses`.
 
+### Running the tests on another database
+
+`TEST_DATABASE_URL` runs the tests on a PostgreSQL or MySQL database, with its driver installed, one file at a time, as they
+share it:
+
+```sh
+TEST_DATABASE_URL=postgres://oriel:secret@127.0.0.1:5432/oriel_test npm test
+```
+
+The run prints `Tests run on pgsql at 127.0.0.1:5432/oriel_test (TEST_DATABASE_URL), one file at a time.`, without the user or
+the password.
+
+> [!WARNING]
+> `RefreshDatabase` empties the database it runs on, so give the tests a database of their own. `DB_URL` and `DB_CONNECTION`
+> never count for tests, so a production address in `.env` can't reach them, and `TEST_DATABASE_URL` is refused when it
+> points at the app's own database, from `DB_URL` or from `DB_HOST`, `DB_PORT` and `DB_DATABASE`, in the environment or in
+> `.env`. `localhost`, `127.0.0.1` and `::1` count as one host.
+>
+> As a last check, `RefreshDatabase` and `DatabaseMigrations` refuse to empty the database your `.env` points at, even
+> when a `vitest.config.ts` of your own doesn't use `testingConfig()`.
+
 ## Model factories
 
 [Factories](eloquent-factories.md) make the rows a test needs:

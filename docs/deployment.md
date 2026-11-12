@@ -19,7 +19,10 @@ when requests come: see [Deploying to Vercel](#deploying-to-vercel).
 Your server needs **Node 22** or later, or **Bun 1.2** or later. On Node, your app's TypeScript runs through `tsx`,
 which every app has as a dependency; Bun runs it as it is. There is no compile step for your server code.
 
-A PostgreSQL or MySQL database needs its driver in your dependencies, `pg` or `mysql2`. SQLite needs nothing more.
+Each database and disk needs its driver in your dependencies: `better-sqlite3` for SQLite on Node (a new Node app has it,
+and Bun has SQLite built in), `pg` for PostgreSQL, `mysql2` for MySQL, `@aws-sdk/client-s3` and `@aws-sdk/s3-request-presigner`
+for an `s3` disk, `@vercel/blob` for a `blob` disk. A driver that's missing says so the first time it's used, with the
+command that installs it.
 
 ## Building your application
 
@@ -311,6 +314,8 @@ and each instance has its own, so:
 - **Files your app stores** go on the `blob` disk, a Vercel Blob store, or an `s3` disk (see
   [The Vercel Blob driver](storage.md#the-vercel-blob-driver)): the `local` and `public` disks write into `storage`,
   which the function can't.
+- **The function carries your `dependencies`**, so list `pg` (or `mysql2`) and `@vercel/blob` there, and move
+  `better-sqlite3` to `devDependencies` when your tests use it: then the function holds only the drivers it uses.
 - **No queue worker runs.** With `QUEUE_CONNECTION=sync`, a job runs during the request that dispatches it. Your
   scheduled tasks run through Vercel Cron (see [Scheduled tasks](#scheduled-tasks)).
 - **Inertia pages render in the browser**, as they do when no SSR server answers: the SSR server doesn't run on
@@ -343,7 +348,9 @@ environment variables (a long random string): Vercel sends it with every call, a
 so nobody else can run your tasks.
 
 Each call runs every task that fell due since the previous call, once, however often it fell due in between: a task
-scheduled every five minutes runs once a day, and a task at 04:00 runs at the next morning's call. `vercel:build` names
+scheduled every five minutes runs once a day, and a task at 04:00 runs at the next morning's call. The first call after
+a deploy, with no earlier call recorded, covers one full period of the cron back, as every later call does: for a daily
+cron, from the day before's run time. So a task due just before you deploy still runs. `vercel:build` names
 the tasks due more often than the cron. Vercel's Hobby plan runs a cron at most once a day, sometime within the hour
 you chose; a paid plan can call more often:
 

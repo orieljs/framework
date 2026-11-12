@@ -1,7 +1,9 @@
 import { createHash } from 'node:crypto'
 import {
   CookieJar,
+  Encrypter,
   EventDispatcher,
+  Hasher,
   HttpRequest,
   Session,
   type Authenticatable,
@@ -13,7 +15,10 @@ import {
 } from '@orieljs/contracts'
 import { BindingResolutionError } from '@orieljs/container'
 import { Str } from '@orieljs/support'
-import { Attempting, Failed, Login, Logout, Validated } from '../events'
+import { equals } from '../equals'
+import { InvalidPasswordError } from '../errors'
+import { Attempting, CurrentDeviceLogout, Failed, Login, Logout, OtherDeviceLogout, Validated } from '../events'
+import { matchesSessionPasswordHash, passwordHashKey, sessionPasswordHash } from '../passwordHash'
 
 export interface SessionGuardOptions {
   /** Minutes the remember-me cookie lasts (default 576000, five years). */
@@ -129,15 +134,80 @@ export class SessionGuard implements StatefulGuard {
   /** Forgets the user, the session key and the remember cookie, and cycles the remember token. */
   async logout(): Promise<void> {
     const user = await this.user()
-    this.#session()?.forget(this.getName())
-    const jar = this.#jar()
-    if (jar !== undefined && this.#request()?.cookie(this.getRecallerName()) !== undefined) {
-      jar.queue(jar.forget(this.getRecallerName()))
-    }
+    this.#forget()
     if (user !== undefined && user.getRememberToken() !== undefined) await this.#cycleRememberToken(user)
     await this.#dispatch(new Logout(this.name, user))
-    this.#user = undefined
-    this.#loggedOut = true
+    this.#signedOut()
+  }
+
+  /** Logs out here only: the remember token isn't cycled, so the user's other remembered devices keep working. */
+  async logoutCurrentDevice(): Promise<void> {
+    const user = await this.user()
+    this.#forget()
+    await this.#dispatch(new CurrentDeviceLogout(this.name, user))
+    this.#signedOut()
+  }
+
+  /**
+   * Ends the user's other sessions, on their next request through `auth.session`, by rehashing the password they gave.
+   * This session stays signed in, and so does this device's remember cookie. Undefined for a guest.
+   */
+  async logoutOtherDevices(password: string): Promise<Authenticatable | undefined> {
+    const user = await this.user()
+    if (user === undefined) return undefined
+    if (!(await this.container.make(Hasher).check(password, user.getAuthPassword()))) throw new InvalidPasswordError()
+    const provider = this.provider as { rehashPasswordIfRequired?(u: Authenticatable, c: Credentials, force?: boolean): Promise<void> }
+    if (provider.rehashPasswordIfRequired === undefined) throw new Error(`The [${this.name}] guard's user provider can't rehash a password.`)
+    await provider.rehashPasswordIfRequired(user, { password }, true)
+    this.keepPasswordHash()
+    const recaller = this.getRecallerName()
+    const mine = (value: string | undefined) => value?.split('|')[0] === String(user.getAuthIdentifier())
+    const remembered = mine(this.#request()?.cookie(recaller)) || this.#jar()?.queued().some((cookie) => cookie.name === recaller && mine(cookie.value)) === true
+    if (remembered) this.#queueRecallerCookie(user)
+    await this.#dispatch(new OtherDeviceLogout(this.name, user))
+    return user
+  }
+
+  /** @internal Whether this request has a session: a cached page's route leaves StartSession out. */
+  hasStartedSession(): boolean {
+    const session = this.#session() as (Session & { isStarted?(): boolean }) | undefined
+    return session !== undefined && (session.isStarted?.() ?? true)
+  }
+
+  /**
+   * @internal For `auth.session`: whether the signed-in user's password is the one this session and this device's remember
+   * cookie were made with. A session with no stored hash stores one and carries on.
+   */
+  passwordHashMatches(): boolean {
+    const user = this.#user
+    if (user === undefined) return true
+    if (this.#viaRemember) {
+      const remembered = this.#request()?.cookie(this.getRecallerName())?.split('|')[2]
+      if (remembered === undefined || !equals(user.getAuthPassword(), remembered)) return false
+    }
+    const stored = this.#session()?.get<string>(passwordHashKey(this.name))
+    if (stored === undefined) {
+      this.keepPasswordHash()
+      return true
+    }
+    return matchesSessionPasswordHash(user.getAuthPassword(), stored, this.#encryptionKeys())
+  }
+
+  /**
+   * @internal After a request: this session keeps the current password's hash, which covers a login and a new password,
+   * and `before` (the password the request began with) tells when this device's remember cookie needs the new one too.
+   */
+  keepPasswordHash(before?: string): void {
+    const user = this.#user
+    if (user === undefined) return
+    const hash = user.getAuthPassword()
+    if (hash === '') return
+    this.#session()?.put(passwordHashKey(this.name), sessionPasswordHash(hash, this.#encryptionKeys()[0]!))
+    // Only this user's own remember cookie: signing in as someone else mid-request mustn't hand the browser theirs.
+    const recaller = this.#request()?.cookie(this.getRecallerName())
+    if (before !== undefined && before !== hash && recaller?.split('|')[0] === String(user.getAuthIdentifier())) {
+      this.#queueRecallerCookie(user)
+    }
   }
 
   hasUser(): boolean {
@@ -166,6 +236,26 @@ export class SessionGuard implements StatefulGuard {
   /** The remember-me cookie name. */
   getRecallerName(): string {
     return `remember_${this.name}_${GUARD_HASH}`
+  }
+
+  /** Forgets the session key and, when this request had one, the remember cookie. */
+  #forget(): void {
+    this.#session()?.forget(this.getName())
+    const jar = this.#jar()
+    if (jar !== undefined && this.#request()?.cookie(this.getRecallerName()) !== undefined) {
+      jar.queue(jar.forget(this.getRecallerName()))
+    }
+  }
+
+  #signedOut(): void {
+    this.#user = undefined
+    this.#loggedOut = true
+  }
+
+  /** The app's keys, the current one first. */
+  #encryptionKeys(): Uint8Array[] {
+    const encrypter = this.container.make(Encrypter) as Encrypter & { getAllKeys?(): Uint8Array[] }
+    return encrypter.getAllKeys?.() ?? [encrypter.getKey()]
   }
 
   async #hasValidCredentials(user: Authenticatable | undefined, credentials: Credentials): Promise<boolean> {

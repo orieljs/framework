@@ -37,7 +37,8 @@ export interface ClosureCommand extends CommandContext {
 export interface ConsoleKernel {
   /** Returns the exit code. */
   handle(argv: string[]): Promise<number>
-  call(command: string, parameters?: Record<string, unknown>): Promise<number>
+  /** `answers` answers the command's questions, in order; a question beyond them fails. */
+  call(command: string, parameters?: Record<string, unknown>, options?: { answers?: string[] }): Promise<number>
   /** Output buffered from the last call(). */
   output(): string
   all(): Record<string, Command>

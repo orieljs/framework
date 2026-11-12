@@ -88,9 +88,9 @@ export abstract class Command implements CommandContext {
     return answer === '' && defaultValue !== undefined ? defaultValue : answer
   }
 
-  /** v1 simplification: reads through the same stream as ask(), without suppressing terminal echo. */
+  /** Asks without showing what's typed, in a terminal. Unlike ask(), the answer isn't trimmed: a secret may start or end with a space. */
   async secret(question: string): Promise<string> {
-    return this.ask(question)
+    return this.consoleInput.question(`${question}: `, { hidden: true })
   }
 
   async confirm(question: string, defaultValue = false): Promise<boolean> {

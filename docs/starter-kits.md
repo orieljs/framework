@@ -12,6 +12,10 @@ need. There is nothing to keep in sync with the kit afterwards.
 The kits sign users in with Oriel's own authentication, without a separate package such as Laravel's Fortify: the
 controllers, or the Live components, are in your app.
 
+A new password ends the user's other sessions, while the session that changed it stays signed in: the kits add the
+[`auth.session` middleware](authentication.md#invalidating-sessions-on-other-devices) to the `web` group. An app made before
+alpha.14 adds it with one line in `bootstrap/app.ts`, and nobody is signed out by doing so.
+
 ## Creating an application using a starter kit
 
 The installer asks which kit you want, or takes it as an option (see
