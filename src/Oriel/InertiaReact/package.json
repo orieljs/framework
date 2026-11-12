@@ -1,6 +1,6 @@
 {
   "name": "@orieljs/inertia-react",
-  "version": "0.1.0-alpha.14",
+  "version": "0.1.0-alpha.15",
   "description": "The Oriel React adapter: the official Inertia React adapter with typed pages and route().",
   "type": "module",
   "license": "Apache-2.0",

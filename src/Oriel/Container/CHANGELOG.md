@@ -1,5 +1,11 @@
 # @orieljs/container
 
+## 0.1.0-alpha.15
+
+### Patch Changes
+
+- @orieljs/contracts@0.1.0-alpha.15
+
 ## 0.1.0-alpha.14
 
 ### Patch Changes

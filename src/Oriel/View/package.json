@@ -1,6 +1,6 @@
 {
   "name": "@orieljs/view",
-  "version": "0.1.0-alpha.14",
+  "version": "0.1.0-alpha.15",
   "description": "The Oriel View component.",
   "type": "module",
   "license": "Apache-2.0",

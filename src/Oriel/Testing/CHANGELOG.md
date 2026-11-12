@@ -1,5 +1,15 @@
 # @orieljs/testing
 
+## 0.1.0-alpha.15
+
+### Patch Changes
+
+- @orieljs/container@0.1.0-alpha.15
+  - @orieljs/contracts@0.1.0-alpha.15
+  - @orieljs/foundation@0.1.0-alpha.15
+  - @orieljs/http@0.1.0-alpha.15
+  - @orieljs/support@0.1.0-alpha.15
+
 ## 0.1.0-alpha.14
 
 ### Patch Changes
