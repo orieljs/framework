@@ -1,6 +1,6 @@
 {
   "name": "@orieljs/notifications",
-  "version": "0.1.0-alpha.13",
+  "version": "0.1.0-alpha.14",
   "description": "The Oriel Notifications component.",
   "type": "module",
   "license": "Apache-2.0",

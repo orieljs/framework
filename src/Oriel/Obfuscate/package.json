@@ -1,6 +1,6 @@
 {
   "name": "@orieljs/obfuscate",
-  "version": "0.1.0-alpha.13",
+  "version": "0.1.0-alpha.14",
   "description": "Scramble class names in an Oriel app's production build: short, meaningless names in its CSS, HTML and browser code.",
   "type": "module",
   "license": "Apache-2.0",

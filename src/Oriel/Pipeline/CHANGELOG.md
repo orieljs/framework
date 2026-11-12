@@ -1,5 +1,12 @@
 # @orieljs/pipeline
 
+## 0.1.0-alpha.14
+
+### Patch Changes
+
+- @orieljs/container@0.1.0-alpha.14
+  - @orieljs/contracts@0.1.0-alpha.14
+
 ## 0.1.0-alpha.13
 
 ### Patch Changes
