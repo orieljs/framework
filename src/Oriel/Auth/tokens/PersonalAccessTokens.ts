@@ -117,7 +117,9 @@ export class TokenRepository {
     }
     const id = plainText.slice(0, separator)
     const secret = plainText.slice(separator + 1)
-    if (id === '' || secret === '') return undefined
+    // The id is the table's integer key: anything else, or a number past a bigint, is nobody's token, and PostgreSQL would
+    // reject it as a bigint.
+    if (!/^\d{1,18}$/.test(id) || secret === '') return undefined
     const row = await this.#query().where('id', id).first()
     if (row === undefined || typeof row.token !== 'string' || !equals(row.token, sha256(secret))) return undefined
     return new PersonalAccessToken(row, this)

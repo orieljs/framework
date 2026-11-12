@@ -91,12 +91,7 @@ export class SessionGuard implements StatefulGuard {
     const user = await this.provider.retrieveByCredentials(credentials)
     this.#lastAttempted = user
     if (user !== undefined && (await this.#hasValidCredentials(user, credentials))) {
-      if (this.options.rehashOnLogin !== false) {
-        await (this.provider as { rehashPasswordIfRequired?(u: Authenticatable, c: Credentials): Promise<void> }).rehashPasswordIfRequired?.(
-          user,
-          credentials,
-        )
-      }
+      await this.rehashIfRequired(user, credentials)
       await this.login(user, remember)
       return true
     }
@@ -208,6 +203,31 @@ export class SessionGuard implements StatefulGuard {
     if (before !== undefined && before !== hash && recaller?.split('|')[0] === String(user.getAuthIdentifier())) {
       this.#queueRecallerCookie(user)
     }
+  }
+
+  /**
+   * @internal After the password checked out: rehash it when the hasher's settings changed (hashing.rehash_on_login).
+   * attempt() and the two-factor sign-in both call it.
+   */
+  async rehashIfRequired(user: Authenticatable, credentials: Credentials): Promise<void> {
+    if (this.options.rehashOnLogin === false) return
+    await (this.provider as { rehashPasswordIfRequired?(u: Authenticatable, c: Credentials): Promise<void> }).rehashPasswordIfRequired?.(user, credentials)
+  }
+
+  /**
+   * @internal A saved model that is this guard's user (same class and key) with a different password becomes the user,
+   * so a password saved on a freshly loaded instance, not on request().user(), is the one this session keeps.
+   */
+  takeSavedUser(model: unknown): void {
+    const user = this.#user
+    if (user === undefined || model === user || typeof model !== 'object' || model === null) return
+    if (model.constructor !== user.constructor) return
+    const saved = model as Authenticatable & { getAuthPasswordName?(): string; wasChanged?(...keys: string[]): boolean }
+    if (String(saved.getAuthIdentifier()) !== String(user.getAuthIdentifier())) return
+    // Only a save that wrote a new password: a partly loaded instance saved for another column must not stand in.
+    if (saved.wasChanged?.(saved.getAuthPasswordName?.() ?? 'password') !== true) return
+    const hash = saved.getAuthPassword()
+    if (hash !== '' && hash !== user.getAuthPassword()) this.#user = saved
   }
 
   hasUser(): boolean {

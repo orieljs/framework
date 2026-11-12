@@ -63,7 +63,7 @@ describe('the files', () => {
     expect(pkg.name).toBe('blog')
     expect(pkg.packageManager).toBeUndefined()
     expect(pkg.allowScripts).toEqual({ esbuild: true, 'better-sqlite3': false })
-    expect(pkg.dependencies['@orieljs/framework']).toBe('^9.9.9')
+    expect(pkg.dependencies['@orieljs/framework']).toBe('9.9.9')
     const env = readFileSync(join(o.dir, '.env'), 'utf8')
     expect(env).toMatch(/^APP_NAME=blog$/m)
     expect(env).toMatch(/^APP_KEY=$/m)

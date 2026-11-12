@@ -9,6 +9,7 @@ import {
 } from '@orieljs/contracts'
 import { CallQueuedHandler } from '../CallQueuedHandler'
 import { createPayload, restoreJob, type QueueJobPayload } from '../payload'
+import { ensureAppClasses } from '../console/discoverJobs'
 import { BATCH_CALLBACK, setSymbolValue } from '../symbols'
 import { Batch, type StoredBatchOptions } from './Batch'
 
@@ -47,6 +48,7 @@ export class DatabaseBatchRepository implements BatchRepository {
 
   async store(options: PendingBatchOptions): Promise<Batch> {
     const id = randomUUID()
+    await ensureAppClasses(this.container)
     const registry = this.container.make(ClassRegistry)
     const payloads = (jobs: Job[]): QueueJobPayload[] => jobs.map((job) => createPayload(job, registry))
     const stored: StoredBatchOptions = {
@@ -147,7 +149,7 @@ export class DatabaseBatchRepository implements BatchRepository {
       const job = await restoreJob(payload, registry)
       ;(job as { batchId?: string }).batchId = batch.id
       setSymbolValue(job, BATCH_CALLBACK, true)
-      await this.handler.dispatchCallback(job)
+      await this.handler.dispatchCallback(job, { connection: batch.options.connection, queue: batch.options.queue })
     }
   }
 

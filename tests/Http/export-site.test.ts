@@ -56,6 +56,21 @@ async function run(files: Record<string, string>, options: Partial<ExportOptions
 }
 
 describe('exportSite', () => {
+  test('leaves index.ts and dotfiles out and keeps .well-known/', async () => {
+    const { output } = await run({
+      ...SITE,
+      'public/index.ts': 'entry source\n',
+      'public/.htaccess': 'deny\n',
+      'public/.well-known/security.txt': 'Contact: x\n',
+      'public/.nojekyll': '',
+    })
+    expect(existsSync(join(output, 'index.ts'))).toBe(false)
+    expect(existsSync(join(output, '.htaccess'))).toBe(false)
+    // GitHub Pages hides files starting with _ (Vite's _plugin-vue_export-helper chunk) without it.
+    expect(existsSync(join(output, '.nojekyll'))).toBe(true)
+    expect(readFileSync(join(output, '.well-known/security.txt'), 'utf8')).toBe('Contact: x\n')
+  })
+
   test('exports every page found from /, and the paths it is given', async () => {
     const { output, result, read } = await run(SITE, { paths: ['/feed.xml'] })
     for (const file of ['index.html', 'about.html', 'docs/a.html', 'docs/b.html', 'feed.xml']) expect(existsSync(join(output, file)), file).toBe(true)

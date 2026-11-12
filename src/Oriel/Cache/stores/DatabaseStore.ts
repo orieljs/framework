@@ -1,4 +1,4 @@
-import type { DatabaseConnection } from '@orieljs/contracts'
+import type { DatabaseConnection, QueryBuilder } from '@orieljs/contracts'
 import { insertOrTakeOver } from '../insertOrTakeOver'
 import { deserialize, roundTrip, serialize } from '../serialize'
 import type { Store } from '../Store'
@@ -115,9 +115,21 @@ export class DatabaseStore implements Store {
     return deleted > 0
   }
 
+  /**
+   * Deletes this store's keys: those starting with its prefix (every row without one). The prefix's `%` and `_` are
+   * escaped, so another app's keys in the same table, `appXcache_…` beside `app_cache_…`, stay.
+   */
   async flush(): Promise<boolean> {
-    if (this.keyPrefix) await this.connection.table(this.table).where('key', 'like', `${this.keyPrefix}%`).delete()
-    else await this.connection.table(this.table).delete()
+    if (!this.keyPrefix) {
+      await this.connection.table(this.table).delete()
+      return true
+    }
+    // `!` escapes the same way on every driver (SQLite has no default LIKE escape); `key` is reserved in MySQL.
+    const column = this.connection.getDriverName() === 'mysql' ? '`key`' : '"key"'
+    const pattern = `${this.keyPrefix.replace(/[!%_]/g, (character) => `!${character}`)}%`
+    // The contract's builder has no whereRaw(); Oriel's own builder, which every connection's table() returns, does.
+    const query = this.connection.table(this.table) as QueryBuilder & { whereRaw(sql: string, bindings: readonly unknown[]): QueryBuilder }
+    await query.whereRaw(`${column} like ? escape '!'`, [pattern]).delete()
     return true
   }
 }

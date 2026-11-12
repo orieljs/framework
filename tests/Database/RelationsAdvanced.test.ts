@@ -208,6 +208,26 @@ describeEachDriver('advanced relations', (driver, config) => {
     expect(tags.all().map((tag) => tag.getRelation('posts').count())).toEqual([1, 2, 0])
   })
 
+  test('limit in an eager-load constraint limits each parent', async () => {
+    for (const parent of [post, other]) {
+      for (const body of ['first', 'second']) await parent.comments().create({ body: `${parent.title} ${body}` })
+    }
+    const bodies = (posts: Collection<Post>) => posts.all().map((p) => (p.getRelation('comments') as Collection<Comment>).all().map((c) => c.body))
+    const latest = await Post.with({ comments: (q) => q.latest('id').limit(1) }).orderBy('id').get()
+    expect(bodies(latest)).toEqual([['Hello second'], ['Other second']])
+    expect(Object.keys((latest.first()!.getRelation('comments') as Collection<Comment>).first()!.getAttributes())).not.toContain('oriel_row')
+    const skipped = await Post.with({ comments: (q) => q.latest('id').offset(1).limit(1) }).orderBy('id').get()
+    expect(bodies(skipped)).toEqual([['Hello first'], ['Other first']])
+  })
+
+  test('limit in an eager-load constraint limits each parent of a belongsToMany', async () => {
+    await post.tags().attach([php.id, js.id])
+    await other.tags().attach([js.id, sql.id])
+    const posts = await Post.with({ tags: (q) => q.orderBy('adv_tags.name').limit(1) }).orderBy('id').get()
+    expect(posts.all().map((p) => names(p.getRelation('tags')))).toEqual([['js'], ['js']])
+    expect(posts.all().map((p) => p.getRelation('tags').first()!.pivot!.getAttribute('post_id'))).toEqual([post.id, other.id])
+  })
+
   test('hasManyThrough: query, eager load, counts; trashed intermediate rows are skipped', async () => {
     const france = await Country.create({ name: 'France' })
     const spain = await Country.create({ name: 'Spain' })

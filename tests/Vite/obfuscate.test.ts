@@ -115,6 +115,60 @@ describe('obfuscate: true', () => {
     expect(printed).not.toContain('js-hook other')
   }, 60_000)
 
+  /** Writes a file under the app's root, its folders included. */
+  const put = (path: string, contents: string) => {
+    mkdirSync(join(root, path, '..'), { recursive: true })
+    writeFileSync(join(root, path), contents)
+  }
+  const unseen = (printed: string[]) => printed.join('\n').split('\n').filter((line) => line.startsWith('  The class'))
+
+  test('warns about a class list in a controller string', async () => {
+    put('app/Http/Controllers/OrderController.ts', "export const show = () => ({ status: 'shipped', statusClass: 'flex items-center' })\n")
+    expect(unseen(await viteBuild(true))).toEqual([
+      '  The class "flex" in app/Http/Controllers/OrderController.ts:1 is renamed in the CSS but not there. Add it to obfuscate.keep in vite.config.ts.',
+      '  The class "items-center" in app/Http/Controllers/OrderController.ts:1 is renamed in the CSS but not there. Add it to obfuscate.keep in vite.config.ts.',
+    ])
+  }, 60_000)
+
+  test('warns about a class in an inline view script', async () => {
+    put('resources/views/layout.tsx', "export default () => <html><body><script>{`\ndocument.body.classList.add('items-center')\n`}</script></body></html>\n")
+    expect(unseen(await viteBuild(true))).toEqual([
+      '  The class "items-center" in resources/views/layout.tsx:2 is renamed in the CSS but not there. Add it to obfuscate.keep in vite.config.ts.',
+    ])
+  }, 60_000)
+
+  test('warns about a class a view builds from pieces in x-bind:class', async () => {
+    put('resources/views/menu.tsx', 'export default () => <div x-bind:class="`items-${align} flex`">menu</div>\n')
+    put('app/Live/Badge.tsx', 'export default () => <span x-bind:class="`other-${tone}`">!</span>\n')
+    expect(unseen(await viteBuild(true))).toEqual([
+      '  The classes built from "items-${…}" in resources/views/menu.tsx:1 can\'t be renamed. Add the ones it makes to obfuscate.keep in vite.config.ts.',
+    ])
+  }, 60_000)
+
+  test('says nothing for a class in keep', async () => {
+    put('app/Http/Controllers/OrderController.ts', "export const look = 'items-center'\n")
+    expect(unseen(await viteBuild({ keep: ['items-center'] }))).toEqual([])
+  }, 60_000)
+
+  test('says nothing for single common words outside class context, view markup, or Live components', async () => {
+    put('app/Models/Layout.ts', "export const display = 'flex'\nexport const routes = { home: '/', name: 'items' }\n")
+    put('app/Live/Counter.tsx', "export default () => <div class=\"flex items-center\">0</div>\n")
+    put('resources/views/welcome.tsx', "export default () => <main class=\"flex items-center\">Hi</main>\n")
+    expect(unseen(await viteBuild(true))).toEqual([])
+  }, 60_000)
+
+  test('says nothing in the SSR build or the dev server', async () => {
+    put('app/Http/Controllers/OrderController.ts', "export const look = 'flex items-center'\n")
+    await viteBuild(true)
+    expect(unseen(await viteBuild(true, true))).toEqual([])
+    const warnings: string[] = []
+    const logger = createLogger('warn')
+    logger.warn = (message) => void warnings.push(message)
+    const server = await createServer({ root, configFile: false, customLogger: logger, server: { port: 0 }, plugins: [oriel(pluginOptions(true))] })
+    await server.close()
+    expect(unseen(warnings)).toEqual([])
+  }, 60_000)
+
   test('the SSR build lists nothing: Oriel renames the classes in the HTML the server sends', async () => {
     writeFileSync(join(root, 'resources/js/ssr.js'), "export const look = 'flex items-center'\nexport function render(v) { return { className: `btn-${v}` } }\n")
     await viteBuild(true)

@@ -128,7 +128,7 @@ export function fillVersions(manifest: Manifest, catalog: Readonly<Record<string
       if (spec === 'catalog:') {
         const pinned = catalog[name]
         if (pinned === undefined) throw new ComposeError(`"${name}" is written "catalog:" but the monorepo root does not pin it.`)
-        if (pinned.startsWith('workspace:')) throw new ComposeError(`"${name}" is a workspace package: write "^{{version}}" instead of "catalog:".`)
+        if (pinned.startsWith('workspace:')) throw new ComposeError(`"${name}" is a workspace package: write "{{version}}" instead of "catalog:".`)
         return [name, pinned]
       }
       return [name, spec.replaceAll('{{version}}', version)]

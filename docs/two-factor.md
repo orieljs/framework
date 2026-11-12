@@ -57,8 +57,9 @@ A user is asked only by a method open to them: email, or an app they have set up
 hasn't set up an app has no method open, so their password alone signs them in, as in Fortify, where two-factor is each
 user's choice. Keep `'email'` in `methods` to ask every user for a second factor.
 
-The secret and the recovery codes are encrypted with your app key; emailed codes are kept hashed, in the cache, so the
-cache must be shared by your servers (`database` or `redis`, as on Vercel).
+The secret and the recovery codes are encrypted with your app key; emailed codes are kept hashed, in the cache, and so
+is the count of wrong codes, so the cache must be shared by your servers (`database` or `redis`, as on Vercel). With
+`file` or `array` on several servers, each one would count on its own.
 
 ## Signing in
 
@@ -103,7 +104,7 @@ Route.middleware('two-factor.challenge').group(() => {
       return redirect().intended('dashboard')
     }
     return back().withErrors({ code: 'That code is not right.' })
-  })
+  }).middleware('throttle:5,1')
 
   Route.post('/two-factor-challenge/email', async () => {
     await TwoFactor.useMethod('email')

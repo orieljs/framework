@@ -16,6 +16,7 @@ declare module '../app/Models/Article' {
       created_at: Date | null
       updated_at: Date | null
     }
+    $hidden?: 'meta'
     id: number
     title: string
     body: string | null

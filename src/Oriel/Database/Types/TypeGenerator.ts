@@ -117,12 +117,15 @@ export class TypeGenerator {
     const members = attributes.filter(([column]) => !(column in instance))
     const extra = accessors(model).filter(([attribute]) => !columns.some((column) => column.name === attribute) && !(attribute in instance))
     const statics = scopes(model).filter(([method]) => !(method in Model))
+    // The columns toJSON() leaves out: page prop types (Inertia) don't offer them.
+    const hidden = instance.getHidden().filter((column) => columns.some(({ name: columnName }) => columnName === column))
     const lines = [
       'declare module ' + `'${this.modulePath(file!)}' {`,
       `  interface ${name} {`,
       '    $attributes?: {',
       ...attributes.map(([column, type]) => `      ${this.key(column)}: ${type}`),
       '    }',
+      ...(hidden.length ? [`    $hidden?: ${hidden.map((column) => `'${column}'`).join(' | ')}`] : []),
       ...members.map(([column, type]) => `    ${this.key(column)}: ${type}`),
       ...extra.map(([attribute, method]) => `    ${this.key(attribute)}: ReturnType<${name}['${method}']>`),
       '  }',

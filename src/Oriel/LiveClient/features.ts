@@ -149,7 +149,11 @@ export function startPolls(component: Component): void {
     const timer = window.setInterval(() => {
       if (!el.isConnected) return stop()
       if (!visible || (document.hidden && !poll.modifiers.includes('keep'))) return
-      void component.call(method, params).catch(noop)
+      // A 401 the page didn't reload for (a public page, its component needing a user) stops the poll.
+      void component.call(method, params).catch((error: unknown) => {
+        const failure = error as { status?: unknown; reloading?: unknown }
+        if (failure.status === 401 && failure.reloading === false) stop()
+      })
     }, duration(poll.modifiers, 2500))
     polls.set(el, stop)
     component.cleanups.push(stop)

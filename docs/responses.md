@@ -107,7 +107,8 @@ export class AddFrameOptions implements Middleware {
 }
 ```
 
-Oriel has no `cache.headers` middleware: set `Cache-Control` as any other header.
+Set `Cache-Control` as any other header, or let the `cache.headers` middleware set it for a route, as
+`cache.headers:public;max_age=3600;etag` ([the middleware aliases](middleware.md#middleware-aliases) list its options).
 
 ### Attaching cookies to responses
 

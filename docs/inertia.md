@@ -48,7 +48,8 @@ export class PostController extends Controller {
 
 The component's name is its path under `resources/js/pages`, without the extension: `Posts/Index` is
 `resources/js/pages/Posts/Index.tsx` (or `.vue`, `.svelte`, `.component.ts`). Models in the props reach the page as
-their JSON, so their `hidden` attributes stay on the server.
+their JSON, so their `hidden` attributes stay on the server, and the page's prop types leave them out too. A column
+made visible at run time with `makeVisible()` arrives on the page, but isn't in its types.
 
 A page with no data of its own needs no controller: `Route.inertia()` routes a URI to it.
 

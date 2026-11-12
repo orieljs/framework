@@ -5,6 +5,6 @@
     "typecheck": "node oriel route:types && tsc --noEmit && tsc -p resources/js"
   },
   "dependencies": {
-    "@orieljs/live-client": "^{{version}}"
+    "@orieljs/live-client": "{{version}}"
   }
 }

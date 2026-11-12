@@ -60,3 +60,46 @@ describe('rewriteHtml', () => {
     expect(rewriteHtml(page, {})).toBe(page)
   })
 })
+
+describe("rewriteHtml: Alpine's class bindings", () => {
+  const alpine = { ...map, block: 'g', active: 'h', 'text-red-500': 'i', 'opacity-0': 'j', 'transition-opacity': 'k' }
+
+  test('renames classes in :class and x-bind:class', () => {
+    expect(rewriteHtml(`<div class="hidden" :class="open ? 'block' : 'hidden'">`, alpine)).toBe(`<div class="c" :class="open ? 'g' : 'c'">`)
+    expect(rewriteHtml(`<a x-bind:class="{ 'active text-red-500': on, hidden: !on, unknown: on }">`, alpine)).toBe(
+      `<a x-bind:class="{ 'h i': on, c: !on, unknown: on }">`,
+    )
+  })
+
+  test('reads and writes the entities a rendered view puts in the attribute', () => {
+    expect(rewriteHtml('<div :class="open ? &#039;block&#039; : &#039;hidden&#039;">', alpine)).toBe(
+      '<div :class="open ? &#039;g&#039; : &#039;c&#039;">',
+    )
+  })
+
+  test('renames the class lists in x-transition attributes', () => {
+    const html = '<div x-transition:enter="transition-opacity" x-transition:enter-start="opacity-0" x-transition:leave-end="opacity-0 x">'
+    expect(rewriteHtml(html, alpine)).toBe('<div x-transition:enter="k" x-transition:enter-start="j" x-transition:leave-end="j x">')
+  })
+
+  test('leaves other Alpine attributes alone', () => {
+    const html = `<div x-data="{ type: 'hidden', open: false }" x-show="open" @click="open = !open">`
+    expect(rewriteHtml(html, alpine)).toBe(html)
+  })
+
+  test('a template literal in :class: whole words and the strings inside ${} are renamed, a piece glued to ${} is not', () => {
+    expect(rewriteHtml('<div :class="`btn-${size} hidden`">', alpine)).toBe('<div :class="`btn-${size} c`">')
+    expect(rewriteHtml(`<div :class="\`flex \${open ? 'block' : ''} x\`">`, alpine)).toBe(`<div :class="\`a \${open ? 'g' : ''} x\`">`)
+    expect(rewriteHtml(`<div :class="\`\${on ? 'active' : 'hidden'}\`">`, alpine)).toBe(`<div :class="\`\${on ? 'h' : 'c'}\`">`)
+  })
+
+  test('a call in :class is left as it is', () => {
+    const html = '<div x-bind:class="classesFor(item)">'
+    expect(rewriteHtml(html, alpine)).toBe(html)
+  })
+
+  test('a string compared in the expression is not a class', () => {
+    expect(rewriteHtml(`<div :class="tab === 'hidden' ? 'block' : 'hidden'">`, alpine)).toBe(`<div :class="tab === 'hidden' ? 'g' : 'c'">`)
+    expect(rewriteHtml(`<div :class="{ block: 'hidden' !== tab }">`, alpine)).toBe(`<div :class="{ g: 'hidden' !== tab }">`)
+  })
+})

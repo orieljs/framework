@@ -23,6 +23,7 @@ export default {
       transport: 'smtp',
       host: env('MAIL_HOST', '127.0.0.1'),
       port: Number(env('MAIL_PORT', 2525)),
+      encryption: env('MAIL_ENCRYPTION'),
       username: env('MAIL_USERNAME'),
       password: env('MAIL_PASSWORD'),
     },
@@ -37,8 +38,9 @@ export default {
 Oriel has four transports:
 
 - `smtp` sends the mail to an SMTP server: `host`, `port`, and `username` and `password` when the server asks for
-  them. Add `encryption: 'ssl'` for a server that speaks TLS from the start (usually port 465), or
-  `encryption: 'tls'` to require STARTTLS.
+  them. On port 465 it speaks TLS from the start, and elsewhere it uses STARTTLS when the server offers it, with no
+  setting. `encryption` (`MAIL_ENCRYPTION`) overrides that: `'ssl'` for TLS from the start on another port, `'tls'` to
+  refuse a server that doesn't offer STARTTLS.
 - `log` writes each mail to your log, through the channel `channel` names, or your default channel.
 - `array` keeps the mails in memory, in the app's process, and sends nothing.
 - `failover` tries the mailers of its `mailers` list in turn (see [Failover configuration](#failover-configuration)).

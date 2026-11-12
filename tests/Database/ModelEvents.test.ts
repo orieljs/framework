@@ -31,6 +31,7 @@ beforeAll(async () => {
     table.id()
     table.string('title')
     table.string('slug').nullable()
+    table.integer('views').default(0)
     table.timestamps()
   })
 })
@@ -82,6 +83,30 @@ describe('model events', () => {
     EventPost.deleting(() => false)
     expect(await post.delete()).toBe(false)
     expect(await EventPost.count()).toBe(1)
+  })
+
+  test('increment fires updating and updated', async () => {
+    const post = await EventPost.create({ title: 'Counted' })
+    events.fired.length = 0
+    await post.increment('views', 2)
+    expect(fired()).toEqual(['updating', 'updated'])
+    expect(post.getAttribute('views')).toBe(2)
+    expect(post.wasChanged('views')).toBe(true)
+  })
+
+  test('decrement fires them too', async () => {
+    const post = await EventPost.create({ title: 'Counted' })
+    events.fired.length = 0
+    await post.decrement('views')
+    expect(fired()).toEqual(['updating', 'updated'])
+    expect(await t.db.table('ev_posts').value('views')).toBe(-1)
+  })
+
+  test('an updating listener that returns false stops the increment', async () => {
+    const post = await EventPost.create({ title: 'Counted' })
+    EventPost.updating(() => false)
+    expect(await post.increment('views')).toBe(0)
+    expect(await t.db.table('ev_posts').value('views')).toBe(0)
   })
 
   test('listeners may change the model before it is written', async () => {

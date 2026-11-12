@@ -15,6 +15,8 @@ class Post extends Model {
 test('statics return typed builders and models', () => {
   expectTypeOf(Post.query()).toEqualTypeOf<ModelBuilder<typeof Post>>()
   expectTypeOf(Post.find(1)).toEqualTypeOf<Promise<Post | undefined>>()
+  expectTypeOf(Post.find([1, 2])).toEqualTypeOf<Promise<EloquentCollection<Post>>>()
+  expectTypeOf(Post.query().find([1])).toEqualTypeOf<Promise<EloquentCollection<Post>>>()
   expectTypeOf(Post.findOrFail(1)).toEqualTypeOf<Promise<Post>>()
   expectTypeOf(Post.findOrFail([1, 2])).toEqualTypeOf<Promise<EloquentCollection<Post>>>()
   expectTypeOf(Post.create({ title: 'x' })).toEqualTypeOf<Promise<Post>>()

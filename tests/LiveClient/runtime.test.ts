@@ -154,6 +154,41 @@ describe('failures', () => {
     vi.restoreAllMocks()
   })
 
+  test('a poll answered 401 reloads the page once, then stops instead of reloading in a loop', async () => {
+    window.sessionStorage.clear()
+    await open('/poll')
+    const reload = vi.spyOn(window.location, 'reload').mockImplementation(() => undefined)
+    const fetch = vi.spyOn(window, 'fetch').mockImplementation(async () => new Response('{"message":"Unauthenticated."}', { status: 401 }) as never)
+    // The first 401 reloads; the page that loads again (a public page) polls into another 401, which must not reload.
+    await vi.waitFor(() => expect(fetch.mock.calls.length).toBeGreaterThanOrEqual(2), { timeout: 2000 })
+    await Live.settled()
+    const calls = fetch.mock.calls.length
+    await new Promise((resolve) => setTimeout(resolve, 400))
+    expect(reload).toHaveBeenCalledOnce()
+    expect(fetch.mock.calls.length).toBe(calls)
+    vi.restoreAllMocks()
+    window.sessionStorage.clear()
+  })
+
+  test('a poll slower than ten seconds still reloads only once', async () => {
+    window.sessionStorage.setItem('oriel:live:401-reload', String(Date.now() - 15_000))
+    await open('/poll')
+    const reload = vi.spyOn(window.location, 'reload').mockImplementation(() => undefined)
+    const fetch = vi.spyOn(window, 'fetch').mockImplementation(async () => new Response('{"message":"Unauthenticated."}', { status: 401 }) as never)
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalled(), { timeout: 2000 })
+    await Live.settled()
+    expect(reload).not.toHaveBeenCalled()
+    vi.restoreAllMocks()
+    window.sessionStorage.clear()
+  })
+
+  test('a Live response that succeeds forgets an earlier 401 reload', async () => {
+    window.sessionStorage.setItem('oriel:live:401-reload', String(Date.now()))
+    await open('/counter')
+    await click('#inc')
+    expect(window.sessionStorage.getItem('oriel:live:401-reload')).toBeNull()
+  })
+
   test("a redirect from the page route's middleware is followed", async () => {
     await open('/counter')
     const href = vi.spyOn(window.location, 'href', 'set').mockImplementation(() => undefined)

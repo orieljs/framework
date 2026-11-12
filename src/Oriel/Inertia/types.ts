@@ -65,8 +65,14 @@ export type SerializedObject<T> = Simplify<
   }
 >
 
-/** A model's generated column types (types/models.d.ts declares `$attributes`), or never for anything else. */
-type ModelAttributes<T> = T extends { $attributes?: infer A } ? (unknown extends A ? never : NonNullable<A>) : never
+/**
+ * A model's generated column types (types/models.d.ts declares `$attributes`) without its hidden ones (`$hidden`, which
+ * toJSON() leaves out), or never for anything else.
+ */
+type ModelAttributes<T> = T extends { $attributes?: infer A } ? (unknown extends A ? never : Omit<NonNullable<A>, ModelHidden<T>>) : never
+
+/** The names of a model's hidden columns, from types/models.d.ts. */
+type ModelHidden<T> = T extends { $hidden?: infer H } ? (unknown extends H ? never : Extract<NonNullable<H>, string>) : never
 
 /** What a prop value looks like on the page. */
 export type Serialized<T> = T extends string | number | boolean | null

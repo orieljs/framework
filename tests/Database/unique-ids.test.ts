@@ -92,6 +92,13 @@ describeEachDriver('unique string ids', (driver, config) => {
     expect((await UniqueIdPost.query().find(post.getKey()))?.getAttribute('title')).toBe('Hello')
   })
 
+  test('find() with an array looks the ids up, skipping malformed ones', async () => {
+    const first = await UniqueIdPost.create({ title: 'One' })
+    const second = await UniqueIdPost.create({ title: 'Two' })
+    const found = await UniqueIdPost.find([first.getKey(), second.getKey(), 'not-a-uuid'])
+    expect(found.all().map((post) => post.getAttribute('title')).sort()).toEqual(['One', 'Two'])
+  })
+
   test('a key given on create() is kept', async () => {
     const id = '0199d0a8-6f6b-7c4e-9a52-3e1f7d9c2b10'
     const post = await UniqueIdPost.create({ id, title: 'Given' })

@@ -17,7 +17,7 @@ test('authenticated users can visit the dashboard', async () => {
     .assertOk()
     .assertViewIs('dashboard')
     .assertSee('Welcome back, Ann')
-    .assertSee('<span class="max-sm:sr-only">Ann</span>', false)
+    .assertSee('<span class="max-sm:sr-only" data-user="first-name">Ann</span>', false)
     .assertSee('<a class="nav-link" href="/dashboard" aria-current="page" o:navigate>', false)
     .assertSee('<a class="nav-link" href="/settings/profile" o:navigate>', false)
 })

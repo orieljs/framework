@@ -10,6 +10,9 @@ import { Paginator } from '../Pagination/Paginator'
 import { Expression } from './Expression'
 import { Grammar } from './Grammar'
 
+/** The row number column limitPerGroup() adds; it never reaches the rows a query returns. */
+export const GROUP_ROW = 'oriel_row'
+
 export type WhereBoolean = 'and' | 'or'
 export type Direction = 'asc' | 'desc'
 export type ColumnRef = string | Expression
@@ -121,6 +124,8 @@ export class Builder<T = Row> implements QueryBuilder<T> {
   orders: Order[] = []
   limitValue: number | undefined
   offsetValue: number | undefined
+  /** A limit and offset per value of `column` (each parent of an eager load), compiled as a window (limitPerGroup()). */
+  groupLimit: { column: string; limit: number | undefined; offset: number | undefined } | undefined
   lockMode: 'update' | 'share' | undefined
 
   constructor(
@@ -512,7 +517,21 @@ export class Builder<T = Row> implements QueryBuilder<T> {
 
   /** The raw rows, without a Collection around them. */
   async runSelect(): Promise<T[]> {
-    return (await this.connection.execute<T>(this.grammar.compileSelect(this))).rows
+    const rows = (await this.connection.execute<T>(this.grammar.compileSelect(this))).rows
+    if (this.groupLimit) for (const row of rows) delete (row as Row)[GROUP_ROW]
+    return rows
+  }
+
+  /**
+   * @internal Eager loading (Laravel 11's groupLimit()): the limit and offset set so far apply to each value of `column`,
+   * the parent's key, instead of to the whole query. Compiled as row_number() over (partition by …).
+   */
+  limitPerGroup(column: string): this {
+    if (this.limitValue === undefined && this.offsetValue === undefined) return this
+    this.groupLimit = { column, limit: this.limitValue, offset: this.offsetValue }
+    this.limitValue = undefined
+    this.offsetValue = undefined
+    return this
   }
 
   async first(): Promise<T | undefined> {

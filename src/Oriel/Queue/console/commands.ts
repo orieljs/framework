@@ -16,7 +16,7 @@ import { formatTimestamp } from '../failed/DatabaseFailedJobProvider'
 import { defaultListenerOptions, Listener, type ListenerOptions, type SpawnWorker } from '../Listener'
 import { optionalString, restoreJob, type QueueJobPayload } from '../payload'
 import { defaultWorkerOptions, RESTART_CACHE_KEY, Worker, type WorkerOptions } from '../Worker'
-import { discoverClasses, discoverJobs, WORKER_DISCOVERY_DIRECTORIES } from './discoverJobs'
+import { registerAppClasses } from './discoverJobs'
 
 export interface QueueCommandContext {
   app: Pick<Application, 'isProduction' | 'appPath' | 'basePath'>
@@ -111,8 +111,7 @@ export function registerQueueCommands(kernel: ConsoleKernel, context: QueueComma
       const connection = text(out.argument('connection')) ?? defaultConnection()
       const queue = text(out.option('queue')) ?? defaultQueue(connection)
       const registry = container.make(ClassRegistry)
-      await discoverJobs(context.app.appPath('Jobs'), registry)
-      for (const directory of WORKER_DISCOVERY_DIRECTORIES) await discoverClasses(context.app.appPath(directory), registry)
+      await registerAppClasses(context.app.appPath(), registry)
       const name = (job: QueueJob) => job.payload().displayName
       const worker = new Worker(container.make(QueueManager), container, {
         processing: (job) => out.line(`  ${localTimestamp()} ${name(job)} RUNNING`),

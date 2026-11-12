@@ -77,6 +77,17 @@ export class AuthManager implements AuthFactory {
     return this.#createUserProvider(name, true)
   }
 
+  /**
+   * @internal A model saved in the current scope (a request, a job): each session guard already resolved there takes it
+   * when it is its signed-in user with a new password, so `auth.session` keeps the hash the request saved. Resolves no
+   * guard of its own.
+   */
+  userSaved(model: unknown): void {
+    for (const guard of this.#scopes.get(this.#container())?.guards.values() ?? []) {
+      if (guard instanceof SessionGuard) guard.takeSavedUser(model)
+    }
+  }
+
   /** Forget the resolved guards of the current scope (tests). */
   forgetGuards(): void {
     this.#scopes.delete(this.#container())

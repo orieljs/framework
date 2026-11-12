@@ -2,9 +2,18 @@ import { Live } from '@orieljs/live-client'
 import { applyAppearance, getAppearance, initializeAppearance, onAppearanceChange, setAppearance, type Appearance } from './appearance'
 import { setTestsRun, testsRun } from './checklist'
 import { initializeMenus } from './menus'
+import { firstName, initials } from './names'
 
 initializeAppearance()
 initializeMenus()
+
+/** The user menu shows a new name as soon as the profile is saved (Settings/Profile dispatches profile-updated). */
+Live.on('profile-updated', ({ name }) => {
+  if (typeof name !== 'string') return
+  for (const element of document.querySelectorAll('[data-user="name"]')) element.textContent = name
+  for (const element of document.querySelectorAll('[data-user="first-name"]')) element.textContent = firstName(name)
+  for (const element of document.querySelectorAll('[data-user="initials"]')) element.textContent = initials(name)
+})
 
 /** Every Light / Dark / System switch and preview on the page shows the current choice. */
 function showAppearance(appearance: Appearance): void {

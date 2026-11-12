@@ -21,6 +21,7 @@ interface BunRuntime {
   serve(options: {
     port: number
     hostname: string
+    idleTimeout?: number
     fetch(request: Request, server: BunServer): Promise<Response>
     error(error: Error): Response
   }): BunServer
@@ -39,6 +40,8 @@ export async function serveBun(app: Application, options: ResolvedServeOptions):
   const server = bun.serve({
     port: options.port,
     hostname: options.hostname,
+    // Bun closes a connection idle for 10 seconds by default, a slow page included; 255 is the most it allows.
+    idleTimeout: 255,
     async fetch(request, current) {
       setClientAddress(request, current.requestIP(request)?.address)
       const response = await handleSafely(app, request, options.publicPath)

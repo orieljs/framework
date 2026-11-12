@@ -197,6 +197,12 @@ In your scripts, the names in class positions: `class` and `className` props, pr
 `classList`, Angular's `[class.name]`. A string anywhere else keeps its words, so `type: 'hidden'` is still a hidden
 input, and a name your CSS doesn't define keeps its name.
 
+In the HTML your views render, Oriel renames the `class` attributes, and Alpine's too: the names in a `:class` or
+`x-bind:class` expression (in its strings and as the keys of an object) and the class lists of `x-transition:enter`,
+`-start`, `-end` and their `leave` forms. In a template literal, its whole words and the strings inside each `${…}` are
+renamed. A string an expression compares, `tab === 'hidden'`, keeps its words, and so does a class a function returns.
+A class glued to a `${…}`, `` `text-${tone}` ``, can't be renamed: the build lists it, like the classes below.
+
 The build follows a class value back to its strings when they're in the same file: a variable, a list you join
 yourself, a value standing alone in a template, a function's result, a table of classes, and a memo or a ref:
 
@@ -259,6 +265,18 @@ import { oriel } from '@orieljs/vite'
 // ---cut---
 oriel({ input: ['resources/css/app.css', 'resources/js/app.ts'], obfuscate: { keep: ['btn-primary', 'btn-danger'] } })
 ```
+
+Two kinds of class names reach the browser without going through the build or the HTML Oriel renames: a class your
+server code sends as data, such as an Inertia prop (`statusClass: 'text-green-600'`), and one an inline `<script>` in a
+view adds. The production build reads your `app` and `routes` folders and your views' inline scripts for strings made of
+your CSS's class names, and lists each one with its file and line:
+
+```text
+These class names reach the browser where scrambling can't rename them:
+  The class "text-green-600" in app/Http/Controllers/OrderController.ts:14 is renamed in the CSS but not there. Add it to obfuscate.keep in vite.config.ts.
+```
+
+Add those names to `keep`, as above.
 
 `keep` is also for a class something outside the build looks for, such as a script on another site. Browser tests
 that run against a production build see the short names, so find elements by role, label or text, as Playwright

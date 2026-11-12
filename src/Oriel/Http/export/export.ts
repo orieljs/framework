@@ -1,7 +1,8 @@
 import { existsSync, lstatSync, readdirSync, statSync } from 'node:fs'
 import { cp, mkdir, mkdtemp, rename, rm, writeFile } from 'node:fs/promises'
-import { basename, dirname, join, resolve } from 'node:path'
+import { basename, dirname, join, relative, resolve } from 'node:path'
 import type { Application } from '@orieljs/contracts'
+import { isPublicAsset } from '@orieljs/support'
 import { handleSafely, terminateRequest } from '../server/types'
 import { exportFileName, sameSiteLinks, sitePath } from './paths'
 
@@ -65,7 +66,7 @@ export async function exportSite(app: Application, options: ExportOptions): Prom
   const staging = await mkdtemp(join(dirname(output), `.${basename(output)}-`))
   try {
     if (publicPath !== undefined && existsSync(publicPath)) {
-      await cp(publicPath, staging, { recursive: true, filter: (source) => basename(source) !== 'hot' && !lstatSync(source).isSymbolicLink() })
+      await cp(publicPath, staging, { recursive: true, filter: (source) => basename(source) !== 'hot' && !lstatSync(source).isSymbolicLink() && isPublicAsset(relative(publicPath, source)) })
     }
     const excluded = (path: string) => options.exclude.some((pattern) => wildcard(pattern).test(path))
     const isPublicFile = (path: string) => publicPath !== undefined && path !== '/' && isFile(join(publicPath, path))

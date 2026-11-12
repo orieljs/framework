@@ -446,6 +446,14 @@ Give `with()` an object to add conditions to a relation's query:
 const posts = await Post.with({ comments: (query) => query.where('body', 'like', '%code%') }).get()
 ```
 
+A `limit()` or `offset()` there applies to each model, as in Laravel 11: each post below gets its own three latest
+comments. It works for `hasOne`, `hasMany`, their morph forms and `belongsToMany`, with the window functions of SQLite
+3.25+, MySQL 8 and PostgreSQL.
+
+```ts
+const posts = await Post.with({ comments: (query) => query.latest().limit(3) }).get()
+```
+
 ### Lazy eager loading
 
 `load()` loads relations on a model you already have, and `loadMissing()` loads only those that aren't loaded yet:

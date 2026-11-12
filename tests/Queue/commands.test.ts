@@ -3,6 +3,7 @@ import { EventEmitter } from 'node:events'
 import { join } from 'node:path'
 import { PassThrough } from 'node:stream'
 import {
+  Application as ApplicationToken,
   CacheManager,
   ClassRegistry as ClassRegistryToken,
   ConfigRepository,
@@ -20,6 +21,7 @@ import {
   discoverClasses,
   discoverJobs,
   QueueManager,
+  registerAppClasses,
   registerQueueCommands,
   RESTART_CACHE_KEY,
   workerOptionsFrom,
@@ -73,6 +75,8 @@ class FakeKernel {
 }
 
 const fixtureApp = join(import.meta.dirname, 'fixtures/app')
+const sameNameApp = join(import.meta.dirname, 'fixtures/same-name')
+let appRoot = fixtureApp
 const ran = ((globalThis as { __orielQueueFixture?: string[] }).__orielQueueFixture ??= [])
 const log: string[] = []
 
@@ -109,6 +113,7 @@ const spawn = ((command: string, args: string[], options: SpawnOptions) => {
 beforeEach(() => {
   log.length = 0
   ran.length = 0
+  appRoot = fixtureApp
   production = false
   spawned = []
   ;({ container } = makeContainer())
@@ -128,7 +133,7 @@ beforeEach(() => {
   container.instance(QueueManagerToken, manager)
   kernel = new FakeKernel()
   const context: QueueCommandContext = {
-    app: { isProduction: () => production, appPath: (path = '') => join(fixtureApp, path), basePath: () => fixtureApp },
+    app: { isProduction: () => production, appPath: (path = '') => join(appRoot, path), basePath: () => appRoot },
     container,
     spawn,
   }
@@ -180,6 +185,76 @@ describe('discovery', () => {
     await expect(discoverClasses(join(fixtureApp, 'Mail'), registry)).rejects.toThrow(
       /register\(OrderShipped, 'Mail\.OrderShipped'\)/,
     )
+  })
+})
+
+describe('same-name app classes', () => {
+  const seen = ((globalThis as { __orielSameName?: string[] }).__orielSameName ??= [])
+
+  test('classes sharing a name are named by their folder; a unique one keeps its bare name', async () => {
+    const registry = new ClassRegistry()
+    await registerAppClasses(sameNameApp, registry)
+    const { OrderShipped: Event } = await import('./fixtures/same-name/Events/OrderShipped')
+    const { OrderShipped: Mail } = await import('./fixtures/same-name/Mail/OrderShipped')
+    expect(registry.nameOf(Event)).toBe('Events.OrderShipped')
+    expect(registry.nameOf(Mail)).toBe('Mail.OrderShipped')
+    expect(registry.has('Carry')).toBe(true)
+    expect(registry.has('OrderShipped')).toBe(false)
+  })
+
+  test('the dispatching process and the worker name a shared name the same way', async () => {
+    const { OrderShipped: Mail } = await import('./fixtures/same-name/Mail/OrderShipped')
+    const { Carry } = await import('./fixtures/same-name/Jobs/Carry')
+    appRoot = sameNameApp
+    seen.length = 0
+    container.instance(ApplicationToken, { appPath: (path = '') => join(appRoot, path) } as never)
+    await container.make(QueueManagerToken).push(new Carry(new Mail(3)))
+    const worker = new ClassRegistry()
+    await registerAppClasses(sameNameApp, worker)
+    expect(worker.nameOf(Mail)).toBe(container.make(ClassRegistryToken).nameOf(Mail))
+  })
+
+  test('queue:work starts with an event and a mailable both named OrderShipped, and each runs as itself', async () => {
+    const { OrderShipped: Event } = await import('./fixtures/same-name/Events/OrderShipped')
+    const { OrderShipped: Mail } = await import('./fixtures/same-name/Mail/OrderShipped')
+    const { Carry } = await import('./fixtures/same-name/Jobs/Carry')
+    appRoot = sameNameApp
+    seen.length = 0
+    const elsewhere = new ClassRegistry()
+    await registerAppClasses(sameNameApp, elsewhere)
+    await manager.pushRaw(createPayload(new Carry(new Event(1)), elsewhere))
+    await manager.pushRaw(createPayload(new Carry(new Mail(2)), elsewhere))
+    expect(await kernel.run('queue:work', { 'stop-when-empty': true, sleep: '0', memory: '0' })).toBe(0)
+    expect(seen).toEqual(['OrderShipped event 1', 'OrderShipped mail 2'])
+  })
+
+  test('a payload with an alpha.14 bare name still runs', async () => {
+    const elsewhere = new ClassRegistry()
+    const { SendReport } = await import('./fixtures/app/Jobs/SendReport')
+    await manager.pushRaw(createPayload(new SendReport(5), elsewhere))
+    expect(JSON.parse(JSON.stringify(elsewhere.nameOf(SendReport)))).toBe('SendReport')
+    await kernel.run('queue:work', { 'stop-when-empty': true, sleep: '0', memory: '0' })
+    expect(ran).toEqual(['report 5'])
+  })
+
+  test('a module that fails to import is skipped with a warning naming it, and dispatching goes on', async () => {
+    const { Carry } = await import('./fixtures/broken-import/Jobs/Carry')
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    container.instance(ApplicationToken, { appPath: (path = '') => join(import.meta.dirname, 'fixtures/broken-import', path) } as never)
+    await container.make(QueueManagerToken).push(new Carry({ kind: 'x', orderId: 1 }))
+    await container.make(QueueManagerToken).push(new Carry({ kind: 'x', orderId: 2 }))
+    expect(warn.mock.calls.flat().join(' ')).toContain('Notifications/NeedsKey.ts')
+    expect(container.make(ClassRegistryToken).nameOf(Carry)).toBe('Carry')
+  })
+
+  test('an explicit registration keeps its name, and its namesake keeps the bare one', async () => {
+    const { OrderShipped: Event } = await import('./fixtures/same-name/Events/OrderShipped')
+    const { OrderShipped: Mail } = await import('./fixtures/same-name/Mail/OrderShipped')
+    const registry = new ClassRegistry()
+    registry.register(Mail, 'Shop.OrderShipped')
+    await registerAppClasses(sameNameApp, registry)
+    expect(registry.nameOf(Mail)).toBe('Shop.OrderShipped')
+    expect(registry.nameOf(Event)).toBe('OrderShipped')
   })
 })
 

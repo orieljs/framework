@@ -1,7 +1,8 @@
 import { existsSync, readdirSync, statSync } from 'node:fs'
-import { join } from 'node:path'
+import { dirname, join, relative, sep } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import type { Class, ClassRegistry } from '@orieljs/contracts'
+import { Application, ClassRegistry as ClassRegistryToken, type Class, type ClassRegistry, type Container } from '@orieljs/contracts'
+import { JobSerializationError } from '../errors'
 import { classNameOf } from '../serialization'
 
 const EXTENSIONS = ['.ts', '.js', '.mts', '.mjs']
@@ -50,4 +51,79 @@ export async function discoverClasses(
 /** Registers the exported classes under `directory` that have a handle() method (app/Jobs). */
 export function discoverJobs(directory: string, registry: ClassRegistry): Promise<string[]> {
   return discoverClasses(directory, registry, isJobClass)
+}
+
+const ready = new WeakMap<ClassRegistry, Promise<void>>()
+
+/**
+ * Registers the app's classes a worker may have to restore: those exported under app/Jobs (with a handle() method) and
+ * under the WORKER_DISCOVERY_DIRECTORIES. A class keeps its bare name unless another class found there, not yet named,
+ * has it too; then each is named by its folder (`Events.OrderShipped`, `Mail.OrderShipped`, `Mail.Orders.Shipped`).
+ * A class registered explicitly keeps that name. The worker and the dispatching process both run this, so they agree.
+ */
+export function registerAppClasses(appPath: string, registry: ClassRegistry): Promise<void> {
+  const running = discover(appPath, registry)
+  ready.set(registry, running)
+  return running
+}
+
+async function discover(appPath: string, registry: ClassRegistry): Promise<void> {
+  const found: Array<{ cls: Class<unknown>; folder: string }> = []
+  const seen = new Set<Class<unknown>>()
+  for (const directory of ['Jobs', ...WORKER_DISCOVERY_DIRECTORIES]) {
+    const root = join(appPath, directory)
+    if (!existsSync(root)) continue
+    for (const file of files(root)) {
+      let module: Record<string, unknown>
+      try {
+        module = (await import(pathToFileURL(file).href)) as Record<string, unknown>
+      } catch (error) {
+        // One module that fails to load (an SDK set up at import, without its credentials) mustn't stop every dispatch:
+        // its classes can't travel in a job, the rest can.
+        console.warn(`Oriel couldn't load ${relative(appPath, file)} to name its classes for the queue: ${error instanceof Error ? error.message : String(error)}`)
+        continue
+      }
+      const folder = relative(appPath, dirname(file)).split(sep).join('.')
+      for (const exported of Object.values(module)) {
+        if (!isClass(exported) || seen.has(exported) || (directory === 'Jobs' && !isJobClass(exported))) continue
+        seen.add(exported)
+        found.push({ cls: exported, folder })
+      }
+    }
+  }
+  const unnamed = found.filter(({ cls }) => registry.nameOf(cls) === undefined)
+  const sharing = new Map<string, number>()
+  for (const { cls } of unnamed) sharing.set(cls.name, (sharing.get(cls.name) ?? 0) + 1)
+  for (const { cls, folder } of unnamed) {
+    if ((sharing.get(cls.name) ?? 0) > 1) {
+      registry.register(cls, `${folder}.${cls.name}`)
+      continue
+    }
+    try {
+      classNameOf(registry, cls)
+    } catch (error) {
+      // The bare name belongs to a class outside these folders: fall back to the folder name.
+      if (!(error instanceof JobSerializationError)) throw error
+      registry.register(cls, `${folder}.${cls.name}`)
+    }
+  }
+}
+
+/**
+ * Before a process builds its first payload: its app classes get the names a worker gives them (registerAppClasses).
+ * Runs once per registry; a container with no Application (a bare test) has no app folders to read.
+ */
+export async function ensureAppClasses(container: Container): Promise<void> {
+  const registry = container.make(ClassRegistryToken)
+  let running = ready.get(registry)
+  if (running === undefined) {
+    running = container.bound(Application) ? registerAppClasses(container.make(Application).appPath(), registry) : Promise.resolve()
+    // A discovery that failed isn't kept: the next dispatch tries again.
+    running = running.catch((error: unknown) => {
+      ready.delete(registry)
+      throw error
+    })
+    ready.set(registry, running)
+  }
+  await running
 }

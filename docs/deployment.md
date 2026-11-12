@@ -117,7 +117,9 @@ Point your container's health check at the [health route](#the-health-route), `/
 
 The server sends a file that exists in `public` before your routes run, so `public/build` and your icons need no
 other web server. The built assets, under `/build/assets/`, are sent with a year-long, immutable cache header, as
-their names change with their content. TypeScript files and dotfiles in `public` are never sent.
+their names change with their content. TypeScript files and dotfiles in `public` are never sent, by `serve()`,
+`vercel:build` or an export, except the `.well-known` folder at its top (app links, `security.txt`, domain
+verification).
 
 A web server or a CDN in front of your app can serve `public` itself; then pass `publicPath: false` to `serve()`.
 

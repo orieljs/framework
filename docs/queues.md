@@ -306,6 +306,12 @@ process manager such as systemd or Supervisor, and after each deploy run `node o
 worker to stop after its current job so the process manager starts it again on the new code
 ([Deployment](deployment.md#queue-workers) shows a Supervisor program).
 
+A queued job stores the names of the classes it carries, and the worker finds them again in `app/Jobs`, `app/Events`,
+`app/Listeners`, `app/Mail` and `app/Notifications`. A class keeps its own name, unless two classes there share it, an
+`OrderShipped` event and an `OrderShipped` mailable: then each is stored by its folder, `Events.OrderShipped` and
+`Mail.OrderShipped`. Your app and its workers find the same names, so deploy them together, and restart the workers
+when you add a class whose name another one already has.
+
 `queue:restart` leaves its signal in your default cache store, which each worker reads after every job. While the
 cache can't be read, a worker goes on working and reports the error once per outage; it sees the next signal once
 the cache is back.

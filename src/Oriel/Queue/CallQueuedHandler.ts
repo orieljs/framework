@@ -72,14 +72,21 @@ export class CallQueuedHandler {
     if (payload.batchId !== undefined && payload.batchCallback !== true && this.container.bound(BatchRepository)) {
       await this.container.make(BatchRepository).recordFailedJob(payload.batchId, payload.uuid, error)
     }
+    // The chain's connection and queue, as its links get them; the connection the chain was running on otherwise.
+    const chain = { connection: payload.chainConnection ?? job.getConnectionName(), queue: payload.chainQueue }
     for (const callback of payload.chainCatch ?? []) {
-      await this.dispatchCallback(await restoreJob(callback, this.container.make(ClassRegistry)))
+      await this.dispatchCallback(await restoreJob(callback, this.container.make(ClassRegistry)), chain)
     }
     if (instance && typeof instance.failed === 'function') await instance.failed(error)
   }
 
-  /** Dispatches a callback job (chain catch, batch then/catch/finally) through the Bus, or runs it inline. */
-  async dispatchCallback(callback: Job): Promise<void> {
+  /**
+   * Dispatches a callback job (chain catch, batch then/catch/finally) through the Bus, or runs it inline. It goes to
+   * `target`'s connection and queue (the chain's or the batch's) unless it names its own.
+   */
+  async dispatchCallback(callback: Job, target: { connection?: string; queue?: string } = {}): Promise<void> {
+    if (!callback.connection && target.connection) callback.connection = target.connection
+    if (!callback.queue && target.queue) callback.queue = target.queue
     if (this.container.bound(BusDispatcher)) await this.container.make(BusDispatcher).dispatch(callback)
     else await callback.handle()
   }

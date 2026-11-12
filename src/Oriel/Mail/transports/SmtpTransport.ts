@@ -17,14 +17,20 @@ export interface MailTransporter {
 
 export type TransporterFactory = (config: SmtpConfig) => MailTransporter
 
-const defaultFactory: TransporterFactory = (config) =>
-  nodemailer.createTransport({
+/** @internal What the default factory gives nodemailer.createTransport for `config`. */
+export function smtpOptions(config: SmtpConfig): Record<string, unknown> {
+  return {
     host: config.host,
     port: config.port,
-    secure: config.encryption === 'ssl',
-    requireTLS: config.encryption === 'tls',
+    // With no encryption set, `secure` stays out: nodemailer then speaks TLS on port 465 and STARTTLS where offered.
+    // Port 465 speaks TLS from the start, also when MAIL_ENCRYPTION says 'tls' (as Laravel takes it, smtps).
+    secure: config.encryption === 'ssl' || (config.encryption === 'tls' && config.port === 465) ? true : config.encryption === 'tls' ? false : undefined,
+    requireTLS: config.encryption === 'tls' && config.port !== 465 ? true : undefined,
     auth: config.username ? { user: config.username, pass: config.password } : undefined,
-  })
+  }
+}
+
+const defaultFactory: TransporterFactory = (config) => nodemailer.createTransport(smtpOptions(config))
 
 export class SmtpTransport implements MailTransport {
   private readonly transporter: MailTransporter

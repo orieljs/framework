@@ -81,6 +81,7 @@ export class BelongsTo<R extends Model, P extends Model = Model> extends Relatio
   }
 
   getRelationExistenceQuery(query: Builder<R>, _parentQuery: Builder<P>, columns: ColumnRef[] = ['*']): Builder<R> {
+    this.aliasSelfTable(query)
     return query.select(...(columns as Array<Column<R>>)).whereColumn(this.getQualifiedForeignKeyName(), '=', this.getQualifiedOwnerKeyName())
   }
 

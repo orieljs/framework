@@ -65,10 +65,10 @@ request, then it shuts down, and the process exits with the command's exit code.
 ### Service providers
 
 Service providers set up every part of the framework: the database, the queue, validation, routing and the rest.
-`create()` calls each provider's `register()`, in order. The framework has 22, registered first, in this order:
+`create()` calls each provider's `register()`, in order. The framework has 24, registered first, in this order:
 Pipeline, Encryption, Cookie, Session, Hashing, Log, Event, Cache, Filesystem, Database, Queue, Bus, Mail,
-Notifications, Validation, Auth, View, Inertia, Live, Routing, Http and Console (each one's class is its name followed
-by `ServiceProvider`). Each may rely on the ones before it. Yours come next, in the order `bootstrap/providers.ts`
+Notifications, Validation, Auth, View, Inertia, Live, Routing, Http, Console, Ide and Vercel (each one's class is its
+name followed by `ServiceProvider`). Each may rely on the ones before it. Yours come next, in the order `bootstrap/providers.ts`
 lists them.
 
 `create()` registers the providers but doesn't boot them. The app boots once, the first time something needs it:
@@ -106,7 +106,8 @@ Application.configure({ basePath: '.' })
 
 `app.handle()` opens a request scope, and the kernel binds the request in it: everything resolved for this request,
 such as the request, its session and its cookie jar, lives in the scope and is dropped with it. The global middleware
-run first: `TrimStrings`, `ConvertEmptyStringsToNull`, and those you add with
+run first: `RenameClasses`, outermost, which renames the classes of a [scrambled](vite.md#class-name-scrambling) build
+in the pages that leave, then `TrimStrings`, `ConvertEmptyStringsToNull`, and those you add with
 [`withMiddleware()`](middleware.md#global-middleware).
 
 The router then finds the route. A path no route matches is a 404, and a path whose routes don't take the request's

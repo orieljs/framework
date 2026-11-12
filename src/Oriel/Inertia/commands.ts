@@ -128,7 +128,8 @@ export function registerInertiaCommands(kernel: ConsoleKernel, app: Application,
       // The bundle's server listens on INERTIA_SSR_PORT (the SSR entry @orieljs/vite generates reads it).
       const child = (options.spawn ?? spawn)(runtime, [bundle], { stdio: 'inherit', env: { ...process.env, INERTIA_SSR_PORT: port } })
       return await new Promise<number>((resolve) => {
-        child.on('exit', (code) => resolve(code ?? 0))
+        // Killed by a signal (the OOM killer's SIGKILL), the server failed: a restart-on-failure supervisor must see it.
+        child.on('exit', (code, signal) => resolve(code ?? (signal ? 1 : 0)))
         child.on('error', (error) => {
           this.error(`Could not start the SSR server: ${error.message}`)
           resolve(1)
@@ -139,6 +140,12 @@ export function registerInertiaCommands(kernel: ConsoleKernel, app: Application,
 
   kernel
     .command('inertia:stop-ssr', async function (this: CommandContext) {
+      // A server that isn't there can't be stopped (Laravel's "Unable to connect"). Asked first through its health
+      // check, since the failed shutdown request can't tell: Bun retries it on a new connection and is refused.
+      if (!(await gateway.isHealthy())) {
+        this.error('Unable to connect to Inertia SSR server.')
+        return 1
+      }
       try {
         await fetch(`${gateway.productionUrl()}/shutdown`)
       } catch {

@@ -31,7 +31,8 @@ interface PendingLogin {
   remember: boolean
   method: TwoFactorMethod
   expires: number
-  attempts: number
+  /** Only in a pending login written by alpha.14 or earlier: its wrong codes so far. The count now lives in the cache. */
+  attempts?: number
   /** Checked against the cache, so a copy of the payload kept from before the login completed can't be replayed. */
   nonce: string
 }
@@ -43,9 +44,15 @@ interface EmailCode {
 }
 
 /** The session guard's parts the challenge uses beyond the contract. */
-type SessionGuardLike = StatefulGuard & { provider: UserProvider; getLastAttempted(): Authenticatable | undefined }
+type SessionGuardLike = StatefulGuard & {
+  provider: UserProvider
+  getLastAttempted(): Authenticatable | undefined
+  rehashIfRequired?(user: Authenticatable, credentials: Credentials): Promise<void>
+}
 
 const pendingKey = (nonce: string) => `oriel:two-factor:pending:${nonce}`
+/** Wrong codes for one pending login, in the cache: a replayed or concurrent copy of the session can't reset them. */
+const attemptsKey = (nonce: string) => `oriel:two-factor:attempts:${nonce}`
 const emailKey = (id: unknown) => `oriel:two-factor:email:${String(id)}`
 const stepKey = (id: unknown) => `oriel:two-factor:totp:${String(id)}`
 
@@ -86,13 +93,14 @@ export class TwoFactorManager {
       await this.#dispatch(new Failed(guardName, user, credentials))
       return false
     }
+    await guard.rehashIfRequired?.(user, credentials)
     const method = this.#store().method(user)
     if (method === undefined || !(await (this.#requireWhen?.(user) ?? true))) {
       await guard.login(user, remember)
       return 'authenticated'
     }
     const nonce = randomBytes(16).toString('hex')
-    const record: PendingLogin = { id: user.getAuthIdentifier(), remember, method, expires: Date.now() + config.pending_ttl * 1000, attempts: 0, nonce }
+    const record: PendingLogin = { id: user.getAuthIdentifier(), remember, method, expires: Date.now() + config.pending_ttl * 1000, nonce }
     inject(Session).put(PENDING_LOGIN, record)
     await inject(CacheManager).put(pendingKey(nonce), true, config.pending_ttl)
     if (method === 'email') await this.#sendCode(user)
@@ -112,6 +120,14 @@ export class TwoFactorManager {
     const pending = await this.#pending()
     if (pending === undefined) return false
     const { record, user } = pending
+    // The attempt is counted before the code is checked, so codes sent at once can't all be tried: one past the limit
+    // ends the pending login unchecked.
+    const attempts = await this.#countAttempt(record)
+    const max = this.#config().max_attempts
+    if (attempts > max) {
+      await this.#end(record)
+      return false
+    }
     const typed = normalizeCode(code)
     let used: TwoFactorMethod | 'recovery' | undefined
     if (/^\d{6}$/.test(typed)) {
@@ -120,10 +136,8 @@ export class TwoFactorManager {
       used = 'recovery'
     }
     if (used === undefined) {
-      record.attempts++
       await this.#dispatch(new TwoFactorFailed(user, record.method))
-      if (record.attempts >= this.#config().max_attempts) await this.#end(record)
-      else inject(Session).put(PENDING_LOGIN, record)
+      if (attempts >= max) await this.#end(record)
       return false
     }
     await this.#end(record)
@@ -241,9 +255,19 @@ export class TwoFactorManager {
     return { record, user }
   }
 
+  /** Counts an attempt at the pending login and returns the count so far, starting from an older record's own. */
+  async #countAttempt(record: PendingLogin): Promise<number> {
+    const cache = inject(CacheManager)
+    const ttl = Math.max(1, Math.ceil((record.expires - Date.now()) / 1000))
+    await cache.add(attemptsKey(record.nonce), record.attempts ?? 0, ttl)
+    return cache.increment(attemptsKey(record.nonce))
+  }
+
   async #end(record: PendingLogin): Promise<void> {
     inject(Session).forget(PENDING_LOGIN)
-    await inject(CacheManager).forget(pendingKey(record.nonce))
+    const cache = inject(CacheManager)
+    await cache.forget(pendingKey(record.nonce))
+    await cache.forget(attemptsKey(record.nonce))
   }
 
   #hash(code: string): string {

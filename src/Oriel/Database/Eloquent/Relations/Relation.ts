@@ -12,6 +12,9 @@ import { getMorphedModel, morphMap } from './morphMap'
  * scope, …) works on it. Subclasses add eager loading (addEagerConstraints/initRelation/match) and the existence
  * queries behind has()/whereHas()/withCount().
  */
+/** Counts the aliases self-referencing existence queries take (Laravel's getRelationCountHash()). */
+let selfAliases = 0
+
 export abstract class Relation<R extends Model = Model, P extends Model = Model, Result = unknown> extends Builder<R> {
   /** The name the relation is loaded under (set when resolved by name, for eager loading and associate()). */
   relationName: string | undefined
@@ -40,6 +43,35 @@ export abstract class Relation<R extends Model = Model, P extends Model = Model,
 
   getRelated(): R {
     return this.model
+  }
+
+  /**
+   * When the related table is the parent's own (a category's children, a user's followers), the existence query reads it
+   * under an alias, `oriel_reserved_<n>`, so its columns aren't the outer row's. The related model takes the alias as its
+   * table, so its qualified columns (keys, soft deletes, a constraint's qualifyColumn()) follow. Returns the alias, or
+   * undefined when the tables differ.
+   */
+  protected aliasSelfTable(query: Builder<R>): string | undefined {
+    const table = query.getModel().getTable()
+    if (table !== this.parent.getTable()) return undefined
+    const alias = `oriel_reserved_${selfAliases++}`
+    query.from(`${table} as ${alias}`)
+    query.getModel().setTable(alias)
+    return alias
+  }
+
+  /**
+   * @internal After an eager load's constraint: a limit() or offset() set there applies to each parent, as in Laravel 11,
+   * on the relations that know the column holding the parent's key.
+   */
+  limitEagerPerParent(): void {
+    const column = this.eagerPartitionColumn()
+    if (column !== undefined) this.limitPerGroup(column)
+  }
+
+  /** The column of the eager query holding each row's parent key; undefined where a per-parent limit makes no sense. */
+  protected eagerPartitionColumn(): string | undefined {
+    return undefined
   }
 
   /** Subclasses call this last in their constructor: adds the per-parent constraints unless eager loading. */

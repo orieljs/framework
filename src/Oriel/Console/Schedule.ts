@@ -68,6 +68,8 @@ export class ScheduledEventImpl implements ScheduledEventContract {
   /** The minute slot this server won with onOneServer(): its repetitions in that minute keep it. */
   private wonServerSlot: number | undefined
   private overlapExpiryMinutes: number | undefined
+  /** The overlap lock a run in progress holds, so schedule:work can release it when it is stopped. */
+  private heldOverlapLock: Lock | undefined
   private oneServer = false
   private background = false
   private eventName: string | undefined
@@ -429,6 +431,7 @@ export class ScheduledEventImpl implements ScheduledEventContract {
     if (this.overlapExpiryMinutes !== undefined) {
       overlapLock = this.acquireLock(this.mutexName(), this.overlapExpiryMinutes * 60)
       if (overlapLock && !(await overlapLock.get())) return
+      this.heldOverlapLock = overlapLock
     }
 
     try {
@@ -437,8 +440,21 @@ export class ScheduledEventImpl implements ScheduledEventContract {
       for (const callback of this.afterCallbacks) await callback(failure === undefined)
       if (failure !== undefined) throw failure.error
     } finally {
-      if (overlapLock) await overlapLock.release()
+      if (overlapLock && this.heldOverlapLock === overlapLock) {
+        this.heldOverlapLock = undefined
+        await overlapLock.release()
+      }
     }
+  }
+
+  /**
+   * @internal schedule:work, stopped by a signal while this event runs: releases the overlap lock the run holds, so the
+   * next start isn't blocked until the lock expires (24 hours by default).
+   */
+  async releaseOverlapLock(): Promise<void> {
+    const lock = this.heldOverlapLock
+    this.heldOverlapLock = undefined
+    if (lock) await lock.release()
   }
 
   /**

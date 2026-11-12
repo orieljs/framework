@@ -1,5 +1,5 @@
 import { Cache, Connection, DatabaseLock, DatabaseStore, Str } from '@orieljs/framework'
-import { ConfigRepository, type Application as AppContract } from '@orieljs/framework/contracts'
+import { ConfigRepository, DatabaseManager as DatabaseManagerToken, type Application as AppContract } from '@orieljs/framework/contracts'
 import { RefreshDatabase, RefreshDatabaseState } from '@orieljs/framework/testing'
 import { afterAll, beforeAll, describe, expect, test } from 'vitest'
 import { Post } from './fixtures/app/app/Models/Post'
@@ -115,9 +115,25 @@ function suite(t: IntegrationTest): void {
   })
 }
 
+/** The database store only: two apps sharing one cache table, their prefixes differing only where the _ is. */
+function databaseFlush(t: IntegrationTest): void {
+  test('flush leaves the keys of a prefix that differs only where the _ is', async () => {
+    const connection = t.app.make(DatabaseManagerToken).connection() as unknown as Connection
+    const mine = new DatabaseStore(connection, 'cache', 'app_cache_')
+    const theirs = new DatabaseStore(connection, 'cache', 'appXcache_')
+    await mine.put('a', 1, 60)
+    await theirs.put('b', 2, 60)
+    await mine.flush()
+    expect(await mine.get('a')).toBeUndefined()
+    expect(await theirs.get('b')).toBe(2)
+  })
+}
+
 describe('SQLite :memory:', () => {
   beforeAll(fresh)
-  suite(SqliteCacheTest.boot({ uses: [RefreshDatabase] }))
+  const t = SqliteCacheTest.boot({ uses: [RefreshDatabase] })
+  suite(t)
+  databaseFlush(t)
 })
 
 /**
@@ -191,6 +207,7 @@ describe.skipIf(!process.env.DB_PG_URL)('Postgres', () => {
   beforeAll(fresh)
   const t = PostgresCacheTest.boot({ uses: [RefreshDatabase] })
   suite(t)
+  databaseFlush(t)
   realRace(() => new Connection('race', { driver: 'pgsql', url: process.env.DB_PG_URL, search_path: pgSchema() }))
 })
 
@@ -198,6 +215,7 @@ describe.skipIf(!process.env.DB_MYSQL_URL)('MySQL', () => {
   beforeAll(fresh)
   const t = MysqlCacheTest.boot({ uses: [RefreshDatabase] })
   suite(t)
+  databaseFlush(t)
   realRace(() => new Connection('race', { driver: 'mysql', url: process.env.DB_MYSQL_URL }))
 })
 

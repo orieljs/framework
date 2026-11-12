@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from 'node:async_hooks'
 import type { DatabaseManager as DatabaseManagerContract, DriverName, Row } from '@orieljs/contracts'
 import type { ConnectionConfig } from './Connectors/dialect'
 import { Connection, type LoggedQuery } from './Connection'
@@ -22,6 +23,8 @@ export interface DatabaseConfig {
 export class DatabaseManagerImpl implements DatabaseManagerContract {
   private readonly connections = new Map<string, Connection>()
   private defaultName: string | undefined
+  /** usingConnection()'s name, for its own async context only: requests running beside it keep theirs. */
+  private readonly using = new AsyncLocalStorage<string>()
 
   /** Pass the config, or a function that reads it (the provider reads config('database') lazily). */
   constructor(private readonly config: DatabaseConfig | (() => DatabaseConfig)) {}
@@ -44,7 +47,7 @@ export class DatabaseManagerImpl implements DatabaseManagerContract {
   }
 
   getDefaultConnection(): string {
-    return this.defaultName ?? this.settings().default
+    return this.using.getStore() ?? this.defaultName ?? this.settings().default
   }
 
   /** Overrides config('database.default'); undefined clears the override. */
@@ -53,18 +56,12 @@ export class DatabaseManagerImpl implements DatabaseManagerContract {
   }
 
   /**
-   * Runs `callback` with `name` as the default connection (Laravel's usingConnection()), then restores the previous
-   * override, or none, so the default follows config('database.default') again. Without a name, just runs it.
+   * Runs `callback` with `name` as the default connection (Laravel's usingConnection()), for the callback's own async
+   * context only: other requests running meanwhile keep their default. Without a name, just runs it.
    */
   async usingConnection<T>(name: string | undefined, callback: () => Promise<T>): Promise<T> {
     if (!name) return callback()
-    const previous = this.defaultName
-    this.defaultName = name
-    try {
-      return await callback()
-    } finally {
-      this.defaultName = previous
-    }
+    return this.using.run(name, callback)
   }
 
   /** The connections opened so far. */

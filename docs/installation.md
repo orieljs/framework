@@ -35,6 +35,8 @@ yarn create @orieljs blog
 ```
 
 `npm create oriel-app` is the same installer under another name: both run `create-oriel-app` at the same version.
+A new app takes each Oriel package at that exact version, so a later release changes nothing until you move to it, as
+the [upgrade guide](upgrade.md) says.
 
 The installer asks for the app's name, unless you gave one, then for a stack (Inertia, Live or an API) and, for Inertia,
 its framework, and last whether to install the dependencies and start a git repository. The name is the last part of the

@@ -63,8 +63,10 @@ interface HasRelationship {
 interface ForRelationship {
   parent: RelatedFactory | Model
   relationship: string
-  resolved?: Model
 }
+
+/** The for() parents one make()/create()/raw() call has resolved: shared by that call's models, made again by the next. */
+type ResolvedParents = Map<ForRelationship, Model>
 
 /** The builder state newInstance() copies and changes. */
 interface FactoryState<M extends Model> {
@@ -151,7 +153,11 @@ export abstract class Factory<M extends Model = Model> {
     return this.newInstance({ hasRelations: [...this.hasRelations, { factory, relationship: name, pivot }] })
   }
 
-  /** Sets a belongsTo parent: for(User.factory()) or for(user) (relationship default: 'user'). Created once. */
+  /**
+   * Sets a belongsTo parent: for(User.factory()) or for(user) (relationship default: 'user'). A factory parent is made
+   * once per make()/create() call, for all of its models, and again by the next call, so a factory kept in a variable
+   * never points at a parent an earlier test rolled back.
+   */
   for(parent: RelatedFactory | Model, relationship?: string): this {
     const cls = parent instanceof Model ? parent.constructor : new parent.model().constructor
     return this.newInstance({ forRelations: [...this.forRelations, { parent, relationship: relationship ?? Str.camel(cls.name) }] })
@@ -168,7 +174,8 @@ export abstract class Factory<M extends Model = Model> {
   /** The attributes only, without a model (a Row, or a Row[] after count()). */
   async raw(attributes: Row = {}): Promise<RawResult<this>> {
     const rows: Row[] = []
-    for (let index = 0; index < (this.countValue ?? 1); index++) rows.push(await this.attributesFor(attributes, index))
+    const parents: ResolvedParents = new Map()
+    for (let index = 0; index < (this.countValue ?? 1); index++) rows.push(await this.attributesFor(attributes, index, parents))
     return (this.countValue === undefined ? rows[0]! : rows) as RawResult<this>
   }
 
@@ -213,8 +220,9 @@ export abstract class Factory<M extends Model = Model> {
 
   protected async makeModels(attributes: Row): Promise<M[]> {
     const models: M[] = []
+    const parents: ResolvedParents = new Map()
     for (let index = 0; index < (this.countValue ?? 1); index++) {
-      const model = new this.model().forceFill(await this.attributesFor(attributes, index))
+      const model = new this.model().forceFill(await this.attributesFor(attributes, index, parents))
       for (const callback of this.afterMakingCallbacks) await callback(model)
       models.push(model)
     }
@@ -222,12 +230,12 @@ export abstract class Factory<M extends Model = Model> {
   }
 
   /** definition() + states + overrides + for() parents, with factory and function values expanded. */
-  protected async attributesFor(overrides: Row, index: number): Promise<Row> {
+  protected async attributesFor(overrides: Row, index: number, parents: ResolvedParents = new Map()): Promise<Row> {
     const context: StateContext = { index, count: this.countValue ?? 1 }
     let attributes: Row = this.definition()
     for (const state of this.states) attributes = { ...attributes, ...(typeof state === 'function' ? state(attributes, context) : state) }
     attributes = { ...attributes, ...overrides }
-    for (const parent of this.forRelations) Object.assign(attributes, await this.parentAttributes(parent))
+    for (const parent of this.forRelations) Object.assign(attributes, await this.parentAttributes(parent, parents))
     const expanded: Row = {}
     for (const [key, value] of Object.entries(attributes)) {
       if (value instanceof Factory) expanded[key] = (await value.createOne()).getKey()
@@ -238,8 +246,12 @@ export abstract class Factory<M extends Model = Model> {
     return expanded
   }
 
-  private async parentAttributes(parent: ForRelationship): Promise<Row> {
-    const resolved = (parent.resolved ??= parent.parent instanceof Model ? parent.parent : ((await parent.parent.createOne()) as Model))
+  private async parentAttributes(parent: ForRelationship, parents: ResolvedParents): Promise<Row> {
+    let resolved = parents.get(parent)
+    if (resolved === undefined) {
+      resolved = parent.parent instanceof Model ? parent.parent : ((await parent.parent.createOne()) as Model)
+      parents.set(parent, resolved)
+    }
     const relation = this.relationOn(new this.model(), parent.relationship)
     if (relation instanceof MorphTo) {
       return { [relation.getForeignKeyName()]: resolved.getKey(), [relation.getMorphType()]: resolved.getMorphClass() }

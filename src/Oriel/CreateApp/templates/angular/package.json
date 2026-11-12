@@ -9,8 +9,8 @@
     "@angular/compiler": "catalog:",
     "@angular/core": "catalog:",
     "@angular/platform-browser": "catalog:",
-    "@orieljs/inertia-angular": "^{{version}}",
-    "@orieljs/inertia-client": "^{{version}}",
+    "@orieljs/inertia-angular": "{{version}}",
+    "@orieljs/inertia-client": "{{version}}",
     "rxjs": "catalog:",
     "tslib": "catalog:"
   },

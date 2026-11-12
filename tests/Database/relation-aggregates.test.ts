@@ -28,6 +28,12 @@ class AggScopedUser extends AggUser {
   }
 }
 
+class AggEagerUser extends AggUser {
+  static override booted() {
+    this.addGlobalScope('with_orders', (query) => query.with('orders'))
+  }
+}
+
 const amount = (value: unknown): number | null => (value === null || value === undefined ? null : Number(value))
 
 describe('the aggregate subqueries (Laravel 12 withAggregate())', () => {
@@ -110,6 +116,22 @@ describeEachDriver('relation aggregates', (driver, config) => {
     expect(latest[2]).toBeNull()
   })
 
+  // Only MySQL allows a HAVING on a selected alias without GROUP BY; SQLite and PostgreSQL refuse the query itself.
+  test.runIf(driver === 'mysql')('paginate counts a query with a having on an aggregate alias', async () => {
+    const page = await users().withCount('orders').having('orders_count', '>', 0).paginate(1, ['*'], 'page', 1)
+    expect(page.total()).toBe(2)
+    expect(page.items().map((user) => user.name)).toEqual(['Ann'])
+    expect(await users().withCount('orders').having('orders_count', '>', 0).count()).toBe(2)
+  })
+
+  test("a global scope's with() eager-loads", async () => {
+    const scoped = await AggEagerUser.query().orderBy('id').get()
+    expect(scoped.all().map((user) => user.relationLoaded('orders'))).toEqual([true, true, true])
+    expect(scoped.first()!.getRelation('orders').count()).toBe(2)
+    const without = await AggEagerUser.query().withoutGlobalScope('with_orders').orderBy('id').get()
+    expect(without.first()!.relationLoaded('orders')).toBe(false)
+  })
+
   test('withExists() is a boolean on every driver; withCount() still counts', async () => {
     const all = await users().withExists('orders').withCount('orders').get()
     expect(all.map((user) => user.getAttribute('orders_exists')).all()).toEqual([true, true, false])
@@ -174,5 +196,83 @@ describeEachDriver('relation aggregates', (driver, config) => {
     await ann.loadAvg('orders', 'qty')
     await ann.loadMin('orders', 'qty')
     expect([amount(ann.getAttribute('orders_avg_qty')), amount(ann.getAttribute('orders_min_qty'))]).toEqual([1.5, 1])
+  })
+})
+
+class SelfPerson extends Model {
+  declare id: number
+  declare name: string
+  protected override table = 'self_people'
+  protected override fillable = ['name', 'parent_id', 'age']
+  override timestamps = false
+
+  children() {
+    return this.hasMany(SelfPerson, 'parent_id')
+  }
+
+  parent() {
+    return this.belongsTo(SelfPerson, 'parent_id')
+  }
+
+  followers() {
+    return this.belongsToMany(SelfPerson, 'self_follows', 'followed_id', 'follower_id')
+  }
+}
+
+const names = (people: Iterable<SelfPerson>) => [...people].map((person) => person.name).sort()
+
+describeEachDriver('self-referencing relations', (driver, config) => {
+  let t: TestDatabase
+
+  beforeAll(async () => {
+    t = useDatabase(driver, config())
+    await t.schema.dropIfExists('self_follows')
+    await t.schema.dropIfExists('self_people')
+    await t.schema.create('self_people', (table) => {
+      table.id()
+      table.string('name')
+      table.unsignedBigInteger('parent_id').nullable()
+      table.integer('age').default(0)
+    })
+    await t.schema.create('self_follows', (table) => {
+      table.unsignedBigInteger('follower_id')
+      table.unsignedBigInteger('followed_id')
+    })
+  })
+  afterAll(async () => {
+    await t.schema.dropIfExists('self_follows')
+    await t.schema.dropIfExists('self_people')
+    await t.close()
+  })
+
+  beforeEach(async () => {
+    await t.db.table('self_follows').delete()
+    await t.db.table('self_people').delete()
+    const a = await SelfPerson.create({ name: 'A', age: 40 })
+    const b = await SelfPerson.create({ name: 'B', parent_id: a.id, age: 10 })
+    await t.db.table('self_follows').insert({ follower_id: a.id, followed_id: b.id })
+  })
+
+  test('has, doesntHave and whereHas compare the inner table under its own alias', async () => {
+    expect(names(await SelfPerson.query().has('children').get())).toEqual(['A'])
+    expect(names(await SelfPerson.query().has('parent').get())).toEqual(['B'])
+    expect(names(await SelfPerson.query().doesntHave('children').get())).toEqual(['B'])
+    expect(names(await SelfPerson.query().has('followers').get())).toEqual(['B'])
+    expect(names(await SelfPerson.query().whereHas('children', (q) => q.where('name', 'B')).get())).toEqual(['A'])
+  })
+
+  test('withCount, withSum and withExists count the related rows, not the row itself', async () => {
+    const people = await SelfPerson.query().withCount('children').withSum('children', 'age').withExists('followers').orderBy('name').get()
+    expect([...people].map((p) => [p.name, Number(p.getAttribute('children_count')), amount(p.getAttribute('children_sum_age')), p.getAttribute('followers_exists')])).toEqual([
+      ['A', 1, 10, false],
+      ['B', 0, null, true],
+    ])
+  })
+
+  test('a constraint on the qualified table still applies', async () => {
+    const found = await SelfPerson.query()
+      .whereHas('children', (q) => q.where(q.getModel().qualifyColumn('name'), 'B'))
+      .get()
+    expect(names(found)).toEqual(['A'])
   })
 })

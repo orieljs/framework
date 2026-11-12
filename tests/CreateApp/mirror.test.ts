@@ -18,7 +18,7 @@ test('mirror-skeleton writes base into a checkout of orieljs/oriel', () => {
 
   const out = execFileSync(process.execPath, [join(root, 'scripts/mirror-skeleton.mjs'), dir], { encoding: 'utf8' })
   const { version } = JSON.parse(readFileSync(join(root, 'src/Oriel/Framework/package.json'), 'utf8'))
-  expect(out).toContain(`@orieljs/framework ^${version}`)
+  expect(out).toContain(`@orieljs/framework ${version}`)
   expect(out).toContain('Removed: old.ts')
 
   expect(existsSync(join(dir, 'old.ts'))).toBe(false)
@@ -33,7 +33,7 @@ test('mirror-skeleton writes base into a checkout of orieljs/oriel', () => {
   const pkg = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8'))
   expect(Object.keys(pkg).slice(0, 4)).toEqual(['name', 'private', 'type', 'license'])
   expect(pkg.license).toBe('Apache-2.0')
-  expect(pkg.dependencies['@orieljs/framework']).toBe(`^${version}`)
+  expect(pkg.dependencies['@orieljs/framework']).toBe(version)
   expect(JSON.stringify(pkg)).not.toContain('catalog:')
   expect(existsSync(join(dir, 'layer.json'))).toBe(false)
 })

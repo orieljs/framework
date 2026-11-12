@@ -15,7 +15,9 @@ import {
   type TwoFactorConfig,
 } from '@orieljs/auth'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import { createUser, User } from '../support'
+import { BcryptHasher } from '@orieljs/hashing'
+import { Hasher } from '@orieljs/contracts'
+import { createUser, db, User } from '../support'
 import { bootTwoFactor, credentials, SECRET, storeOf, visit as visitWith } from './support'
 
 let app: Application
@@ -88,6 +90,16 @@ describe('TwoFactor challenge', () => {
     expect(named(TwoFactorAuthenticated)).toHaveLength(1)
   })
 
+  test('attempt() rehashes a password whose cost is out of date', async () => {
+    await boot()
+    await createUser()
+    app.instance(Hasher, new BcryptHasher({ rounds: 5 }))
+    await visit(async (twoFactor) => {
+      expect(await twoFactor.attempt(credentials)).toBe('challenge')
+    })
+    expect(String(db.rows('users')[0]!.password)).toMatch(/^\$2y\$05\$/)
+  })
+
   test('a wrong code counts; five wrong codes end the pending login', async () => {
     await boot()
     await createUser()
@@ -101,6 +113,80 @@ describe('TwoFactor challenge', () => {
       expect(await twoFactor.verify(lastCode())).toBe(false)
     })
     expect(named(TwoFactorFailed)).toHaveLength(5)
+  })
+
+  test("a replayed session can't reset the wrong-code count", async () => {
+    await boot()
+    await createUser()
+    await visit(async (twoFactor) => {
+      await twoFactor.attempt(credentials)
+      const session = inject(SessionToken)
+      const kept = session.get('oriel.two_factor.login')
+      const wrong = lastCode() === '000000' ? '111111' : '000000'
+      for (let i = 0; i < 5; i++) {
+        session.put('oriel.two_factor.login', structuredClone(kept))
+        expect(await twoFactor.verify(wrong)).toBe(false)
+      }
+      session.put('oriel.two_factor.login', structuredClone(kept))
+      expect(await twoFactor.verify(lastCode())).toBe(false)
+      expect(await check()).toBe(false)
+    })
+  })
+
+  test('wrong codes sent at once all count', async () => {
+    await boot()
+    await createUser()
+    await visit(async (twoFactor) => {
+      await twoFactor.attempt(credentials)
+      const session = inject(SessionToken)
+      const kept = session.get('oriel.two_factor.login')
+      const wrong = lastCode() === '000000' ? '111111' : '000000'
+      // Each request carries its own copy of the session, read before any of them has counted.
+      await Promise.all(
+        Array.from({ length: 6 }, () => {
+          session.put('oriel.two_factor.login', structuredClone(kept))
+          return twoFactor.verify(wrong)
+        }),
+      )
+      session.put('oriel.two_factor.login', structuredClone(kept))
+      expect(await twoFactor.verify(lastCode())).toBe(false)
+      expect(await check()).toBe(false)
+    })
+  })
+
+  test('a right code sent at once with five wrong ones is refused: only five codes are checked', async () => {
+    await boot()
+    await createUser()
+    await visit(async (twoFactor) => {
+      await twoFactor.attempt(credentials)
+      const session = inject(SessionToken)
+      const kept = session.get('oriel.two_factor.login')
+      const right = lastCode()
+      const wrong = right === '000000' ? '111111' : '000000'
+      const results = await Promise.all(
+        [wrong, wrong, wrong, wrong, wrong, right].map((code) => {
+          session.put('oriel.two_factor.login', structuredClone(kept))
+          return twoFactor.verify(code)
+        }),
+      )
+      expect(results).toEqual([false, false, false, false, false, false])
+      expect(await check()).toBe(false)
+    })
+    expect(named(TwoFactorFailed)).toHaveLength(5)
+  })
+
+  test('a pending login from before the upgrade still counts', async () => {
+    await boot()
+    await createUser()
+    await visit(async (twoFactor) => {
+      await twoFactor.attempt(credentials)
+      const session = inject(SessionToken)
+      session.put('oriel.two_factor.login', { ...session.get<object>('oriel.two_factor.login'), attempts: 4 })
+      const wrong = lastCode() === '000000' ? '111111' : '000000'
+      expect(await twoFactor.verify(wrong)).toBe(false)
+      expect(await twoFactor.challenge()).toBeUndefined()
+      expect(await twoFactor.verify(lastCode())).toBe(false)
+    })
   })
 
   test('an email code expires after code_ttl, a pending login after pending_ttl', async () => {

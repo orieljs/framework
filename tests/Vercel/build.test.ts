@@ -101,6 +101,15 @@ describe('buildVercelOutput', () => {
     expect(files.filter((file) => file.startsWith('database/') && !file.startsWith('database/migrations/'))).toEqual([])
   })
 
+  test('leaves index.ts and dotfiles out of static/ and keeps .well-known/', async () => {
+    const base = writeApp({ 'public/index.ts': 'entry source\n', 'public/.htaccess': 'deny\n', 'public/.well-known/security.txt': 'Contact: x\n' })
+    await build(base)
+    const files = filesIn(join(base, '.vercel/output/static'))
+    expect(files).not.toContain('index.ts')
+    expect(files).not.toContain('.htaccess')
+    expect(files).toContain('.well-known/security.txt')
+  })
+
   test('leaves .env out: no secret reaches the output', async () => {
     const base = writeApp()
     await build(base)

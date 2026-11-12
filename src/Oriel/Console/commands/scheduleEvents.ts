@@ -16,6 +16,8 @@ export const SCHEDULE_INTERRUPT_KEY = 'oriel:schedule:interrupt'
 export interface ScheduleClock {
   now: () => number
   sleep: (ms: number) => Promise<void>
+  /** schedule:work, once a signal stopped it: no further task starts. */
+  stopped?: () => boolean
 }
 
 /** Runs one event with the loop's reporting: a failure is printed, never thrown. */
@@ -61,7 +63,7 @@ async function repeatEvents(repeating: ScheduledEventImpl[], io: EventReporter, 
   const endOfMinute = (Math.floor(startedAt.getTime() / 60_000) + 1) * 60_000
   while (clock.now() < endOfMinute) {
     for (const event of repeating) {
-      if (await interrupted()) return
+      if (clock.stopped?.() || (await interrupted())) return
       const now = clock.now()
       if (event.shouldRepeatNow(now)) await start(event, io, startedAt, new Date(now), background)
     }
@@ -87,7 +89,10 @@ export async function runSchedule(events: ScheduledEventContract[], io: EventRep
   if (repeating.length > 0) await clearInterrupt()
   const background: BackgroundRuns = []
   try {
-    for (const event of due) await start(event, io, startedAt, new Date(clock.now()), background)
+    for (const event of due) {
+      if (clock.stopped?.()) break
+      await start(event, io, startedAt, new Date(clock.now()), background)
+    }
     if (repeating.length > 0) await repeatEvents(repeating, io, startedAt, clock, background)
   } finally {
     await Promise.allSettled(background)

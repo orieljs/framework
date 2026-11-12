@@ -192,6 +192,8 @@ test('profile and password settings', async ({ page, kit }) => {
   await markStatusRegion(page)
   await button(page, BUTTONS.save).click()
   await expectAnnounced(page, MESSAGES.saved)
+  // The user menu shows the new name at once, without a reload.
+  await expect(page.locator(`${MENUS.user} summary`)).toContainText('Grace')
   await page.reload({ waitUntil: 'networkidle' })
   await expect(field(page, LABELS.name)).toHaveValue('Grace Example')
 

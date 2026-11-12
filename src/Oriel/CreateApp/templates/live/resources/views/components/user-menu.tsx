@@ -4,7 +4,10 @@ import type { User } from '../../../app/Models/User'
 import { firstName, initials } from '../../js/names'
 import Icon from './icon'
 
-/** The top bar's user menu, a <details> disclosure: the avatar and first name; Profile, Settings and Log out. */
+/**
+ * The top bar's user menu, a <details> disclosure: the avatar and first name; Profile, Settings and Log out. The name's
+ * parts carry data-user attributes, so resources/js/app.ts shows a new name when the profile is saved.
+ */
 export default async function UserMenu() {
   const user = await request().user<User>()
   if (user === undefined) return null
@@ -12,19 +15,23 @@ export default async function UserMenu() {
   return (
     <details class="menu" data-menu="user">
       <summary class="menu-button">
-        <span class="avatar" aria-hidden="true">
+        <span class="avatar" aria-hidden="true" data-user="initials">
           {initials(user.name)}
         </span>
-        <span class="max-sm:sr-only">{firstName(user.name)}</span>
+        <span class="max-sm:sr-only" data-user="first-name">
+          {firstName(user.name)}
+        </span>
         <Icon name="chevron" />
       </summary>
       <div class="menu-panel">
         <div class="menu-who">
-          <span class="avatar" aria-hidden="true">
+          <span class="avatar" aria-hidden="true" data-user="initials">
             {initials(user.name)}
           </span>
           <div class="min-w-0">
-            <span class="font-medium">{user.name}</span>
+            <span class="font-medium" data-user="name">
+              {user.name}
+            </span>
             <span class="text-small text-muted">{user.email}</span>
           </div>
         </div>

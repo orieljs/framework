@@ -29,6 +29,11 @@ test('the welcome page links Log in and Register (or Dashboard) only when the ap
   expect(view).toContain('>Dashboard</a>')
 })
 
+test("the base app's mail config reads MAIL_ENCRYPTION for the smtp mailer", () => {
+  const config = readFileSync(join(templates, 'base/config/mail.ts'), 'utf8')
+  expect(config).toContain("encryption: env('MAIL_ENCRYPTION')")
+})
+
 test("the base template depends on better-sqlite3 at the repository's version", () => {
   const base = JSON.parse(readFileSync(join(templates, 'base/package.json'), 'utf8')) as { dependencies: Record<string, string> }
   const root = JSON.parse(readFileSync(join(templates, '../../../../package.json'), 'utf8')) as { devDependencies: Record<string, string> }

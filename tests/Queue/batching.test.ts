@@ -148,6 +148,23 @@ describe('bookkeeping', () => {
   })
 })
 
+describe("callbacks on the batch's connection", () => {
+  test("a batch's then, catch and finally go to the batch's connection and queue", async () => {
+    const dispatched: Job[] = []
+    container.instance(BusDispatcher, { dispatch: async (job: Job) => void dispatched.push(job) } as never)
+    const succeeded = await repository.store(options({ connection: 'redis', queue: 'imports' }))
+    await dispatchBatch(succeeded, [new Work(1)])
+    const failing = await repository.store(options({ connection: 'redis', queue: 'imports' }))
+    await dispatchBatch(failing, [new Work(2, true)])
+    expect(dispatched.map((job) => [(job as Callback).label, job.connection, job.queue])).toEqual([
+      ['then', 'redis', 'imports'],
+      ['finally', 'redis', 'imports'],
+      ['catch', 'redis', 'imports'],
+      ['finally', 'redis', 'imports'],
+    ])
+  })
+})
+
 describe('cancel() and delete()', () => {
   test('cancel() marks the batch cancelled and finished; delete() removes it', async () => {
     const batch = await repository.store(options())

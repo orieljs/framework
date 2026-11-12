@@ -494,6 +494,39 @@ if (request().routeIs('admin.*')) {
 }
 ```
 
+#### Signed URLs
+
+A signed URL carries a signature in its query string, made with your app key, so your app can tell that nobody changed
+it: a link to unsubscribe from a list, or to confirm something, sent by email to someone who isn't signed in.
+`url().signedRoute()` signs a named route's URL, and `temporarySignedRoute()` one that expires, at a `Date` or a number
+of seconds from now:
+
+```ts
+import { Route, url } from '@orieljs/framework'
+
+Route.get('/unsubscribe/{user}', () => 'Unsubscribed').middleware('signed').name('unsubscribe')
+
+const link = url().signedRoute('unsubscribe', { user: 1 })
+
+const forAnHour = url().temporarySignedRoute('unsubscribe', 3600, { user: 1 })
+```
+
+The `signed` middleware answers a request whose signature is missing, wrong or expired with a 403, so the route only
+runs for a URL your app signed. To check one yourself, for a response of your own:
+
+```ts
+import { abort, request, Route, url } from '@orieljs/framework'
+
+Route.get('/unsubscribe/{user}', () => {
+  if (!url().hasValidSignature(request())) abort(401)
+  return 'Unsubscribed'
+}).name('unsubscribe')
+```
+
+A URL signed with `false` as the last argument signs only its path, so it works behind any host; check it with
+`signed:relative`. A signature made with your previous app key (`APP_PREVIOUS_KEYS`) still checks out after you rotate
+the key.
+
 ## Route groups
 
 A group shares middleware, a controller, a URI prefix or a name prefix between its routes. Groups can be nested: a

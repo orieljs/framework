@@ -5,8 +5,8 @@
     "typecheck": "node oriel route:types && node oriel inertia:types && tsc --noEmit && tsc -p resources/js"
   },
   "dependencies": {
-    "@orieljs/inertia-client": "^{{version}}",
-    "@orieljs/inertia-solid": "^{{version}}",
+    "@orieljs/inertia-client": "{{version}}",
+    "@orieljs/inertia-solid": "{{version}}",
     "solid-js": "catalog:"
   },
   "devDependencies": {

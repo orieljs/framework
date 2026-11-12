@@ -44,6 +44,6 @@ const removed = tracked.filter((path) => !tree.has(path) && path !== 'pnpm-lock.
 for (const path of removed) rmSync(join(dir, path), { force: true })
 writeTree(tree, dir)
 
-console.log(`Wrote the skeleton (${tree.size} files, @orieljs/framework ^${version}) into ${dir}.`)
+console.log(`Wrote the skeleton (${tree.size} files, @orieljs/framework ${version}) into ${dir}.`)
 if (removed.length > 0) console.log(`Removed: ${removed.join(', ')}`)
 console.log(`Review with git -C ${dir} diff. Once ${version} is published, run pnpm install there to refresh pnpm-lock.yaml.`)

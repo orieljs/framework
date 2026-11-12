@@ -252,6 +252,8 @@ node oriel schedule:work
 ```
 
 When one minute's run fails, as when the cache can't be read, it reports the error and goes on with the next minute.
+Ctrl-C, or a `SIGTERM` from a deploy, stops it: no task starts after that, and the tasks still running give up their
+`withoutOverlapping()` locks, so their next run isn't blocked.
 [Deployment](deployment.md#task-scheduling) shows both ways in production.
 
 ## Task hooks

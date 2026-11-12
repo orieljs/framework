@@ -181,9 +181,18 @@ export abstract class HasOneOrMany<R extends Model, P extends Model, Result> ext
     return created
   }
 
+  protected override eagerPartitionColumn(): string {
+    return this.foreignKey
+  }
+
   getRelationExistenceQuery(query: Builder<R>, _parentQuery: Builder<P>, columns: ColumnRef[] = ['*']): Builder<R> {
-    query.select(...(columns as Array<Column<R>>)).whereColumn(this.getQualifiedParentKeyName(), '=', this.foreignKey)
-    if (this.morph) query.where(this.morph.type as Column<R>, '=', this.morph.value)
+    const alias = this.aliasSelfTable(query)
+    const foreignKey = alias === undefined ? this.foreignKey : `${alias}.${this.getForeignKeyName()}`
+    query.select(...(columns as Array<Column<R>>)).whereColumn(this.getQualifiedParentKeyName(), '=', foreignKey)
+    if (this.morph) {
+      const type = alias === undefined ? this.morph.type : `${alias}.${this.morph.type.slice(this.morph.type.lastIndexOf('.') + 1)}`
+      query.where(type as Column<R>, '=', this.morph.value)
+    }
     return query
   }
 }

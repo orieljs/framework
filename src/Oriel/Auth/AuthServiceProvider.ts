@@ -57,8 +57,16 @@ export class AuthServiceProvider extends ServiceProvider {
         .aliasMiddleware('verified', EnsureEmailIsVerified)
         .aliasMiddleware('two-factor.challenge', TwoFactorChallenge)
     }
-    // Laravel's default: Registered sends the verification mail to users who must verify their email.
-    if (this.app.bound(EventDispatcher)) this.app.make(EventDispatcher).listen(Registered, SendEmailVerificationNotification)
+    if (this.app.bound(EventDispatcher)) {
+      const events = this.app.make(EventDispatcher)
+      // Laravel's default: Registered sends the verification mail to users who must verify their email.
+      events.listen(Registered, SendEmailVerificationNotification)
+      // A password saved on any instance of the signed-in user is the one auth.session keeps for this session.
+      const auth = this.app.make(AuthFactory) as unknown as AuthManager
+      // A wildcard listener gets (event name, payload); the contract's Listener type only knows the one-argument form.
+      const onSaved = (_event: string, payload: unknown[]) => auth.userSaved(payload[0])
+      events.listen('eloquent.saved: *', onSaved as unknown as (event: string) => unknown)
+    }
     await discoverPolicies(this.app.appPath('Policies'), this.app.make(GateToken) as AccessGate)
     if (this.app.bound(ConsoleKernel)) {
       const app = this.app

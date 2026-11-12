@@ -19,6 +19,8 @@ A model dispatches these events, each with the model:
 
 Creating a model dispatches `saving`, `creating`, `created`, then `saved`; updating one dispatches `saving`,
 `updating`, `updated`, then `saved`. Saving a model with no changes dispatches only `saving` and `saved`.
+`increment()` and `decrement()` on a model dispatch `updating` and `updated`, as in Laravel, with the new value already on
+the model; an `updating` listener that returns `false` stops them.
 
 A listener of a `-ing` event that returns `false` stops the operation: the model isn't saved, deleted or restored.
 

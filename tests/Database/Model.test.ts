@@ -1,5 +1,5 @@
 import { Collection } from '@orieljs/collections'
-import { Builder, LengthAwarePaginator, Model, ModelNotFoundError, type Scope } from '@orieljs/database'
+import { Builder, EloquentCollection, LengthAwarePaginator, Model, ModelNotFoundError, type Scope } from '@orieljs/database'
 import { afterAll, beforeAll, beforeEach, expect, test } from 'vitest'
 import { describeEachDriver } from './support/drivers'
 import { normalizeSql, useDatabase, type TestDatabase } from './support/models'
@@ -156,6 +156,12 @@ describeEachDriver('models', (driver, config) => {
     const two = await User.create({ name: 'Abigail', email: 'abigail@example.com', votes: 5 })
     expect((await User.findMany([one.id, two.id])).count()).toBe(2)
     expect(await User.find(12345)).toBeUndefined()
+    const several = await User.find([one.id, two.id, 12345])
+    expect(several).toBeInstanceOf(EloquentCollection)
+    expect((several as EloquentCollection<User>).all().map((user) => user.name).sort()).toEqual(['Abigail', 'Taylor'])
+    t.queries()
+    expect((await User.find([])).count()).toBe(0)
+    expect(t.queries()).toEqual([])
     const error = await User.findOrFail(12345).catch((e: unknown) => e)
     expect(error).toBeInstanceOf(ModelNotFoundError)
     expect(error).toMatchObject({ kind: 'ModelNotFound', status: 404, model: 'User', ids: [12345] })

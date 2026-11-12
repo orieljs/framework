@@ -9,6 +9,7 @@ export enum ArticleStatus {
 export class Article extends Model {
   protected override table = 'types_articles'
   protected override fillable = ['title', 'body', 'status']
+  protected override hidden = ['meta']
   protected override casts = { status: ArticleStatus, published_at: 'datetime', meta: 'json', is_featured: 'boolean' } as const
 
   getExcerptAttribute(): string {

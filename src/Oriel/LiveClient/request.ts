@@ -6,6 +6,44 @@ import { initialize } from './lifecycle'
 import { morph } from './morph'
 import { navigateOrLoad } from './navigate'
 
+/** A Live request the server refused: its status, and whether the page is reloading for it. */
+export class LiveRequestError extends Error {
+  constructor(
+    readonly status: number,
+    readonly reloading = false,
+  ) {
+    super(`Live request failed with status ${status}.`)
+  }
+}
+
+const SIGN_IN_RELOAD = 'oriel:live:401-reload'
+
+/** A Live request succeeded: the next 401 may reload again. */
+function forgetSignInReload(): void {
+  try {
+    window.sessionStorage.removeItem(SIGN_IN_RELOAD)
+  } catch {
+    // No session storage: nothing was kept.
+  }
+}
+
+/**
+ * Reloads the page for a 401, once: a page that loads without signing anyone in (a public page whose component needs a
+ * user) answers 401 again, and is then left as it is instead of reloading in a loop. The mark lasts until a Live request
+ * succeeds (or ten minutes), so a poll however slow can't start the loop again. Says whether it reloads.
+ */
+function reloadForSignIn(): boolean {
+  try {
+    const last = Number(window.sessionStorage.getItem(SIGN_IN_RELOAD) ?? 0)
+    if (Date.now() - last < 600_000) return false
+    window.sessionStorage.setItem(SIGN_IN_RELOAD, String(Date.now()))
+  } catch {
+    // No session storage (a privacy mode): reload, as before.
+  }
+  window.location.reload()
+  return true
+}
+
 /** Where updates are POSTed, and where a page without a session gets one (Live.start() options change them). */
 export const config = { updateUri: '/oriel/live/update', sessionUri: '/oriel/live/session' }
 
@@ -116,11 +154,12 @@ async function send(commits: Commit[]): Promise<void> {
     }
     if (!response.ok) {
       // Signed out (in another tab, or the session expired): reloading lets the page's auth middleware send the browser to log in.
-      if (response.status === 401) window.location.reload()
+      const reloading = response.status === 401 && reloadForSignIn()
       if (response.status === 419 && window.confirm('This page has expired.\nWould you like to refresh the page?')) window.location.reload()
       window.dispatchEvent(new window.CustomEvent('live:request-failed', { detail: { status: response.status } }))
-      throw new Error(`Live request failed with status ${response.status}.`)
+      throw new LiveRequestError(response.status, reloading)
     }
+    forgetSignInReload()
     const { components } = (await response.json()) as { components: Array<{ snapshot: string; effects: Effects }> }
     for (const [index, commit] of commits.entries()) {
       commit.component.inFlight = false

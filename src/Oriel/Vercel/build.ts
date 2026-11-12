@@ -2,6 +2,7 @@ import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from 'n
 import { cp, mkdir, rm, writeFile } from 'node:fs/promises'
 import { basename, dirname, join, relative, resolve } from 'node:path'
 import { ConsoleKernel, Schedule, type Application } from '@orieljs/contracts'
+import { isPublicAsset } from '@orieljs/support'
 import { CronExpressionParser } from 'cron-parser'
 import { DEFAULT_CRON, SCHEDULE_PATH } from './cron'
 import { LAUNCHER } from './launcher'
@@ -67,7 +68,7 @@ export async function buildVercelOutput(app: Application, options: VercelBuildOp
   const staticFolder = join(output, 'static')
   await mkdir(staticFolder, { recursive: true })
   if (existsSync(publicPath)) {
-    await cp(publicPath, staticFolder, { recursive: true, filter: (source) => basename(source) !== 'hot' && !isEnvFile(source) })
+    await cp(publicPath, staticFolder, { recursive: true, filter: (source) => basename(source) !== 'hot' && !isEnvFile(source) && isPublicAsset(relative(publicPath, source)) })
   }
 
   const fn = join(output, 'functions/index.func')

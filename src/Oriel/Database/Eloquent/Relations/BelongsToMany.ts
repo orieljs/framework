@@ -120,7 +120,12 @@ export class BelongsToMany<R extends Model, P extends Model = Model> extends Rel
     return models
   }
 
+  protected override eagerPartitionColumn(): string {
+    return this.qualifyPivotColumn(this.foreignPivotKey)
+  }
+
   getRelationExistenceQuery(query: Builder<R>, _parentQuery: Builder<P>, columns: ColumnRef[] = ['*']): Builder<R> {
+    this.aliasSelfTable(query)
     return query
       .select(...(columns as Array<Column<R>>))
       .join(this.table, this.model.qualifyColumn(this.relatedKey), '=', this.qualifyPivotColumn(this.relatedPivotKey))

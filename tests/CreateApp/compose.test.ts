@@ -64,15 +64,25 @@ describe('composition rules', () => {
     expect(manifest(compose(dir, ['a'])).dependencies).toEqual({ '@orieljs/framework': '^1.2.3', typescript: '5.9.3' })
   })
 
+  test('every @orieljs package in every kit is pinned to the release', () => {
+    for (const [kit, kitLayers] of Object.entries(KITS)) {
+      const tree = composeKit({ templates, layers: [...kitLayers], catalog, version: '1.2.3' })
+      const written = manifest(tree)
+      const ours = Object.entries({ ...written.dependencies, ...written.devDependencies }).filter(([name]) => name.startsWith('@orieljs/') || name === 'create-oriel-app')
+      expect(ours.length, kit).toBeGreaterThan(0)
+      for (const [name, spec] of ours) expect(`${kit} ${name} ${spec}`).toBe(`${kit} ${name} 1.2.3`)
+    }
+  })
+
   test('a "catalog:" name the root does not pin fails the composition', () => {
     const dir = layers({ 'a/package.json': JSON.stringify({ devDependencies: { 'left-pad': 'catalog:' } }) })
     expect(() => compose(dir, ['a'])).toThrow(ComposeError)
     expect(() => compose(dir, ['a'])).toThrow('"left-pad" is written "catalog:" but the monorepo root does not pin it.')
   })
 
-  test('a workspace package written "catalog:" fails (it takes "^{{version}}")', () => {
+  test('a workspace package written "catalog:" fails (it takes "{{version}}")', () => {
     const dir = layers({ 'a/package.json': JSON.stringify({ dependencies: { '@orieljs/vite': 'catalog:' } }) })
-    expect(() => compose(dir, ['a'], { '@orieljs/vite': 'workspace:*' })).toThrow(/write "\^\{\{version\}\}"/)
+    expect(() => compose(dir, ['a'], { '@orieljs/vite': 'workspace:*' })).toThrow(/write "\{\{version\}\}"/)
   })
 
   test('the root _gitignore is concatenated without duplicates; nested ones are replaced', () => {
@@ -181,8 +191,8 @@ describe('the real templates', () => {
     expect([...tree.keys()].sort()).toEqual([...base.keys()].sort())
     for (const [path, file] of base) if (path !== 'package.json') expect(tree.get(path)!.contents.equals(file.contents), path).toBe(true)
     const pkg = manifest(tree)
-    expect(pkg.dependencies!['@orieljs/framework']).toBe('^9.9.9')
-    expect(pkg.devDependencies!['@orieljs/vite']).toBe('^9.9.9')
+    expect(pkg.dependencies!['@orieljs/framework']).toBe('9.9.9')
+    expect(pkg.devDependencies!['@orieljs/vite']).toBe('9.9.9')
     expect(pkg.devDependencies!.typescript).toBe(catalog.typescript)
     expect(JSON.stringify(pkg)).not.toContain('catalog:')
   })

@@ -19,6 +19,10 @@ beforeEach(() => {
   writeFileSync(join(base, 'public', 'build', 'assets', 'app-abc.js'), 'console.log(1)')
   writeFileSync(join(base, 'public', 'index.ts'), 'secret source')
   writeFileSync(join(base, 'public', '.env'), 'SECRET=1')
+  mkdirSync(join(base, 'public', '.git'))
+  writeFileSync(join(base, 'public', '.git', 'config'), '[core]')
+  mkdirSync(join(base, 'public', '.well-known'))
+  writeFileSync(join(base, 'public', '.well-known', 'security.txt'), 'Contact: mailto:security@example.com')
   writeFileSync(join(base, 'public', 'notes.txt.'), 'trailing dot')
   writeFileSync(join(base, 'public', 'notes.txt '), 'trailing space')
   writeFileSync(join(base, 'secret.txt'), 'outside public')
@@ -64,10 +68,18 @@ describe('servePublicFile()', () => {
     ['/notes.txt%20', 'a name ending in a space'],
     ['/.env', 'a dotfile'],
     ['/.env/', 'a dotfile behind a trailing slash'],
+    ['/.git/config', 'a file in a dot folder'],
+    ['/.well-known/../.env', 'a dotfile reached through .well-known'],
     ['/../secret.txt', 'a path outside public'],
     ['/%2e%2e/secret.txt', 'an encoded path outside public'],
   ])('passes %s (%s) to the application', async (path) => {
     expect(await get(path)).toBeUndefined()
+  })
+
+  test('serves public/.well-known/security.txt', async () => {
+    const response = await get('/.well-known/security.txt')
+    expect(response?.status).toBe(200)
+    expect(await response!.text()).toBe('Contact: mailto:security@example.com')
   })
 
   test('only GET and HEAD are served', async () => {

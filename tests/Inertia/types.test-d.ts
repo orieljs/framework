@@ -17,6 +17,18 @@ test('Serialized<> follows JSON.stringify(toJSON())', () => {
   expectTypeOf<Serialized<Array<{ at: Date }>>>().toEqualTypeOf<Array<{ at: string }>>()
 })
 
+test('a page prop model leaves out its hidden columns', () => {
+  class FakeUser {
+    declare $attributes?: { id: number; name: string; password: string; remember_token: string | null }
+    declare $hidden?: 'password' | 'remember_token'
+    toJSON(): Record<string, unknown> {
+      return {}
+    }
+  }
+  expectTypeOf<Serialized<FakeUser>>().toEqualTypeOf<{ id: number; name: string }>()
+  expectTypeOf<Serialized<FakeModel>>().toEqualTypeOf<{ id: number; published_at: string | null }>()
+})
+
 test('PagePropsFrom<> reads the props of one component, unwrapping prop types', () => {
   type Action = () => Promise<
     | InertiaPageResponse<'Posts/Index', { posts: FakeModel[]; stats: DeferProp<{ views: number }>; tab: OptionalProp<string>; items: MergeProp<number[]>; errors: AlwaysProp<Record<string, string>> }>

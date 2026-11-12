@@ -9,7 +9,7 @@ Service providers are the central place of your app's setup. Your own app, and e
 through them. Setting up here means registering things: bindings in the [service container](container.md), event
 listeners, view composers, route patterns and bindings.
 
-Oriel uses 22 service providers of its own, for the mailer, the queue, the cache and the rest. [Request
+Oriel uses 24 service providers of its own, for the mailer, the queue, the cache and the rest. [Request
 lifecycle](lifecycle.md#service-providers) lists them, and shows where providers fit in how your app starts. Your own
 providers are listed in `bootstrap/providers.ts`. This page shows how to write them and register them.
 

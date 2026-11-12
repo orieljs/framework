@@ -31,7 +31,7 @@ describe('identifiers and placeholders per dialect', () => {
   })
 
   test('ilike is Postgres-only; elsewhere it becomes like', () => {
-    expect(pg.table('users').where('name', 'ilike', '%a%').toSql()).toBe('select * from "users" where "name" ilike $1')
+    expect(pg.table('users').where('name', 'ilike', '%a%').toSql()).toBe('select * from "users" where "name"::text ilike $1')
     expect(sqlite.table('users').where('name', 'ilike', '%a%').toSql()).toBe('select * from "users" where "name" like ?')
   })
 })

@@ -5,8 +5,8 @@
     "typecheck": "node oriel route:types && node oriel inertia:types && tsc --noEmit && svelte-check --tsconfig resources/js/tsconfig.json"
   },
   "dependencies": {
-    "@orieljs/inertia-client": "^{{version}}",
-    "@orieljs/inertia-svelte": "^{{version}}",
+    "@orieljs/inertia-client": "{{version}}",
+    "@orieljs/inertia-svelte": "{{version}}",
     "svelte": "catalog:"
   },
   "devDependencies": {

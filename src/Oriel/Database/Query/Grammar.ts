@@ -3,7 +3,7 @@ import type { DriverName, Row } from '@orieljs/contracts'
 import { LogicError } from '../errors'
 import { Expression, rawWithBindings } from './Expression'
 import { prepareValue } from './values'
-import type { Builder, Having, JoinClause, Where } from './Builder'
+import { GROUP_ROW, type Builder, type Having, type JoinClause, type Where } from './Builder'
 
 type Sql = RawBuilder<unknown>
 
@@ -76,13 +76,37 @@ export class Grammar {
     return join(columns.map((column) => this.wrap(column)))
   }
 
-  compileSelect(query: Builder<unknown>): Sql {
-    const columns = query.columns.length
-      ? join(query.columns.map((column) => (typeof column === 'object' && 'query' in column
+  compileSelect(query: Builder<unknown>, extraColumn?: Sql): Sql {
+    if (query.groupLimit && extraColumn === undefined) return this.compileGroupLimit(query)
+    const list = query.columns.length
+      ? query.columns.map((column) => (typeof column === 'object' && 'query' in column
         ? sql`${sql.raw(column.exists ? 'exists ' : '')}(${this.compileSelect(column.query)}) as ${sql.id(column.as)}`
-        : this.wrap(column))))
-      : sql.raw('*')
+        : this.wrap(column)))
+      : [sql.raw('*')]
+    const columns = join(extraColumn ? [...list, extraColumn] : list)
     return clauses([query.distinctRows ? sql`select distinct ${columns}` : sql`select ${columns}`, this.compileComponents(query)])
+  }
+
+  /**
+   * Laravel 11's compileGroupLimit(): the query numbers its rows per `column` in its own order, and an outer query keeps
+   * those inside the limit and offset, in row-number order. SQLite 3.25+, MySQL 8 and PostgreSQL have window functions.
+   */
+  compileGroupLimit(query: Builder<unknown>): Sql {
+    const { column, limit, offset } = query.groupLimit!
+    const inner = query.clone()
+    inner.groupLimit = undefined
+    inner.orders = []
+    const order = this.compileOrders(query)
+    const over = order ? sql`partition by ${this.wrap(column)} ${order}` : sql`partition by ${this.wrap(column)}`
+    const row = sql.id(GROUP_ROW)
+    const kept: Sql[] = []
+    if (offset !== undefined && offset > 0) kept.push(sql`${row} > ${sql.lit(offset)}`)
+    if (limit !== undefined) kept.push(sql`${row} <= ${sql.lit((offset ?? 0) + limit)}`)
+    return clauses([
+      sql`select * from (${this.compileSelect(inner, sql`row_number() over (${over}) as ${row}`)}) as ${sql.id('oriel_table')}`,
+      kept.length ? sql`where ${join(kept, ' and ')}` : undefined,
+      sql`order by ${row}`,
+    ])
   }
 
   /** Everything after the select list: from, joins, where, group by, having, order by, limit/offset, lock. */
@@ -116,7 +140,10 @@ export class Grammar {
         const column = typeof where.column === 'object' && !(where.column instanceof Expression)
           ? sql`(${this.compileSelect(where.column)})`
           : this.wrap(where.column)
-        return sql`${column} ${sql.raw(this.operator(where.operator))} ${this.parameter(where.value)}`
+        const operator = this.operator(where.operator)
+        // As Laravel's PostgresGrammar: a like comparison reads the column as text, so it works on numbers and dates too.
+        if (this.driver === 'pgsql' && /like/i.test(operator)) return sql`${column}::text ${sql.raw(operator)} ${this.parameter(where.value)}`
+        return sql`${column} ${sql.raw(operator)} ${this.parameter(where.value)}`
       }
       case 'in': {
         const keyword = sql.raw(where.not ? 'not in' : 'in')
@@ -205,7 +232,10 @@ export class Grammar {
     return sql.raw(this.driver === 'pgsql' ? 'for share' : 'lock in share mode')
   }
 
-  /** `select count(*) as aggregate …`. Orders, limit and offset are dropped; grouped or distinct queries are wrapped. */
+  /**
+   * `select count(*) as aggregate …`. Orders, limit and offset are dropped. Grouped or distinct queries, and those with a
+   * `having` (which may name a selected alias, withCount()'s `comments_count`), are wrapped, keeping their columns.
+   */
   compileAggregate(query: Builder<unknown>, fn: string, column: string | Expression): Sql {
     const inner = query.clone()
     inner.orders = []
@@ -213,7 +243,7 @@ export class Grammar {
     inner.offsetValue = undefined
     inner.lockMode = undefined
     const target = column === '*' ? sql.raw('*') : this.wrap(column)
-    if (inner.groups.length || inner.distinctRows) {
+    if (inner.groups.length || inner.distinctRows || inner.havings.length) {
       if (fn === 'count') return sql`select count(*) as ${sql.id('aggregate')} from (${this.compileSelect(inner)}) as ${sql.id('temp_table')}`
       if (column instanceof Expression) {
         throw new LogicError(`${fn}() can't target a raw expression over a distinct or grouped query: select it as an aliased column instead.`)

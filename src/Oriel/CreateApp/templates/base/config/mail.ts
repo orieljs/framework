@@ -7,6 +7,8 @@ export default {
       transport: 'smtp',
       host: env('MAIL_HOST', '127.0.0.1'),
       port: Number(env('MAIL_PORT', 2525)),
+      // 'ssl' for TLS from the start, 'tls' to require STARTTLS; unset, port 465 uses TLS and others STARTTLS when offered.
+      encryption: env('MAIL_ENCRYPTION'),
       username: env('MAIL_USERNAME'),
       password: env('MAIL_PASSWORD'),
     },

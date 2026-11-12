@@ -25,6 +25,28 @@ describe('connections', () => {
     expect(Object.keys(manager.getConnections())).toEqual(['main', 'other'])
   })
 
+  test("usingConnection doesn't change the default for other async contexts", async () => {
+    manager = new DatabaseManagerImpl(config())
+    let release!: () => void
+    const held = new Promise<void>((resolve) => (release = resolve))
+    const seen: string[] = []
+    const using = manager.usingConnection('other', async () => {
+      seen.push(`inside ${manager.getDefaultConnection()}`)
+      await manager.usingConnection('main', async () => void seen.push(`nested ${manager.getDefaultConnection()}`))
+      seen.push(`after nested ${manager.getDefaultConnection()}`)
+      await held
+      seen.push(`still ${manager.getDefaultConnection()}`)
+    })
+    const elsewhere = (async () => {
+      await new Promise((resolve) => setTimeout(resolve, 5))
+      seen.push(`elsewhere ${manager.getDefaultConnection()} ${manager.connection().getName()}`)
+      release()
+    })()
+    await Promise.all([using, elsewhere])
+    expect(seen).toEqual(['inside other', 'nested main', 'after nested other', 'elsewhere main main', 'still other'])
+    expect(manager.getDefaultConnection()).toBe('main')
+  })
+
   test('an unknown connection is a configuration error', () => {
     manager = new DatabaseManagerImpl(config())
     expect(() => manager.connection('nope')).toThrow(DatabaseConfigError)

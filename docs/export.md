@@ -47,7 +47,7 @@ site, a `mailto:` or `tel:` link, or a link to a file in `public/` is left alone
 ignored, so `/docs/routing?tab=1#named` exports `/docs/routing`.
 
 Pages nothing links to, such as a feed, are listed in `paths`. Pages to leave out are listed in `exclude`, where `*`
-matches anything. A redirect is listed in the command's output and not written; its target is exported when something
+matches anything. A redirect is listed in the command's output and not written; the page it points at is exported, even when nothing else
 links to it.
 
 A page that answers with an error (4xx or 5xx) stops the export and names the page. The site is written into a
@@ -80,8 +80,8 @@ assets among them, are copied into the folder first.
 
 ## The 404 page
 
-When your app has a 404 page (`resources/views/errors/404.tsx`), the export writes it as `404.html`. Vercel, Netlify
-and GitHub Pages show that file for an address that doesn't exist.
+The export writes your app's 404 page as `404.html`: yours (`resources/views/errors/404.tsx`), or Oriel's own when you
+have none. Vercel, Netlify and GitHub Pages show that file for an address that doesn't exist.
 
 ## Hosting the files
 

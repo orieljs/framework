@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { ClassRegistry, ExceptionHandler, FailedJobProvider, type Container, type Job, type Queue, type QueueJob, type QueuePayload } from '@orieljs/contracts'
 import { CallQueuedHandler } from '../CallQueuedHandler'
 import type { JobContext } from '../jobs/BaseJob'
+import { ensureAppClasses } from '../console/discoverJobs'
 import { createPayload, optionalString, type QueueJobPayload } from '../payload'
 
 /** Shared driver behaviour (Laravel's Illuminate\Queue\Queue): payload creation, queue names, the job context. */
@@ -34,11 +35,13 @@ export abstract class QueueBase implements Queue {
     return createPayload(job, this.container.make(ClassRegistry))
   }
 
-  push(job: Job, queue?: string): Promise<string> {
+  async push(job: Job, queue?: string): Promise<string> {
+    await ensureAppClasses(this.container)
     return this.pushRaw(this.createPayload(job), queue ?? (optionalString(job.queue) || undefined))
   }
 
-  later(delaySeconds: number, job: Job, queue?: string): Promise<string> {
+  async later(delaySeconds: number, job: Job, queue?: string): Promise<string> {
+    await ensureAppClasses(this.container)
     return this.pushRaw(this.createPayload(job), queue ?? (optionalString(job.queue) || undefined), delaySeconds)
   }
 

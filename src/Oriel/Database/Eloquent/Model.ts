@@ -588,7 +588,9 @@ export class Model implements ModelInstance {
     return this.query().get()
   }
 
-  static find<C extends typeof Model>(this: C, id: unknown): Promise<Instance<C> | undefined> {
+  static find<C extends typeof Model>(this: C, ids: readonly unknown[]): Promise<EloquentCollection<Instance<C>>>
+  static find<C extends typeof Model>(this: C, id: unknown): Promise<Instance<C> | undefined>
+  static find<C extends typeof Model>(this: C, id: unknown): Promise<Instance<C> | undefined | EloquentCollection<Instance<C>>> {
     return this.query().find(id)
   }
 
@@ -1391,8 +1393,13 @@ export class Model implements ModelInstance {
   protected async incrementOrDecrement(column: string, amount: number, extra: Row): Promise<number> {
     // An unsaved model updates every row its global scopes allow (never trashed rows); a saved one updates its own row.
     if (!this.exists) return this.newQueryWithoutRelationships().increment(column, amount, extra)
-    const affected = await this.setKeysForSaveQuery(this.newModelQuery()).increment(column, amount, extra)
+    // As Laravel's: the model holds the new values first, so updating and updated listeners (observers) see them, and an
+    // updating listener that returns false stops the write.
     this.forceFill({ ...extra, [column]: Number(this.getAttribute(column) ?? 0) + amount })
+    if ((await this.fireModelEvent('updating')) === false) return 0
+    const affected = await this.setKeysForSaveQuery(this.newModelQuery()).increment(column, amount, extra)
+    this.syncChanges()
+    await this.fireModelEvent('updated', false)
     this.syncOriginalAttributes(column, ...Object.keys(extra))
     return affected
   }

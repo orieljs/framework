@@ -13,6 +13,15 @@ interface TransactionFrame {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   readonly trx: ControlledTransaction<any>
   readonly level: number
+  /** An inner level's savepoint, named per frame. */
+  readonly savepoint?: string
+  /**
+   * Inner transactions under one level take turns. Savepoints are a stack on one connection: rolling one back undoes
+   * everything after it, a sibling's committed work included, so a sibling waits for the one before it to end.
+   */
+  turn: Promise<void>
+  /** Hands the parent's turn to the next sibling, once this inner level has ended. */
+  readonly endTurn?: () => void
 }
 
 export interface LoggedQuery {
@@ -34,6 +43,7 @@ export class Connection implements DatabaseConnection {
   protected readonly db: Kysely<any>
   private readonly context = new AsyncLocalStorage<TransactionFrame>()
   private readonly pinned: TransactionFrame[] = []
+  private savepoints = 0
   private loggingQueries = false
   private queryLog: LoggedQuery[] = []
 
@@ -186,19 +196,33 @@ export class Connection implements DatabaseConnection {
 
   private async open(): Promise<TransactionFrame> {
     const parent = this.current()
-    if (!parent) return { trx: await this.db.startTransaction().execute(), level: 1 }
+    if (!parent) return { trx: await this.db.startTransaction().execute(), level: 1, turn: Promise.resolve() }
+    const previous = parent.turn
+    let endTurn!: () => void
+    parent.turn = new Promise<void>((resolve) => (endTurn = resolve))
+    await previous
     const level = parent.level + 1
-    await sql.raw(`SAVEPOINT trans${level}`).execute(parent.trx)
-    return { trx: parent.trx, level }
+    const savepoint = `trans${level}_${++this.savepoints}`
+    try {
+      await sql.raw(`SAVEPOINT ${savepoint}`).execute(parent.trx)
+    } catch (error) {
+      endTurn()
+      throw error
+    }
+    return { trx: parent.trx, level, savepoint, turn: Promise.resolve(), endTurn }
   }
 
   private async close(frame: TransactionFrame, action: 'commit' | 'rollback'): Promise<void> {
-    if (frame.level === 1) {
-      await (action === 'commit' ? frame.trx.commit() : frame.trx.rollback()).execute()
-    } else if (action === 'commit') {
-      await sql.raw(`RELEASE SAVEPOINT trans${frame.level}`).execute(frame.trx)
-    } else {
-      await sql.raw(`ROLLBACK TO SAVEPOINT trans${frame.level}`).execute(frame.trx)
+    try {
+      if (frame.level === 1) {
+        await (action === 'commit' ? frame.trx.commit() : frame.trx.rollback()).execute()
+      } else if (action === 'commit') {
+        await sql.raw(`RELEASE SAVEPOINT ${frame.savepoint}`).execute(frame.trx)
+      } else {
+        await sql.raw(`ROLLBACK TO SAVEPOINT ${frame.savepoint}`).execute(frame.trx)
+      }
+    } finally {
+      frame.endTurn?.()
     }
   }
 }

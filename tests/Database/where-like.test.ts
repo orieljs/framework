@@ -105,6 +105,10 @@ describeEachDriver('whereLike()', (driver, config) => {
 
   const titles = async (query: ModelBuilder<typeof LikePost>) => (await query.orderBy('id').pluck<string>('title')).all()
 
+  test("where(column, 'like', value) works on a bigint column", async () => {
+    expect(await titles(LikePost.query().where('views', 'like', '1%'))).toEqual(['Hello World', 'hello there', 'Goodbye'])
+  })
+
   test('case-insensitive by default; the caller writes the %', async () => {
     expect(await titles(LikePost.query().whereLike('title', '%HELLO%'))).toEqual(['Hello World', 'hello there'])
     expect(await titles(LikePost.query().whereLike('title', 'hello'))).toEqual([])

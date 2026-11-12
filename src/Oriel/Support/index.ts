@@ -1,6 +1,7 @@
 export { Str } from './Str'
 export { Stringable } from './Stringable'
 export { Arr } from './Arr'
+export { isPublicAsset } from './publicAsset'
 export { ServiceProvider } from './ServiceProvider'
 export { facade, type Facade, type FacadeStatics } from './Facade'
 export { MissingPackageError, importOptional, installCommand } from './optionalPackage'

@@ -220,6 +220,12 @@ const active = await Flight.where('active', 1).first()
 const first = await Flight.firstWhere('active', 1)
 ```
 
+Given an array of keys, `find()` returns the models it found, as a collection:
+
+```ts
+const flights = await Flight.find([1, 2, 3])
+```
+
 #### Not found exceptions
 
 `findOrFail()` and `firstOrFail()` throw a `ModelNotFoundError` when there is no model. Uncaught, it answers 404:

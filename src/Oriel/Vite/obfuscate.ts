@@ -4,6 +4,7 @@ import { dirname, join, relative } from 'node:path'
 import { buildClassMap, classNamesInCss, markClassNames, markPattern, markReplacement, replaceCssClasses, suspectWarnings, unescapeCssName, type AstNode, type Suspect } from '@orieljs/obfuscate'
 import MagicString from 'magic-string'
 import { createIdResolver, isCSSRequest, type Plugin, type ResolvedConfig } from 'vite'
+import { findUnseenClasses } from './unseenClasses'
 
 export interface ObfuscateOptions {
   /** Class names that keep their names: the ones scripts build from pieces, or read from outside the build. */
@@ -186,6 +187,20 @@ export function obfuscatePlugins(options: ObfuscateOptions): Plugin[] {
           if (listed.size > 0) {
             config.logger.warn(
               `\nScrambling can't rename these class names, so they'd lose their styles. Write each whole name where a class goes (a class or className value, clsx or cn), or keep them with obfuscate: { keep: [...] }:\n${[...listed].map((warning) => `  ${warning}`).join('\n')}`,
+            )
+          }
+          // Outside the bundle: the server's strings (Inertia props) and the views' inline scripts reach the browser as
+          // written. The client build reads them once, with the map it has just made.
+          const unseen = ssr ? [] : findUnseenClasses(config.root, map)
+          if (unseen.length > 0) {
+            config.logger.warn(
+              `\nThese class names reach the browser where scrambling can't rename them:\n${unseen
+                .map(({ name, file, line, piece }) =>
+                  piece
+                    ? `  The classes built from "${piece === 'suffix' ? `\${…}${name}` : `${name}\${…}`}" in ${file}:${line} can't be renamed. Add the ones it makes to obfuscate.keep in vite.config.ts.`
+                    : `  The class "${name}" in ${file}:${line} is renamed in the CSS but not there. Add it to obfuscate.keep in vite.config.ts.`,
+                )
+                .join('\n')}`,
             )
           }
         },

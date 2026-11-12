@@ -2,6 +2,7 @@ import { LogManager as LogManagerToken, type Logger, type LogManager, type Outgo
 import { Container } from '@orieljs/container'
 import { ArrayTransport, FailoverTransport, LogTransport, SmtpTransport, AllMailersFailedError } from '@orieljs/mail'
 import { afterEach, describe, expect, test, vi } from 'vitest'
+import { smtpOptions } from '../../src/Oriel/Mail/transports/SmtpTransport'
 
 const message: OutgoingMessage = {
   from: { address: 'hello@example.com', name: 'Example' },
@@ -97,6 +98,30 @@ describe('SmtpTransport', () => {
         attachments: [{ filename: 'a.txt', path: undefined, content: 'hi', contentType: 'text/plain' }],
       }),
     )
+  })
+
+  /** The options SmtpTransport's own factory gives nodemailer.createTransport for `config`. */
+  const nodemailerOptions = (config: Parameters<typeof smtpOptions>[0]) => smtpOptions(config)
+
+  test('port 465 with no encryption is left to TLS: secure is never false, so nodemailer speaks TLS on 465', () => {
+    const options = nodemailerOptions({ host: 'smtp.test', port: 465 })
+    expect(options.secure).toBeUndefined()
+    expect(options.requireTLS).toBeUndefined()
+  })
+
+  test("an explicit 'ssl' still wins", () => {
+    expect(nodemailerOptions({ host: 'smtp.test', port: 2525, encryption: 'ssl' }).secure).toBe(true)
+  })
+
+  test("'tls' on port 465 uses TLS from the start, as Laravel's smtps", () => {
+    const options = nodemailerOptions({ host: 'smtp.test', port: 465, encryption: 'tls' })
+    expect(options.secure).toBe(true)
+  })
+
+  test("'tls' requires STARTTLS", () => {
+    const options = nodemailerOptions({ host: 'smtp.test', port: 587, encryption: 'tls' })
+    expect(options.secure).toBe(false)
+    expect(options.requireTLS).toBe(true)
   })
 
   test('the injected factory receives the config, so the real driver only ever uses nodemailer.createTransport', async () => {

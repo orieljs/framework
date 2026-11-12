@@ -13,6 +13,7 @@ declare module '../app/Models/User' {
       created_at: Date | null
       updated_at: Date | null
     }
+    $hidden?: 'password' | 'remember_token'
     id: number
     name: string
     email: string

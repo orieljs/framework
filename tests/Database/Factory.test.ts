@@ -136,6 +136,18 @@ describe('factories', () => {
     expect(await withRoles.roles().count()).toBe(2)
   })
 
+  test('a stored .for() factory makes a parent for each create()', async () => {
+    const posts = Post.factory().for(User.factory())
+    const first = await posts.create()
+    const second = await posts.create()
+    expect(first.user_id).not.toBe(second.user_id)
+    expect(new Set((await posts.count(2).create()).all().map((post) => post.user_id)).size).toBe(1)
+
+    const existing = await User.factory().create()
+    const hers = Post.factory().for(existing)
+    expect([(await hers.create()).user_id, (await hers.create()).user_id]).toEqual([existing.id, existing.id])
+  })
+
   test('afterMaking/afterCreating callbacks, createMany() and trashed()', async () => {
     const seen: string[] = []
     const factory = User.factory()

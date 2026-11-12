@@ -273,6 +273,17 @@ describe('chains', () => {
     expect((dispatched[0] as Step).name).toBe('catch')
   })
 
+  test("a chain's catch job goes to the chain's connection and queue", async () => {
+    const dispatched: Job[] = []
+    container.instance(BusDispatcher, { dispatch: async (job: Job) => void dispatched.push(job) } as unknown as BusDispatcherContract)
+    const chain = { jobs: [new Step('two')], connection: 'redis', queue: 'chained', catch: [new Step('catch'), Object.assign(new Step('own'), { queue: 'mine' })] }
+    await syncJob(Object.assign(new Step('one'), { [CHAIN]: chain })).fail(new Error('nope'))
+    expect(dispatched.map((job) => [(job as Step).name, job.connection, job.queue])).toEqual([
+      ['catch', 'redis', 'chained'],
+      ['own', 'redis', 'mine'],
+    ])
+  })
+
   test('without a Bus, catch jobs run inline', async () => {
     const job = syncJob(Object.assign(new Step('one'), { [CHAIN]: { jobs: [], catch: [new Step('inline catch')] } }))
     await job.fail(new Error('nope'))

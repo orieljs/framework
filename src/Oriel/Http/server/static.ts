@@ -2,14 +2,8 @@ import { createReadStream } from 'node:fs'
 import { stat } from 'node:fs/promises'
 import { Readable } from 'node:stream'
 import { relative, resolve, sep } from 'node:path'
+import { isPublicAsset } from '@orieljs/support'
 import { mimeFromExtension } from '../mime'
-
-/**
- * Source files and dotfiles in public/ are never served (public/index.ts is the entry point, not an asset).
- * Tested on every segment of the resolved path, so trailing slashes and dot segments can't hide a name.
- * Names ending in a dot or a space are refused too, since Windows strips those when it opens the file.
- */
-const HIDDEN_SEGMENT = /^\.|\.(ts|tsx|mts|cts)$|[. ]$/i
 
 /**
  * Laravel's server.php for `artisan serve`: a GET or HEAD for a file that exists under public/ is answered
@@ -28,7 +22,8 @@ export async function servePublicFile(publicPath: string, request: Request): Pro
   const root = resolve(publicPath)
   const file = resolve(root, `.${pathname}`)
   if (!file.startsWith(root + sep)) return undefined
-  if (relative(root, file).split(/[\\/]/).some((segment) => HIDDEN_SEGMENT.test(segment))) return undefined
+  // Tested on the resolved path, so trailing slashes and dot segments can't hide a name (isPublicAsset).
+  if (!isPublicAsset(relative(root, file))) return undefined
   const info = await stat(file).catch(() => undefined)
   if (info === undefined || !info.isFile()) return undefined
 

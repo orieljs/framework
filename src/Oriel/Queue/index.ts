@@ -31,7 +31,7 @@ export { Batch, type BatchAttributes, type StoredBatchOptions } from './batching
 export { DatabaseBatchRepository } from './batching/DatabaseBatchRepository'
 export { defaultWorkerOptions, RESTART_CACHE_KEY, Worker, type WorkerListener, type WorkerOptions } from './Worker'
 export { defaultListenerOptions, Listener, type ListenerConfig, type ListenerOptions, type ListenerOutput, type SpawnWorker } from './Listener'
-export { discoverClasses, discoverJobs, WORKER_DISCOVERY_DIRECTORIES } from './console/discoverJobs'
+export { discoverClasses, discoverJobs, ensureAppClasses, registerAppClasses, WORKER_DISCOVERY_DIRECTORIES } from './console/discoverJobs'
 export { listenerOptionsFrom, registerQueueCommands, workerOptionsFrom, type QueueCommandContext } from './console/commands'
 export { queueConfigDefaults } from './config'
 export { Queue } from './facade'

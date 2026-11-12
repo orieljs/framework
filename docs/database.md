@@ -8,7 +8,8 @@ your models.
 Oriel reaches your database through [Kysely](https://kysely.dev), with three drivers:
 
 - **SQLite**, with `better-sqlite3` on Node and Bun's own `bun:sqlite` on Bun. A new app uses it, so you need no
-  database server to start.
+  database server to start. On Bun, SQLite reads a column name it doesn't know as a string, so a mistyped column
+  in a query gives back its own name instead of an error; Node's SQLite refuses it, so your tests there catch it.
 - **PostgreSQL**, with `pg`.
 - **MySQL**, with `mysql2`.
 
@@ -187,7 +188,9 @@ await DB.transaction(async () => {
 
 The queries your function runs, through the facade, the query builder or your models, are in the transaction, and
 those of other requests running at the same time aren't. A transaction inside another uses a savepoint, so an inner
-one that throws rolls back only its own work. The function's result is `transaction()`'s:
+one that throws rolls back only its own work. Inner transactions started at once, with `Promise.all()`, take turns: each
+waits for the one before it to end, since rolling one back on the shared connection would undo the others' work too. So
+an inner transaction mustn't wait on a sibling started beside it. The function's result is `transaction()`'s:
 
 ```ts
 const user = await DB.transaction(async () => {

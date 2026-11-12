@@ -1,3 +1,5 @@
+import { createServer } from 'node:http'
+import type { AddressInfo } from 'node:net'
 import { EventEmitter } from 'node:events'
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -130,13 +132,13 @@ describe('inertia:middleware names', () => {
   })
 })
 
-/** Replaces child_process.spawn for inertia:start-ssr: records each call and exits 0. */
-function fakeSpawn(): Array<[string, string[], { env: NodeJS.ProcessEnv; stdio: unknown }]> {
+/** Replaces child_process.spawn for inertia:start-ssr: records each call and exits with `exit` (code, signal). */
+function fakeSpawn(exit: [number | null, string | null] = [0, null]): Array<[string, string[], { env: NodeJS.ProcessEnv; stdio: unknown }]> {
   const spawned: Array<[string, string[], { env: NodeJS.ProcessEnv; stdio: unknown }]> = []
   const spawn = ((command: string, args: string[], options: { env: NodeJS.ProcessEnv; stdio: unknown }) => {
     spawned.push([command, args, options])
     const child = new EventEmitter()
-    setTimeout(() => child.emit('exit', 0), 0)
+    setTimeout(() => child.emit('exit', ...exit), 0)
     return child
   }) as never
   registerInertiaCommands(t.app.make(ConsoleKernel), t.app, t.app.make(HttpGateway), { spawn })
@@ -182,6 +184,37 @@ describe('SSR commands', () => {
 
   test('inertia:start-ssr fails without a bundle', async () => {
     await t.artisan('inertia:start-ssr').expectsOutputToContain('bundle not found').assertExitCode(1)
+  })
+
+  test('inertia:start-ssr exits 1 when its server dies by a signal', async () => {
+    const bundle = join(output, 'ssr.js')
+    t.app.make(ConfigRepository).set('inertia.ssr.bundle', bundle)
+    writeFileSync(bundle, '')
+    fakeSpawn([null, 'SIGKILL'])
+    await t.artisan('inertia:start-ssr').assertExitCode(1)
+  })
+
+  test('inertia:stop-ssr says "Unable to connect to Inertia SSR server." and exits 1 when none runs', async () => {
+    const probe = createServer()
+    await new Promise<void>((resolve) => probe.listen(0, '127.0.0.1', resolve))
+    const free = (probe.address() as AddressInfo).port
+    await new Promise((resolve) => probe.close(resolve))
+    t.app.make(ConfigRepository).set('inertia.ssr.url', `http://127.0.0.1:${free}`)
+    await t.artisan('inertia:stop-ssr').expectsOutputToContain('Unable to connect to Inertia SSR server.').assertExitCode(1)
+  })
+
+  test('inertia:stop-ssr says the server stopped when it drops the connection on its way out', async () => {
+    const server = createServer((request, response) => {
+      if (request.url === '/health') response.end('ok')
+      else request.socket.destroy()
+    })
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+    t.app.make(ConfigRepository).set('inertia.ssr.url', `http://127.0.0.1:${(server.address() as AddressInfo).port}`)
+    try {
+      await t.artisan('inertia:stop-ssr').expectsOutputToContain('Inertia SSR server stopped.').assertExitCode(0)
+    } finally {
+      server.close()
+    }
   })
 
   test('inertia:check-ssr reports an unreachable server', async () => {

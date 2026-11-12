@@ -219,6 +219,9 @@ const user = await User.factory().createOne()
 const posts = await Post.factory().count(3).for(user, 'author').create()
 ```
 
+A parent's factory creates it again at each `create()`, so a factory you keep in a variable and use in several tests
+never points at a parent an earlier test rolled back.
+
 An attribute of a factory can also be another factory: the factory creates that model, and the attribute takes its
 key, as `author_id: UserFactory.new()` does in a post's definition.
 

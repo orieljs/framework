@@ -8,6 +8,10 @@
           "title": "Installation"
         },
         {
+          "slug": "upgrade",
+          "title": "Upgrade guide"
+        },
+        {
           "slug": "configuration",
           "title": "Configuration"
         },

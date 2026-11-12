@@ -1,3 +1,4 @@
+import { EventEmitter } from 'node:events'
 import type { CacheManager as CacheManagerContract, Lock } from '@orieljs/contracts'
 import { CacheManager, Schedule } from '@orieljs/contracts'
 import { Container } from '@orieljs/container'
@@ -12,7 +13,7 @@ import {
   ScheduleRunCommand,
   ScheduleWorkCommand,
 } from '@orieljs/console'
-import { describe, expect, test } from 'vitest'
+import { describe, expect, test, vi } from 'vitest'
 
 /** An in-memory lock store: a second get() on a name already held returns false, like a real cache lock. */
 function fakeCacheManager(held = new Set<string>(), asked: string[] = []): CacheManagerContract {
@@ -328,6 +329,72 @@ describe('ScheduleWorkCommand', () => {
     expect(ran).toBe(2)
     expect(sleeps).toEqual([55_010, 20, 59_990 + 10])
   })
+
+  test.each(['SIGTERM', 'SIGINT'])("schedule:work stops on %s and releases its tasks' overlap locks", async (signal) => {
+    const app = new Container()
+    const held = new Set<string>()
+    app.instance(CacheManager, fakeCacheManager(held))
+    const schedule = new ScheduleImpl()
+    app.instance(Schedule, schedule)
+    let started = 0
+    let finish!: () => void
+    const long = new Promise<void>((resolve) => (finish = resolve))
+    schedule
+      .call(async () => {
+        started++
+        await long
+      })
+      .everyMinute()
+      .name('long-task')
+      .withoutOverlapping()
+
+    const signals = new EventEmitter()
+    const kernel = new Kernel(app, { output: new BufferedConsoleOutput(), input: new QueuedConsoleInput() })
+    kernel.register(new ScheduleWorkCommand({ signals, sleep: async () => {}, now: () => Date.parse('2024-06-01T14:30:05Z') }))
+    const running = kernel.handle(['schedule:work'])
+    await vi.waitFor(() => expect(started).toBe(1))
+    expect(held.size).toBe(1)
+
+    signals.emit(signal)
+    expect(await running).toBe(0)
+    expect(held.size).toBe(0)
+    finish()
+    await new Promise((resolve) => setTimeout(resolve, 10))
+    expect(started).toBe(1)
+    expect(signals.listenerCount('SIGTERM') + signals.listenerCount('SIGINT')).toBe(0)
+  }, 3000)
+
+  test('after a signal, no further task of that minute starts', async () => {
+    const app = new Container()
+    const held = new Set<string>()
+    app.instance(CacheManager, fakeCacheManager(held))
+    const schedule = new ScheduleImpl()
+    app.instance(Schedule, schedule)
+    const started: string[] = []
+    let finish!: () => void
+    const long = new Promise<void>((resolve) => (finish = resolve))
+    schedule
+      .call(async () => {
+        started.push('first')
+        await long
+      })
+      .everyMinute()
+      .name('first')
+      .withoutOverlapping()
+    schedule.call(() => void started.push('second')).everyMinute().name('second').withoutOverlapping()
+
+    const signals = new EventEmitter()
+    const kernel = new Kernel(app, { output: new BufferedConsoleOutput(), input: new QueuedConsoleInput() })
+    kernel.register(new ScheduleWorkCommand({ signals, sleep: async () => {}, now: () => Date.parse('2024-06-01T14:30:05Z') }))
+    const running = kernel.handle(['schedule:work'])
+    await vi.waitFor(() => expect(started).toEqual(['first']))
+    signals.emit('SIGTERM')
+    expect(await running).toBe(0)
+    finish()
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(started).toEqual(['first'])
+    expect(held.size).toBe(0)
+  }, 3000)
 
   test('onOneServer() events run by schedule:work lock on the minute the loop was due', async () => {
     const app = new Container()

@@ -287,7 +287,8 @@ export class Builder<M extends Model = Model> extends QueryBuilder<M> {
     if (models.length && this.model.hasModelListeners('retrieved')) {
       for (const model of models) await model.fireModelEvent('retrieved', false)
     }
-    if (models.length && this.eagerLoad.size) await this.eagerLoadRelations(models)
+    // The scoped copy's eager loads: a global scope may add with() relations of its own.
+    if (models.length && query.eagerLoad.size) await query.eagerLoadRelations(models)
     return models
   }
 
@@ -335,6 +336,7 @@ export class Builder<M extends Model = Model> extends QueryBuilder<M> {
     const relation = this.getRelation(name)
     relation.addEagerConstraints(models)
     constraint?.(relation)
+    relation.limitEagerPerParent()
     const nested = this.relationsNestedUnder(name)
     if (Object.keys(nested).length) relation.with(nested)
     relation.initRelation(models, name)
@@ -417,11 +419,13 @@ export class Builder<M extends Model = Model> extends QueryBuilder<M> {
       const [rawName = '', as] = spec.split(/\s+as\s+/i)
       const name = rawName.trim()
       const relation = this.getRelation(name)
+      const query = relation.getRelationExistenceQuery(relation.getRelated().newQueryWithoutRelationships(), this)
+      // Qualified after the existence query: on a self-referencing relation the related table has taken its alias.
       const target = column instanceof Expression
         ? column
-        : new Expression(column === '*' ? '*' : this.connection.compile(this.grammar.wrap(relation.getRelated().qualifyColumn(column))).sql)
+        : new Expression(column === '*' ? '*' : this.connection.compile(this.grammar.wrap(query.getModel().qualifyColumn(column))).sql)
       const expression = fn && fn !== 'exists' ? new Expression(`${fn}(${target.value})`, target.bindings) : target
-      const query = relation.getRelationExistenceQuery(relation.getRelated().newQueryWithoutRelationships(), this, [expression])
+      query.select(expression)
       query.wheres.push(...relation.wheres)
       if (constraint) query.callScope((q) => constraint(q as unknown as AnyRelation))
       const scoped = query.applyScopes()
@@ -540,8 +544,14 @@ export class Builder<M extends Model = Model> extends QueryBuilder<M> {
     return this.model.uniqueIds().includes(this.model.getKeyName()) && !this.model.isValidUniqueId(id)
   }
 
-  /** A malformed unique id (HasUuids, HasUlids) finds nothing without a query, as route model binding does. */
-  override async find(id: unknown): Promise<M | undefined> {
+  /**
+   * A model by its key, or undefined; with an array of keys, the models found, as a collection (Laravel's find()). A
+   * malformed unique id (HasUuids, HasUlids) finds nothing without a query, as route model binding does.
+   */
+  override find(ids: readonly unknown[]): Promise<EloquentCollection<M>>
+  override find(id: unknown): Promise<M | undefined>
+  override async find(id: unknown): Promise<M | undefined | EloquentCollection<M>> {
+    if (Array.isArray(id)) return this.findMany(id)
     if (this.isMalformedKey(id)) return undefined
     return this.clone().whereKey(id).first()
   }
