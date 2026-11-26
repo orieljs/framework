@@ -1,6 +1,6 @@
 {
   "name": "@orieljs/testing",
-  "version": "0.1.0-alpha.15",
+  "version": "0.1.0-alpha.16",
   "description": "Testing for Oriel on Vitest, as Laravel's: a fresh app for each test, HTTP requests against it, database helpers, fakes.",
   "type": "module",
   "license": "Apache-2.0",

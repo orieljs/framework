@@ -1,5 +1,15 @@
 # @orieljs/foundation
 
+## 0.1.0-alpha.16
+
+### Patch Changes
+
+- @orieljs/config@0.1.0-alpha.16
+  - @orieljs/container@0.1.0-alpha.16
+  - @orieljs/contracts@0.1.0-alpha.16
+  - @orieljs/obfuscate@0.1.0-alpha.16
+  - @orieljs/support@0.1.0-alpha.16
+
 ## 0.1.0-alpha.15
 
 ### Patch Changes

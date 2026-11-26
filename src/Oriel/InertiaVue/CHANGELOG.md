@@ -1,5 +1,11 @@
 # @orieljs/inertia-vue
 
+## 0.1.0-alpha.16
+
+### Patch Changes
+
+- @orieljs/inertia-client@0.1.0-alpha.16
+
 ## 0.1.0-alpha.15
 
 ### Patch Changes

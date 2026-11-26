@@ -1,6 +1,6 @@
 {
   "name": "@orieljs/inertia",
-  "version": "0.1.0-alpha.15",
+  "version": "0.1.0-alpha.16",
   "description": "The server side of Inertia for Oriel, as inertia-laravel: inertia() responses, shared, deferred and merged props, SSR.",
   "type": "module",
   "license": "Apache-2.0",

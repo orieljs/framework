@@ -1,5 +1,13 @@
 # @orieljs/notifications
 
+## 0.1.0-alpha.16
+
+### Patch Changes
+
+- @orieljs/container@0.1.0-alpha.16
+  - @orieljs/contracts@0.1.0-alpha.16
+  - @orieljs/support@0.1.0-alpha.16
+
 ## 0.1.0-alpha.15
 
 ### Patch Changes
