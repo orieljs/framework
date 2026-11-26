@@ -11,7 +11,8 @@ import {
   type Route,
 } from '@orieljs/contracts'
 import { ExportError, exportSite } from './export/export'
-import { serve } from './server/serve'
+import { CORS_CONFIG_STUB } from './middleware/HandleCors'
+import { defaultHostname, serve } from './server/serve'
 import type { RunningServer, ServeOptions } from './server/types'
 import { serverEnvironment } from './watch/environment'
 import { watchFiles } from './watch/files'
@@ -161,7 +162,7 @@ export interface HttpCommandOptions {
  * `bun oriel`), in this folder, with the environment this process started with, so an edited .env applies.
  */
 async function serveWatching(app: Application, out: Io, port: string | undefined, run: (options: WatchedServerOptions) => Promise<number>): Promise<number> {
-  const hostname = out.option('host') ?? '127.0.0.1'
+  const hostname = out.option('host') ?? defaultHostname()
   const requested = port !== undefined ? Number(port) : Number(process.env.PORT ?? process.env.SERVER_PORT ?? 8000)
   let claimed: number
   try {
@@ -228,7 +229,7 @@ export function registerHttpCommands(kernel: ConsoleKernel, app: Application, op
 
   kernel
     .command(
-      'serve {--host=127.0.0.1 : The host address to serve the application on} {--port= : The port to serve the application on} ' +
+      'serve {--host= : The host address to serve the application on} {--port= : The port to serve the application on} ' +
         '{--watch : Automatically restart the server when the application is modified}',
       async function (this: CommandContext) {
         const out = io(this)
@@ -238,8 +239,9 @@ export function registerHttpCommands(kernel: ConsoleKernel, app: Application, op
           return 1
         }
         if (out.flag('watch')) return serveWatching(app, out, port, runWatching)
+        const host = out.option('host')
         const server = await serveApp(app, {
-          hostname: out.option('host') ?? '127.0.0.1',
+          ...(host !== undefined && host !== '' && { hostname: host }),
           ...(port !== undefined && { port: Number(port) }),
           onListen: (running) => {
             out.info(`Server running on [${running.url}].`)
@@ -306,6 +308,13 @@ export function registerHttpCommands(kernel: ConsoleKernel, app: Application, op
         await mkdir(dirname(routesFile), { recursive: true })
         await writeFile(routesFile, API_ROUTES_STUB)
         out.info('Published API routes file.')
+      }
+
+      const corsFile = app.configPath('cors.ts')
+      if (!existsSync(corsFile)) {
+        await mkdir(dirname(corsFile), { recursive: true })
+        await writeFile(corsFile, CORS_CONFIG_STUB)
+        out.info('Published CORS config file.')
       }
 
       const bootstrapFile = app.bootstrapPath('app.ts')

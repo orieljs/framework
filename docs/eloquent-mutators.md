@@ -156,7 +156,8 @@ export class User extends Model {
 ```
 
 Until `save()`, reading the attribute gives what you set. A value that is already a hash made with your current
-settings is kept as it is; one made with other settings is refused.
+settings is kept as it is; one made with other settings is refused. A new app's `User` casts `password` this way, so
+`User.create({ password: 'secret' })` stores a hash, and a password hashed with `Hash.make()` first is kept.
 
 > [!NOTE]
 > Laravel hashes as soon as you set the attribute. Hashing is asynchronous in Oriel, so it happens in `save()`, before

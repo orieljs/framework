@@ -20,7 +20,8 @@ import { Storage } from '@orieljs/framework'
 await Storage.disk('local').put('example.txt', 'Contents')
 ```
 
-A path that climbs out of the root with `../` throws.
+A path that climbs out of the root with `../` throws. A new app's `local` disk has `serve: true`, so its files can be
+shared through [temporary URLs](#temporary-urls), as in Laravel 11.
 
 ### The public disk
 
@@ -127,15 +128,20 @@ set), with the bucket as a subdomain, or in the path when `usePathStyleEndpoint`
 
 ### Temporary URLs
 
-On an S3 disk, `temporaryUrl()` gives a signed URL that works until the date you give:
+`temporaryUrl()` gives a signed URL that works until the date you give, on an S3 disk and on a `local` disk with
+`serve: true`:
 
 ```ts
 import { Storage } from '@orieljs/framework'
 
-const url = await Storage.disk('s3').temporaryUrl('report.pdf', new Date(Date.now() + 5 * 60_000))
+const url = await Storage.disk('local').temporaryUrl('invoices/1042.pdf', new Date(Date.now() + 5 * 60_000))
 ```
 
-A `local` disk can't sign URLs, and throws.
+A served `local` disk has a route, `storage.<disk>`, at its `url`'s path, else at `/storage`: the link above is
+`<APP_URL>/storage/invoices/1042.pdf?expires=…&signature=…`, signed over its path and query with your `APP_KEY`. The
+route sends the file inline, uncached and sandboxed, so nothing in it runs. A link that's altered or has expired gets
+a 403, or a 404 in production, and a path with no file gets a 404. On a served disk whose `visibility` is `public`,
+every file is sent, with or without a signature. A `local` disk without `serve: true` throws.
 
 ### File metadata
 

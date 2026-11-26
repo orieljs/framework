@@ -47,7 +47,31 @@ export interface Application extends Container {
   onShutdown(callback: () => void | Promise<void>): void
   /** Runs the shutdown callbacks once, newest first; a failing one is printed and the rest still run. Never rejects. */
   shutdown(): Promise<void>
+  /** The maintenance mode driver `app.maintenance.driver` names (Laravel's maintenanceMode()). */
+  maintenanceMode(): MaintenanceMode
+  /** Whether `oriel down` put the app in maintenance mode; false without a driver bound. */
+  isDownForMaintenance(): Promise<boolean>
 }
+
+/** What `oriel down` stores, as Laravel's storage/framework/down. */
+export interface MaintenanceModeData {
+  status: number
+  secret?: string
+  redirect?: string
+  retry?: number
+  refresh?: number
+  /** The page to send while down (`--render`), rendered when the app went down. */
+  template?: string
+}
+
+/** Laravel's MaintenanceMode: where `down` keeps its state, a file or a cache store. */
+export interface MaintenanceMode {
+  activate(data: MaintenanceModeData): Promise<void>
+  deactivate(): Promise<void>
+  active(): Promise<boolean>
+  data(): Promise<MaintenanceModeData | undefined>
+}
+export const MaintenanceMode = token<MaintenanceMode>('Foundation.MaintenanceMode')
 export const Application = token<Application>('Foundation.Application')
 
 export interface ExceptionHandler {

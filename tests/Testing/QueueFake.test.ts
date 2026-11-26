@@ -24,6 +24,9 @@ class RealQueue implements QueueManager {
   async size() { return 0 }
   async clear() { return 0 }
   extend() {}
+  before() {}
+  after() {}
+  failing() {}
 }
 
 class QueueTest extends KernelTest {

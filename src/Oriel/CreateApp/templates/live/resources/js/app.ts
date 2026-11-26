@@ -7,12 +7,24 @@ import { firstName, initials } from './names'
 initializeAppearance()
 initializeMenus()
 
-/** The user menu shows a new name as soon as the profile is saved (Settings/Profile dispatches profile-updated). */
-Live.on('profile-updated', ({ name }) => {
-  if (typeof name !== 'string') return
-  for (const element of document.querySelectorAll('[data-user="name"]')) element.textContent = name
-  for (const element of document.querySelectorAll('[data-user="first-name"]')) element.textContent = firstName(name)
-  for (const element of document.querySelectorAll('[data-user="initials"]')) element.textContent = initials(name)
+/** The user menu shows a new name and email as soon as the profile is saved (Settings/Profile dispatches profile-updated). */
+Live.on('profile-updated', ({ name, email }) => {
+  if (typeof name === 'string') {
+    for (const element of document.querySelectorAll('[data-user="name"]')) element.textContent = name
+    for (const element of document.querySelectorAll('[data-user="first-name"]')) element.textContent = firstName(name)
+    for (const element of document.querySelectorAll('[data-user="initials"]')) element.textContent = initials(name)
+  }
+  if (typeof email === 'string') {
+    for (const element of document.querySelectorAll('[data-user="email"]')) element.textContent = email
+  }
+})
+
+/**
+ * Leaving a page drops what it showed once (the two-factor page's QR code, setup key and recovery codes, marked
+ * `data-secret`), so the browser's back/forward cache can't show them again after a log out.
+ */
+window.addEventListener('pagehide', () => {
+  for (const element of document.querySelectorAll('[data-secret]')) element.remove()
 })
 
 /** Every Light / Dark / System switch and preview on the page shows the current choice. */
@@ -49,7 +61,8 @@ async function copy(button: HTMLElement): Promise<void> {
     () => false,
   )
   if (copied !== true) return
-  const label = button.querySelector('.copy-label')
+  // A command's button says it in its label; a plain Copy button (the two-factor setup key's) on itself.
+  const label = button.querySelector('.copy-label') ?? button
   const region = button.nextElementSibling?.matches('[aria-live]') ? button.nextElementSibling : null
   if (label !== null) label.textContent = 'Copied'
   if (region !== null) region.textContent = 'Copied'

@@ -45,17 +45,31 @@ describe('uuid', () => {
 })
 
 describe('alpha / alpha_num / alpha_dash', () => {
-  test('alpha: letters only', async () => {
-    expect(await builtinRules.alpha!.validate(ctx({ value: 'abcXYZ' }))).toBe(true)
-    expect(await builtinRules.alpha!.validate(ctx({ value: 'abc123' }))).toBe(false)
+  const passes = async (rule: 'alpha' | 'alpha_num' | 'alpha_dash', value: unknown, parameters: string[] = []) =>
+    builtinRules[rule]!.validate(ctx({ value, parameters }))
+
+  test('alpha accepts letters and marks of any script', async () => {
+    for (const value of ['abcXYZ', 'José', 'Ελλάδα', '中文', 'é', 'e\u0301']) expect([value, await passes('alpha', value)]).toEqual([value, true])
+    for (const value of ['abc1', 'José Luis', '🙂', '', 'a-b']) expect([value, await passes('alpha', value)]).toEqual([value, false])
   })
-  test('alpha_num: letters and digits', async () => {
-    expect(await builtinRules.alpha_num!.validate(ctx({ value: 'abc123' }))).toBe(true)
-    expect(await builtinRules.alpha_num!.validate(ctx({ value: 'abc-123' }))).toBe(false)
+
+  test("alpha_num adds any script's numbers", async () => {
+    for (const value of ['abc123', 'abc١٢٣', 'José2']) expect([value, await passes('alpha_num', value)]).toEqual([value, true])
+    for (const value of ['abc-123', 'a b']) expect([value, await passes('alpha_num', value)]).toEqual([value, false])
   })
-  test('alpha_dash: letters, digits, dashes and underscores', async () => {
-    expect(await builtinRules.alpha_dash!.validate(ctx({ value: 'abc-123_x' }))).toBe(true)
-    expect(await builtinRules.alpha_dash!.validate(ctx({ value: 'abc 123' }))).toBe(false)
+
+  test('alpha_dash adds - and _', async () => {
+    for (const value of ['abc-123_x', 'josé-luis_2', 'ü_١']) expect([value, await passes('alpha_dash', value)]).toEqual([value, true])
+    for (const value of ['abc 123', 'a.b']) expect([value, await passes('alpha_dash', value)]).toEqual([value, false])
+  })
+
+  test(':ascii keeps the old rule', async () => {
+    expect(await passes('alpha', 'abcXYZ', ['ascii'])).toBe(true)
+    expect(await passes('alpha', 'José', ['ascii'])).toBe(false)
+    expect(await passes('alpha_num', 'abc123', ['ascii'])).toBe(true)
+    expect(await passes('alpha_num', 'abc١٢٣', ['ascii'])).toBe(false)
+    expect(await passes('alpha_dash', 'abc-123_x', ['ascii'])).toBe(true)
+    expect(await passes('alpha_dash', 'josé-luis', ['ascii'])).toBe(false)
   })
 })
 

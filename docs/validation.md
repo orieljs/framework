@@ -570,9 +570,53 @@ export class StorePostRequest extends FormRequest {
 }
 ```
 
-Laravel's form requests also have `after()`, `stopOnFirstFailure`, `$redirect`, `prepareForValidation()` and
-`passedValidation()`, which Oriel's don't. Change the input before you validate with `request().merge()`, and check
-more with a [validator of your own](#performing-additional-validation).
+#### Preparing input for validation
+
+`prepareForValidation()` runs first, before `authorize()` and the rules, to change the input. What it merges is
+validated with the rest:
+
+```ts title="app/Http/Requests/StorePostRequest.ts"
+import { FormRequest, request, Str } from '@orieljs/framework'
+
+export class StorePostRequest extends FormRequest {
+  rules() {
+    return { title: 'required|string', slug: 'required|alpha_dash' } as const
+  }
+
+  protected override prepareForValidation(): void {
+    request().merge({ slug: Str.slug(String(request().input('title') ?? '')) })
+  }
+}
+```
+
+#### Additional checks and stopping early
+
+`after()` returns functions that run once the rules have, whether they passed or not, as the validator's
+[`after()`](#performing-additional-validation) does: each receives the validator, whose `fail()` adds a message. With
+`stopOnFirstFailure = true`, the request stops at the first field that fails:
+
+```ts title="app/Http/Requests/StorePostRequest.ts"
+import { FormRequest, request } from '@orieljs/framework'
+import type { Validator } from '@orieljs/framework/contracts'
+
+export class StorePostRequest extends FormRequest {
+  protected override stopOnFirstFailure = true
+
+  rules() {
+    return { title: 'required|string', body: 'required|string' } as const
+  }
+
+  protected override after() {
+    return [
+      (validator: Validator) => {
+        if (String(request().input('title')).includes('spam')) validator.fail('title', 'Something is wrong with this title!')
+      },
+    ]
+  }
+}
+```
+
+Laravel's `$redirect` and `passedValidation()` aren't in Oriel's form requests.
 
 ## Manually creating validators
 
@@ -733,8 +777,23 @@ const validated = await request().validate({ name: 'required|string', email: 're
 const { name, email } = validated
 ```
 
-The data is a plain object. Laravel's `safe()`, with `only()`, `except()` and `merge()`, isn't in Oriel: pick the
-keys you want from the object.
+The data is a plain object. `request().safe()` gives what the last `validate()` returned, the request's own or a form
+request's, as a `ValidatedInput`, to pick from:
+
+```ts
+await request().validate({ name: 'required|string', email: 'required|email', tags: 'array' })
+
+const safe = request().safe()
+
+safe.only('name', 'email')
+safe.except('tags')
+safe.merge({ role: 'member' }).all()
+safe.collect('tags')
+```
+
+`only()` and `except()` take dotted keys too, `has()` says whether every key given is there, and `input()` reads one
+key, with a default. A validator's `safe()` gives the same, typed from its rules: `(await validator.safe()).only('name')`
+is `{ name: string }`. Called before any `validate()`, `request().safe()` throws.
 
 ### The validated data's type
 
@@ -948,16 +1007,18 @@ word, such as `monday`, for a field's name. A number passes as a timestamp, as i
 
 #### alpha
 
-Only the letters `A` to `Z` and `a` to `z`. Laravel's accepts letters of any script unless you write `alpha:ascii`;
-Oriel's accepts these letters only.
+Only letters, of any script, and the marks that go with them (Unicode's `\p{L}` and `\p{M}`): `José`, `Ελλάδα` and
+`中文` pass, a space or a digit doesn't. `alpha:ascii` accepts only the letters `A` to `Z` and `a` to `z`.
 
 #### alpha_dash
 
-Only the letters `A` to `Z` and `a` to `z`, digits, `-` and `_`.
+Only letters and marks, numbers (Unicode's `\p{N}`), `-` and `_`. `alpha_dash:ascii` accepts only `A` to `Z`, `a` to
+`z`, `0` to `9`, `-` and `_`.
 
 #### alpha_num
 
-Only the letters `A` to `Z` and `a` to `z`, and digits.
+Only letters and marks, and numbers of any script. `alpha_num:ascii` accepts only `A` to `Z`, `a` to `z` and `0` to
+`9`.
 
 #### array
 

@@ -1,6 +1,8 @@
 # @orieljs/database
 
-The Oriel database layer: connections to SQLite, MySQL and PostgreSQL (install `mysql2` or `pg` for those two), the query builder, Eloquent models with relations, migrations, seeders and factories. It follows Laravel's `Illuminate\Database`. Database is part of `@orieljs/framework`, which every Oriel app already installs, and is re-exported from it. In an app, import it from `@orieljs/framework`; `@orieljs/database` is also published on its own.
+The Oriel database layer: connections to SQLite, MySQL and PostgreSQL, the query builder, Eloquent models with relations, migrations, seeders and factories. It follows Laravel's `Illuminate\Database`. Database is part of `@orieljs/framework`, which every Oriel app already installs, and is re-exported from it. In an app, import it from `@orieljs/framework`; `@orieljs/database` is also published on its own.
+
+In an app, the database driver is yours to install. A new app has `better-sqlite3`, for SQLite on Node; on Bun, SQLite is Bun's own `bun:sqlite`. Add `pg` for PostgreSQL or `mysql2` for MySQL. A connection whose driver isn't installed says so when it first connects: "The pgsql connection needs the pg package. Install it with: npm install pg". Installed on its own, `@orieljs/database` brings `pg` and `mysql2` with it, and needs `better-sqlite3` for SQLite on Node.
 
 ```bash
 npm install @orieljs/framework

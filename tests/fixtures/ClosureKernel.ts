@@ -2,7 +2,7 @@ import type { HttpKernel } from '@orieljs/contracts'
 
 type Handler = (request: Request) => unknown
 
-/** Wave 0 stand-in for the Http kernel: exact "METHOD /path" matching only. Replaced by Wave 1's router. */
+/** A stand-in Http kernel for tests: exact "METHOD /path" matching only. */
 export class ClosureKernel implements HttpKernel {
   private readonly routes = new Map<string, Handler>()
 

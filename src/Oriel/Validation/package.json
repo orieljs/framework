@@ -1,7 +1,7 @@
 {
   "name": "@orieljs/validation",
   "version": "0.1.0-alpha.15",
-  "description": "The Oriel Validation component.",
+  "description": "Validation for Oriel, as Laravel's: rules for incoming data, form requests and error messages.",
   "type": "module",
   "license": "Apache-2.0",
   "homepage": "https://orieljs.vercel.app",

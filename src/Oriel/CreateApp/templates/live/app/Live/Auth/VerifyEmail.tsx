@@ -1,5 +1,6 @@
 import { Component, request, route } from '@orieljs/framework'
 import type { User } from '../../Models/User'
+import { throttle } from '../../Support/throttle'
 import AuthPage from '../../../resources/views/components/auth-page'
 import Logout from '../Actions/Logout'
 
@@ -17,6 +18,9 @@ export default class VerifyEmail extends Component {
   /** Send an email verification notification to the user. */
   async sendVerification(): Promise<void> {
     const user = (await request().user<User>())!
+
+    // Six links a minute, counted with the profile page's.
+    await throttle(`verification-notification|${user.id}`)
 
     if (user.hasVerifiedEmail()) {
       this.redirect(request().session().pull('url.intended', route('dashboard', undefined, false)), { navigate: true })

@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { RateLimiter, type HttpRequest, type Middleware, type Next } from '@orieljs/contracts'
+import { RateLimiter, type HttpRequest, type Middleware, type Next, type RateLimit } from '@orieljs/contracts'
 import { inject } from '@orieljs/container'
 import { RoutingError, ThrottleRequestsError } from './errors'
 
@@ -20,28 +20,60 @@ function withHeaders(response: Response, headers: Record<string, string>): Respo
 /**
  * Laravel's ThrottleRequests (`throttle:<maxAttempts>,<decayMinutes>[,<prefix>]`): counts the client's requests
  * (the signed-in user, else the IP) in a window and answers 429 once there are too many. Responses carry
- * X-RateLimit-Limit and X-RateLimit-Remaining; the 429 adds Retry-After and X-RateLimit-Reset.
+ * X-RateLimit-Limit and X-RateLimit-Remaining; the 429 adds Retry-After and X-RateLimit-Reset. `throttle:<name>`
+ * uses the limits `RateLimiter.for(name, …)` returns for the request instead.
  */
 export class ThrottleRequests implements Middleware {
-  async handle(request: HttpRequest, next: Next, maxAttempts = '60', decayMinutes = '1', prefix = ''): Promise<Response> {
+  async handle(request: HttpRequest, next: Next, ...parameters: string[]): Promise<Response> {
+    if (parameters.length === 1 && !/^\d+$/.test(parameters[0]!.trim())) return this.#named(request, next, parameters[0]!)
+    const [maxAttempts = '60', decayMinutes = '1', prefix = ''] = parameters
+    return this.#numbered(request, next, maxAttempts, decayMinutes, prefix)
+  }
+
+  /** Laravel's handleRequestUsingNamedLimiter(): each limit checked and hit in order, under sha1(name + its key). */
+  async #named(request: HttpRequest, next: Next, name: string): Promise<Response> {
+    const limiter = inject(RateLimiter)
+    const callback = limiter.limiter(name)
+    if (callback === undefined) throw new RoutingError(`Rate limiter [${name}] is not defined.`)
+    const result = await callback(request)
+    const limits = (Array.isArray(result) ? result : [result]).filter((limit: RateLimit) => limit.unlimited !== true)
+    if (limits.length === 0) return next(request)
+    const keyed = limits.map((limit) => ({ key: sha1(name + limit.key), max: limit.maxAttempts, decay: limit.decaySeconds }))
+    for (const limit of keyed) {
+      if (await limiter.tooManyAttempts(limit.key, limit.max)) throw await this.#tooMany(limit.key, limit.max)
+      await limiter.hit(limit.key, limit.decay)
+    }
+    let response = await next(request)
+    for (const limit of keyed) {
+      response = withHeaders(response, {
+        'X-RateLimit-Limit': String(limit.max),
+        'X-RateLimit-Remaining': String(await limiter.remaining(limit.key, limit.max)),
+      })
+    }
+    return response
+  }
+
+  async #tooMany(key: string, max: number): Promise<ThrottleRequestsError> {
+    const retryAfter = await inject(RateLimiter).availableIn(key)
+    return new ThrottleRequestsError({
+      'X-RateLimit-Limit': String(max),
+      'X-RateLimit-Remaining': '0',
+      'Retry-After': String(retryAfter),
+      'X-RateLimit-Reset': String(Math.floor(Date.now() / 1000) + retryAfter),
+    })
+  }
+
+  async #numbered(request: HttpRequest, next: Next, maxAttempts: string, decayMinutes: string, prefix: string): Promise<Response> {
     const max = Number(maxAttempts)
     const decay = Number(decayMinutes)
     if (maxAttempts.trim() === '' || !Number.isInteger(max) || max < 0 || decayMinutes.trim() === '' || !Number.isFinite(decay) || decay <= 0) {
       throw new RoutingError(
-        `Invalid throttle parameters "${maxAttempts},${decayMinutes}": use throttle:<maxAttempts>,<decayMinutes>[,<prefix>] (named rate limiters are not supported).`,
+        `Invalid throttle parameters "${maxAttempts},${decayMinutes}": use throttle:<maxAttempts>,<decayMinutes>[,<prefix>] or throttle:<name>.`,
       )
     }
     const limiter = inject(RateLimiter)
     const key = prefix + (await this.resolveRequestSignature(request))
-    if (await limiter.tooManyAttempts(key, max)) {
-      const retryAfter = await limiter.availableIn(key)
-      throw new ThrottleRequestsError({
-        'X-RateLimit-Limit': String(max),
-        'X-RateLimit-Remaining': '0',
-        'Retry-After': String(retryAfter),
-        'X-RateLimit-Reset': String(Math.floor(Date.now() / 1000) + retryAfter),
-      })
-    }
+    if (await limiter.tooManyAttempts(key, max)) throw await this.#tooMany(key, max)
     await limiter.hit(key, Math.round(decay * 60))
     const response = await next(request)
     return withHeaders(response, {

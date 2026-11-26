@@ -18,6 +18,7 @@ beforeEach(() => {
   router.get('/sign-in', Account).middleware('guest')
   router.get('/open', Account)
   router.get('/reveal', Reveal).middleware('auth')
+  router.get('/secure', Account).middleware('auth', 'password.confirm')
 })
 
 /** The snapshot of the page's component, as the browser holds it. */
@@ -57,6 +58,17 @@ describe("an update re-applies its page route's auth middleware", () => {
     t.actingAs(testUser())
     ;(await postUpdate(t, { snapshot, calls: [{ method: 'save' }] })).assertRedirect('/')
     expect(Account.calls).toEqual([])
+  })
+
+  test('password.confirm: an update past the timeout gets a 423 and its action never runs', async () => {
+    const now = Math.floor(Date.now() / 1000)
+    t.actingAs(testUser('Ann'))
+    t.withSession({ 'auth.password_confirmed_at': now - 60 })
+    const snapshot = await page('/secure')
+    ;(await postUpdate(t, { snapshot, calls: [{ method: 'save' }] })).assertOk()
+    t.withSession({ 'auth.password_confirmed_at': now - 10_801 })
+    ;(await postUpdate(t, { snapshot, calls: [{ method: 'save' }] })).assertStatus(423)
+    expect(Account.calls).toEqual(['save:Ann'])
   })
 
   test('a page without auth middleware updates for guests', async () => {
@@ -199,8 +211,8 @@ describe('persistentMiddleware()', () => {
     }
   })
 
-  test('PERSISTENT_MIDDLEWARE re-applies auth, verified, guest and can', () => {
-    expect(PERSISTENT_MIDDLEWARE).toEqual(['auth', 'verified', 'guest', 'can'])
+  test('PERSISTENT_MIDDLEWARE re-applies auth, verified, guest, can and password.confirm', () => {
+    expect(PERSISTENT_MIDDLEWARE).toEqual(['auth', 'verified', 'guest', 'can', 'password.confirm'])
   })
 
   test('a router without substituteBindings fails closed', () => {

@@ -1,7 +1,7 @@
 {
   "name": "@orieljs/mail",
   "version": "0.1.0-alpha.15",
-  "description": "The Oriel Mail component.",
+  "description": "Mail for Oriel, as Laravel's mailer: mailables with TSX views, the Mail facade, queued mail and SMTP, log and failover.",
   "type": "module",
   "license": "Apache-2.0",
   "homepage": "https://orieljs.vercel.app",
@@ -43,10 +43,18 @@
   "dependencies": {
     "@orieljs/contracts": "workspace:*",
     "@orieljs/container": "workspace:*",
-    "@orieljs/support": "workspace:*",
-    "nodemailer": "10.3.1"
+    "@orieljs/support": "workspace:*"
   },
   "devDependencies": {
-    "@types/nodemailer": "8.0.2"
+    "@types/nodemailer": "8.0.2",
+    "nodemailer": "10.3.1"
+  },
+  "peerDependencies": {
+    "nodemailer": "^10.3.1"
+  },
+  "peerDependenciesMeta": {
+    "nodemailer": {
+      "optional": true
+    }
   }
 }

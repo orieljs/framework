@@ -1,4 +1,3 @@
-import { Collection } from '@orieljs/collections'
 import { LogicError } from '../errors'
 import { AbstractPaginator, buildQuery, type PaginatorOptions } from './AbstractPaginator'
 
@@ -84,7 +83,7 @@ export class CursorPaginator<T> extends AbstractPaginator<T> {
     this.hasMore = this.collection.count() > perPage
     this.collection = this.collection.slice(0, perPage)
     // Previous pages are fetched in reverse order; flip them back.
-    if (cursorValue?.pointsToPreviousItems()) this.collection = new Collection(this.collection.all().reverse())
+    if (cursorValue?.pointsToPreviousItems()) this.collection = this.collection.reverse()
   }
 
   /** The cursor in the current request's query string (?cursor=…), if any. */

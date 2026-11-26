@@ -76,7 +76,7 @@ rules, views and actions).
 
 ## Feedback
 
-Status: early alpha, like Oriel. Report a problem or an idea to orieljs.team@gmail.com.
+The extension follows Oriel's releases, and Oriel is in alpha. Report a problem or an idea to orieljs.team@gmail.com.
 
 ## License
 

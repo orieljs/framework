@@ -14,7 +14,7 @@ export default function SidebarNav() {
         <NavLink
           class="nav-link"
           href={route('profile.edit', undefined, false)}
-          current={request().routeIs('profile.edit', 'password.edit', 'appearance.edit') && 'true'}
+          current={request().routeIs('profile.edit', 'password.edit', 'two-factor.show', 'appearance.edit') && 'true'}
         >
           <Icon name="settings" />
           Settings

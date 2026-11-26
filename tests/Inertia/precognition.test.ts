@@ -58,6 +58,26 @@ describe('a precognitive request', () => {
     expect(ran).toEqual([])
   })
 
+  test('a * in the header matches the concrete rules under it', async () => {
+    const response = await t.post('/orders', { items: [{}, {}] }, precognitive('items.*.name'))
+    response.assertStatus(422)
+    expect((response.json() as { errors: Record<string, string[]> }).errors).toEqual({
+      'items.0.name': ['The items.0.name field is required.'],
+      'items.1.name': ['The items.1.name field is required.'],
+    })
+    expect(ran).toEqual([])
+  })
+
+  test('and a rule with the same *', async () => {
+    const response = await t.post('/line-items', { items: [{ name: 'Pen' }, { qty: 1 }] }, precognitive('items.*.name'))
+    response.assertStatus(422)
+    expect(Object.keys((response.json() as { errors: Record<string, string[]> }).errors)).toEqual(['items.1.name'])
+  })
+
+  test('a concrete field still skips a wildcard rule', async () => {
+    ;(await t.post('/line-items', { items: [{ qty: 1 }] }, precognitive('items.0.name'))).assertStatus(204)
+  })
+
   test("request().validate() is precognitive too, and the FormRequest's authorize() still decides (403)", async () => {
     ;(await t.post('/inline', { title: 'Hello' }, precognitive())).assertStatus(204)
     ;(await t.post('/inline', { title: 'Hi' }, precognitive('title'))).assertStatus(422)

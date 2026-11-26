@@ -217,6 +217,46 @@ class SelfPerson extends Model {
   followers() {
     return this.belongsToMany(SelfPerson, 'self_follows', 'followed_id', 'follower_id')
   }
+
+  /** The people this one follows: to the parent's own table, through the follows. */
+  followings() {
+    return this.hasManyThrough(SelfPerson, SelfFollow, 'follower_id', 'id', 'id', 'followed_id')
+  }
+
+  /** The posts of this one's children: through the parent's own table. */
+  childrenPosts() {
+    return this.hasManyThrough(SelfPost, SelfPerson, 'parent_id', 'person_id')
+  }
+
+  /** The children of this one's children: the related, through and parent tables are one. */
+  grandchildren() {
+    return this.hasManyThrough(SelfPerson, SelfPerson, 'parent_id', 'parent_id')
+  }
+}
+
+class SelfPost extends Model {
+  protected override table = 'self_posts'
+  protected override fillable = ['person_id', 'title']
+  override timestamps = false
+}
+
+class SelfFollow extends Model {
+  protected override table = 'self_follows'
+  override timestamps = false
+}
+
+/** A soft-deleting family: a deleted parent hides its children from the grandparent's grandchildren(). */
+class SoftPerson extends Model {
+  declare id: number
+  declare name: string
+  protected override table = 'soft_self_people'
+  protected override fillable = ['name', 'parent_id']
+  protected override softDeletes = true
+  override timestamps = false
+
+  grandchildren() {
+    return this.hasManyThrough(SoftPerson, SoftPerson, 'parent_id', 'parent_id')
+  }
 }
 
 const names = (people: Iterable<SelfPerson>) => [...people].map((person) => person.name).sort()
@@ -238,10 +278,25 @@ describeEachDriver('self-referencing relations', (driver, config) => {
       table.unsignedBigInteger('follower_id')
       table.unsignedBigInteger('followed_id')
     })
+    await t.schema.dropIfExists('self_posts')
+    await t.schema.create('self_posts', (table) => {
+      table.id()
+      table.unsignedBigInteger('person_id')
+      table.string('title')
+    })
+    await t.schema.dropIfExists('soft_self_people')
+    await t.schema.create('soft_self_people', (table) => {
+      table.id()
+      table.string('name')
+      table.unsignedBigInteger('parent_id').nullable()
+      table.softDeletes()
+    })
   })
   afterAll(async () => {
     await t.schema.dropIfExists('self_follows')
     await t.schema.dropIfExists('self_people')
+    await t.schema.dropIfExists('self_posts')
+    await t.schema.dropIfExists('soft_self_people')
     await t.close()
   })
 
@@ -267,6 +322,74 @@ describeEachDriver('self-referencing relations', (driver, config) => {
       ['A', 1, 10, false],
       ['B', 0, null, true],
     ])
+  })
+
+  /** A → B → C, B with two posts, A following B. */
+  const family = async () => {
+    await t.db.table('self_posts').delete()
+    const [a, b] = [...(await SelfPerson.query().orderBy('name').get())] as [SelfPerson, SelfPerson]
+    const c = await SelfPerson.create({ name: 'C', parent_id: b.id })
+    await SelfPost.create({ person_id: b.id, title: 'One' })
+    await SelfPost.create({ person_id: b.id, title: 'Two' })
+    return { a, b, c }
+  }
+  const counts = async (relation: string) =>
+    [...(await SelfPerson.query().withCount(relation).orderBy('name').get())].map((p) => [p.name, Number(p.getAttribute(`${relation.replace(/[A-Z]/g, (l) => `_${l.toLowerCase()}`)}_count`))])
+
+  test("has and withCount on a hasManyThrough to the parent's own table", async () => {
+    await family()
+    expect(names(await SelfPerson.query().has('followings').get())).toEqual(['A'])
+    expect(await counts('followings')).toEqual([['A', 1], ['B', 0], ['C', 0]])
+    expect(names(await SelfPerson.query().whereDoesntHave('followings').get())).toEqual(['B', 'C'])
+  })
+
+  test("has and withCount on a hasManyThrough through the parent's own table", async () => {
+    await family()
+    expect(names(await SelfPerson.query().has('childrenPosts').get())).toEqual(['A'])
+    expect(await counts('childrenPosts')).toEqual([['A', 2], ['B', 0], ['C', 0]])
+  })
+
+  test('a grandchildren hasManyThrough: get, eager load, has and withCount', async () => {
+    const { a } = await family()
+    const grandchildren = await a.grandchildren().get()
+    expect(names(grandchildren)).toEqual(['C'])
+    const loaded = [...(await SelfPerson.query().with('grandchildren').orderBy('name').get())]
+    expect(loaded.map((p) => [p.name, names(p.getRelation('grandchildren') as Iterable<SelfPerson>)])).toEqual([['A', ['C']], ['B', []], ['C', []]])
+    expect(names(await SelfPerson.query().has('grandchildren').get())).toEqual(['A'])
+    expect(await counts('grandchildren')).toEqual([['A', 1], ['B', 0], ['C', 0]])
+    for (const model of [...grandchildren, ...loaded.flatMap((p) => [...(p.getRelation('grandchildren') as Iterable<SelfPerson>)])]) {
+      expect(Object.keys(model.getAttributes())).not.toContain('laravel_through_key')
+    }
+  })
+
+  test('an eager limit on grandchildren limits each grandparent', async () => {
+    const { b, c } = await family()
+    await SelfPerson.create({ name: 'D', parent_id: b.id })
+    await SelfPerson.create({ name: 'E', parent_id: c.id })
+    const people = [...(await SelfPerson.query().with({ grandchildren: (query) => query.orderBy('self_people.id', 'desc').limit(1) }).orderBy('name').get())]
+    expect(people.map((p) => [p.name, names(p.getRelation('grandchildren') as Iterable<SelfPerson>)])).toEqual([
+      ['A', ['D']],
+      ['B', ['E']],
+      ['C', []],
+      ['D', []],
+      ['E', []],
+    ])
+    for (const person of people) {
+      for (const child of person.getRelation('grandchildren') as Iterable<SelfPerson>) expect(Object.keys(child.getAttributes()).filter((key) => key.startsWith('oriel_') || key === 'laravel_through_key')).toEqual([])
+    }
+  })
+
+  test('a soft-deleted through model hides its children, read under its alias', async () => {
+    await t.db.table('soft_self_people').delete()
+    const grandparent = await SoftPerson.create({ name: 'G' })
+    const parent = await SoftPerson.create({ name: 'P', parent_id: grandparent.id })
+    await SoftPerson.create({ name: 'K', parent_id: parent.id })
+    expect([...(await grandparent.grandchildren().get())].map((p) => p.name)).toEqual(['K'])
+    await parent.delete()
+    expect([...(await grandparent.grandchildren().get())]).toEqual([])
+    expect([...(await SoftPerson.query().has('grandchildren').get())]).toEqual([])
+    const [withCount] = [...(await SoftPerson.query().withCount('grandchildren').where('name', 'G').get())]
+    expect(Number(withCount!.getAttribute('grandchildren_count'))).toBe(0)
   })
 
   test('a constraint on the qualified table still applies', async () => {

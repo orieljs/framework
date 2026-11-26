@@ -1,4 +1,5 @@
 import { ConfigRepository, type Application, type ServiceProvider as ServiceProviderContract } from '@orieljs/contracts'
+import { withoutProcessWideWarnings } from './processWide'
 
 export abstract class ServiceProvider implements ServiceProviderContract {
   constructor(protected readonly app: Application) {}
@@ -10,6 +11,6 @@ export abstract class ServiceProvider implements ServiceProviderContract {
   /** Package defaults under `key`; values the app already set win (shallow merge, like Laravel). */
   protected mergeConfigFrom(defaults: Record<string, unknown>, key: string): void {
     const config = this.app.make(ConfigRepository)
-    config.set(key, { ...defaults, ...config.get<Record<string, unknown>>(key, {}) })
+    withoutProcessWideWarnings(() => config.set(key, { ...defaults, ...config.get<Record<string, unknown>>(key, {}) }))
   }
 }

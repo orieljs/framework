@@ -90,3 +90,18 @@ describe('CacheServiceProvider and the RateLimiter facade', () => {
     expect(await app.make(CacheManagerToken).store('array').get('k')).toBeUndefined()
   })
 })
+
+test('attempt() runs the callback while the count allows it', async () => {
+  const limiter = memoryLimiter()
+  let calls = 0
+  const send = () => limiter.attempt('send-message:7', 2, () => {
+    calls++
+    return calls === 1 ? undefined : 'sent'
+  })
+  expect(await send()).toBe(true)
+  expect(await send()).toBe('sent')
+  expect(await send()).toBe(false)
+  expect(calls).toBe(2)
+  expect(await limiter.attempt('async', 1, async () => 'later', 30)).toBe('later')
+  expect(await limiter.availableIn('async')).toBeGreaterThan(25)
+})

@@ -123,8 +123,16 @@ node oriel test tests/Feature/User.test.ts
 node oriel test --filter="the application returns"
 ```
 
-Anything after `--` goes to Vitest as it is, such as `node oriel test -- --coverage` for a coverage report (with
-`@vitest/coverage-v8` installed).
+Options `oriel test` doesn't know go to Vitest as they are, in their place, such as `--coverage` for a coverage report
+(with `@vitest/coverage-v8` installed) or `-t` for a name pattern:
+
+```sh
+node oriel test --coverage
+
+node oriel test tests/Unit --reporter=dot
+```
+
+So does anything after `--`, for an option `oriel` takes itself: `node oriel test -- --help` shows Vitest's help.
 
 ### Running tests in parallel
 

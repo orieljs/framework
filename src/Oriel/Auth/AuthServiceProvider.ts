@@ -10,6 +10,7 @@ import { Authenticate } from './middleware/Authenticate'
 import { AuthenticateSession } from './middleware/AuthenticateSession'
 import { Authorize } from './middleware/Authorize'
 import { EnsureEmailIsVerified } from './middleware/EnsureEmailIsVerified'
+import { RequirePassword } from './middleware/RequirePassword'
 import { RedirectIfAuthenticated } from './middleware/RedirectIfAuthenticated'
 import { PasswordBrokerManager } from './Passwords/PasswordBroker'
 import { TokenRepository } from './tokens/PersonalAccessTokens'
@@ -55,6 +56,7 @@ export class AuthServiceProvider extends ServiceProvider {
         .aliasMiddleware('guest', RedirectIfAuthenticated)
         .aliasMiddleware('can', Authorize)
         .aliasMiddleware('verified', EnsureEmailIsVerified)
+        .aliasMiddleware('password.confirm', RequirePassword)
         .aliasMiddleware('two-factor.challenge', TwoFactorChallenge)
     }
     if (this.app.bound(EventDispatcher)) {

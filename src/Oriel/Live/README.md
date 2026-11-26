@@ -201,7 +201,7 @@ already ran.
 
 ## Middleware on updates
 
-Each update re-runs the `auth`, `verified`, `guest` and `can` middleware of the route that rendered the page
+Each update re-runs the `auth`, `verified`, `guest`, `can` and `password.confirm` middleware of the route that rendered the page
 (Livewire's persistent middleware), with that route's parameters bound again, so `can:update,post` sees the post. A
 signed-out tab gets a 401 and a user who lost the ability a 403, before the component's actions run. On a page behind
 one of these middleware, a model deleted since the page rendered gets a 404 too; a page with none binds nothing on

@@ -1,4 +1,5 @@
-import { IncomingRequest } from '@orieljs/http'
+import { LengthAwarePaginator } from '@orieljs/database'
+import { IncomingRequest, JsonResource } from '@orieljs/http'
 import { AlwaysProp, DeferProp, MergeProp, OnceProp, OptionalProp, PropsResolver } from '@orieljs/inertia'
 import { describe, expect, test } from 'vitest'
 
@@ -165,5 +166,31 @@ describe('raw promise props', () => {
 
   test('a rejecting promise that is sent still fails the page with its own error', async () => {
     await expect(resolve(request(), { a: 1, posts: rejectLater('query failed') })).rejects.toThrow('query failed')
+  })
+})
+
+class ItemResource extends JsonResource<{ id: number; title: string }> {
+  override toArray() {
+    return { id: this.resource.id, title: this.resource.title }
+  }
+}
+
+describe('API resources as props', () => {
+  const items = [
+    { id: 1, title: 'One' },
+    { id: 2, title: 'Two' },
+  ]
+
+  test('a resource prop arrives as its response body', async () => {
+    const page = new LengthAwarePaginator(items, 3, 2, 1, { path: 'http://localhost/posts' })
+    const { props } = await resolve(request(), { posts: ItemResource.collection(page), post: ItemResource.make(items[0]!) })
+    const posts = props.posts as { data: unknown[]; links: Record<string, unknown>; meta: Record<string, unknown> }
+    expect([posts.data, Object.keys(posts.links), posts.meta.total]).toEqual([items, ['first', 'last', 'prev', 'next'], 3])
+    expect(props.post).toEqual({ data: items[0] })
+  })
+
+  test('a resource inside a plain prop object too', async () => {
+    const { props } = await resolve(request(), { page: { posts: ItemResource.collection(items) } })
+    expect(props.page).toEqual({ posts: { data: items } })
   })
 })

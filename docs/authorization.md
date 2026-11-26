@@ -174,10 +174,8 @@ actions, typed with your `User` and the model, each denying until you write it:
 node oriel make:policy PostPolicy --model=Post
 ```
 
-> [!WARNING]
-> Without `--model`, `make:policy` writes `view()`, `create()`, `update()` and `delete()` methods that return `true`,
-> so the policy allows everything until you write them. Since Oriel finds the policy by its name, it applies as soon
-> as the file exists.
+Without `--model`, it writes an empty policy class, as Laravel's does, and you add the methods. Since Oriel finds the
+policy by its name, it applies as soon as the file exists, and a policy without a method for an action denies it.
 
 ### Registering policies
 

@@ -1,5 +1,5 @@
 import type { InferValidatedType, Rules, Validator } from '@orieljs/contracts'
-import { Arr } from '@orieljs/support'
+import { Arr, ValidatedInput } from '@orieljs/support'
 import { UnknownValidationRuleError, ValidationErrorImpl } from './errors'
 import { MessageBagImpl } from './MessageBag'
 import { BuiltinRuleObject } from './Rule'
@@ -193,6 +193,7 @@ export class ValidatorImpl<R extends Rules = Rules> implements Validator<R> {
   private readonly excludedRuns: ExcludedRun = { run: '', next: new Map(), excluded: false }
   /** What the rules keep while one pass runs (RuleContext.cache); a new pass starts with a new one. */
   private cache = new Map<string, unknown>()
+  private stopsOnFirstFailure = false
 
   constructor(
     private readonly data: Record<string, unknown>,
@@ -205,6 +206,12 @@ export class ValidatorImpl<R extends Rules = Rules> implements Validator<R> {
 
   after(callback: (validator: Validator) => void | Promise<void>): this {
     this.afterCallbacks.push(callback)
+    return this
+  }
+
+  /** Laravel's stopOnFirstFailure(): once a field has failed, no other field is validated; after() callbacks still run. */
+  stopOnFirstFailure(stop = true): this {
+    this.stopsOnFirstFailure = stop
     return this
   }
 
@@ -246,6 +253,11 @@ export class ValidatorImpl<R extends Rules = Rules> implements Validator<R> {
     const nested = buildNested(flat)
     if (this.excluded.size > 0) dropExcluded(nested)
     return nested as T
+  }
+
+  /** validated() as a ValidatedInput, for `only()`, `except()` and `merge()`. */
+  async safe(): Promise<ValidatedInput<InferValidatedType<R>>> {
+    return new ValidatedInput(await this.validated<InferValidatedType<R>>())
   }
 
   /** Takes the field (with its children) out of validation and of the validated data. */
@@ -353,7 +365,7 @@ export class ValidatorImpl<R extends Rules = Rules> implements Validator<R> {
     this.bag = new MessageBagImpl()
     this.cache = new Map()
 
-    for (const [pattern, parsed] of this.parsed()) {
+    fields: for (const [pattern, parsed] of this.parsed()) {
       const names = parsed.filter((r): r is Extract<ParsedRule, { kind: 'named' }> => r.kind === 'named').map((r) => r.name)
       const bail = names.includes('bail')
       const nullable = names.includes('nullable')
@@ -361,6 +373,7 @@ export class ValidatorImpl<R extends Rules = Rules> implements Validator<R> {
 
       for (const field of this.fieldsFor(pattern)) {
         if (this.isExcluded(field)) continue
+        if (this.stopsOnFirstFailure && !this.bag.isEmpty()) break fields
         const present = Arr.has(this.data, field)
         if (sometimes && !present) continue
 

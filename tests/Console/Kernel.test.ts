@@ -438,3 +438,148 @@ describe('the object a command runs on', () => {
     expect(output.stdout).toContain('second saw second')
   })
 })
+
+describe('global options', () => {
+  class Migrate extends Command {
+    override readonly signature = 'migrate {--force}'
+    override handle() {
+      this.info(`migrated${this.option('force') ? ' (forced)' : ''}`)
+      return 0
+    }
+  }
+  class Quiz extends Command {
+    override readonly signature = 'quiz'
+    override async handle() {
+      const name = await this.ask('Name', 'Ann')
+      const sure = await this.confirm('Sure?', true)
+      const pick = await this.choice('Pick one', ['a', 'b'], 1)
+      this.info(`${name} ${sure} ${pick}`)
+      return 0
+    }
+  }
+  class Password extends Command {
+    override readonly signature = 'password'
+    override async handle() {
+      this.info(`got ${await this.secret('New password')}`)
+      return 0
+    }
+  }
+  class Noisy extends Command {
+    override readonly signature = 'noisy'
+    override handle() {
+      this.info('info')
+      this.line('line')
+      this.comment('comment')
+      this.warn('warn')
+      this.table(['a'], [['1']])
+      this.error('error')
+      return 0
+    }
+  }
+  class Loud extends Command {
+    override readonly signature = 'loud'
+    override handle() {
+      this.line(String(this.verbosity()))
+      return 0
+    }
+  }
+  class Deploy extends Command {
+    override readonly signature = 'deploy {--env= : Where to deploy}'
+    override handle() {
+      this.info(`to ${this.option('env')}`)
+      return 0
+    }
+  }
+  class Run extends Command {
+    override readonly signature = 'run {args*}'
+    override handle() {
+      this.info((this.argument('args') as string[]).join(' '))
+      return 0
+    }
+  }
+  class Parent extends Command {
+    override readonly signature = 'parent'
+    override async handle() {
+      return (await this.call('quiz')) ?? 1
+    }
+  }
+
+  beforeEach(() => kernel.register(Migrate, Quiz, Password, Noisy, Loud, Deploy, Run, Parent, Greet))
+
+  test('migrate --force --no-interaction runs', async () => {
+    expect(await kernel.handle(['migrate', '--force', '--no-interaction'])).toBe(0)
+    expect(output.combined).toBe('migrated (forced)\n')
+    expect(await kernel.handle(['-n', 'migrate'])).toBe(0)
+  })
+
+  test('-n: ask() and confirm() take their defaults, choice() its default', async () => {
+    expect(await kernel.handle(['quiz', '-n'])).toBe(0)
+    expect(output.stdout.trim().split('\n').at(-1)).toBe('Ann true b')
+  })
+
+  test('-n: secret() fails the command with exit 1 and names the question', async () => {
+    expect(await kernel.handle(['password', '--no-interaction'])).toBe(1)
+    expect(output.stderr).toBe('The "New password" question needs an answer, which --no-interaction can\'t give.\n')
+    expect(output.stdout).toBe('')
+  })
+
+  test('-q prints only errors', async () => {
+    expect(await kernel.handle(['noisy', '-q'])).toBe(0)
+    expect([output.stdout, output.stderr]).toEqual(['', 'error\n'])
+    expect(await kernel.handle(['noisy', '--quiet'])).toBe(0)
+    expect(output.stdout).toBe('')
+  })
+
+  test('-v, -vv and -vvv give verbosity() 1, 2 and 3; -q gives -1', async () => {
+    for (const flag of [[], ['-v'], ['-vv'], ['-vvv'], ['--verbose'], ['-q']]) await kernel.handle(['loud', ...flag])
+    expect(output.stdout).toBe('0\n1\n2\n3\n1\n')
+    const quiet = new BufferedConsoleOutput()
+    let level: number | undefined
+    class Peek extends Command {
+      override readonly signature = 'peek'
+      override handle() {
+        level = this.verbosity()
+        return 0
+      }
+    }
+    const peeking = new Kernel(app, { output: quiet, input })
+    peeking.register(Peek)
+    await peeking.handle(['peek', '-q'])
+    expect(level).toBe(-1)
+  })
+
+  test('-V and --version print "Oriel Framework <app.version>" and run nothing', async () => {
+    const versioned = new Kernel(Object.assign(new Container(), { version: '0.1.0-alpha.16' }), { output, input })
+    versioned.register(Greet)
+    expect(await versioned.handle(['-V'])).toBe(0)
+    expect(await versioned.handle(['greet', 'Ann', '--version'])).toBe(0)
+    expect(output.stdout).toBe('Oriel Framework 0.1.0-alpha.16\nOriel Framework 0.1.0-alpha.16\n')
+  })
+
+  test('a command that declares --env keeps it', async () => {
+    expect(await kernel.handle(['deploy', '--env=production'])).toBe(0)
+    expect(output.stdout).toBe('to production\n')
+  })
+
+  test('global options after -- reach the command as arguments', async () => {
+    expect(await kernel.handle(['run', '--', '-n', '-q', '--env=x'])).toBe(0)
+    expect(output.stdout).toBe('-n -q --env=x\n')
+  })
+
+  test('call() accepts --no-interaction and --quiet', async () => {
+    expect(await kernel.call('quiz', { '--no-interaction': true })).toBe(0)
+    expect(kernel.output().trim().split('\n').at(-1)).toBe('Ann true b')
+    expect(await kernel.call('noisy', { '--quiet': true })).toBe(0)
+    expect(kernel.output()).toBe('error\n')
+  })
+
+  test('a nested this.call() keeps -n and -q', async () => {
+    expect(await kernel.handle(['parent', '-n'])).toBe(0)
+    expect(output.stdout.trim().split('\n').at(-1)).toBe('Ann true b')
+    output = new BufferedConsoleOutput()
+    const quietKernel = new Kernel(app, { output, input })
+    quietKernel.register(Quiz, Parent)
+    expect(await quietKernel.handle(['parent', '-n', '-q'])).toBe(0)
+    expect(output.combined).toBe('')
+  })
+})

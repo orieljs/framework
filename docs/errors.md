@@ -98,8 +98,8 @@ context to every log entry.
 
 #### Reporting an error yourself
 
-Oriel has no `report()` helper. To report an error and carry on with the request, call the exception handler's
-`report()`:
+To report an error and carry on with the request, pass it to `report()`. The handler logs it, unless it's one the
+handler doesn't report:
 
 ```ts
 declare function validateTheValue(value: string): void
@@ -110,11 +110,20 @@ async function isValid(value: string): Promise<boolean> {
 
     return true
   } catch (error) {
-    await app().make(ExceptionHandler).report(error)
+    await report(error)
 
     return false
   }
 }
+```
+
+`rescue()` does the same in one call: it returns what the function returns, or, when it throws, reports the error and
+returns the fallback:
+
+```ts
+declare function validateTheValue(value: string): boolean
+// ---cut---
+const valid = await rescue(() => validateTheValue('value'), false)
 ```
 
 ### Exception log levels

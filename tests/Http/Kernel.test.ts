@@ -16,6 +16,8 @@ import { Application } from '@orieljs/foundation'
 import {
   applyMiddlewareCallbacks,
   ConvertEmptyStringsToNull,
+  HandleCors,
+  PreventRequestsDuringMaintenance,
   IncomingRequest,
   Kernel,
   setClientAddress,
@@ -88,7 +90,7 @@ describe('handling a request', () => {
 
   test('the default global middleware trim strings (not passwords) and turn empty strings into null', async () => {
     const { app, router, kernel } = await setup()
-    expect(kernel.getGlobalMiddleware()).toEqual([TrimStrings, ConvertEmptyStringsToNull])
+    expect(kernel.getGlobalMiddleware()).toEqual([HandleCors, PreventRequestsDuringMaintenance, TrimStrings, ConvertEmptyStringsToNull])
     router.post('/form', () => inject(HttpRequest).all())
     const response = await app.handle(post('/form?q=%20hi%20', { name: '  Ann\u200B ', password: ' secret ', bio: '', tags: [' a ', ''] }))
     expect(await response.json()).toEqual({ q: 'hi', name: 'Ann', password: ' secret ', bio: null, tags: ['a', null] })
@@ -269,7 +271,7 @@ describe('withMiddleware() callbacks', () => {
       (m: unknown) => (m as MiddlewareConfiguration).redirectUsersTo('/dashboard'),
     ])
     applyMiddlewareCallbacks(app, kernel)
-    expect(kernel.getGlobalMiddleware()).toEqual([Inner, TrimStrings, ConvertEmptyStringsToNull, Outer])
+    expect(kernel.getGlobalMiddleware()).toEqual([Inner, HandleCors, PreventRequestsDuringMaintenance, TrimStrings, ConvertEmptyStringsToNull, Outer])
     expect(router.getMiddlewareGroups()).toEqual({ web: [Outer, 'session', RouteLevel], api: [Inner], custom: ['route', Inner] })
     expect(router.getMiddleware()).toEqual({ route: RouteLevel })
     const config = app.make(ConfigRepository)
@@ -278,9 +280,64 @@ describe('withMiddleware() callbacks', () => {
     expect(config.get('http.redirect_users_to')).toBe('/dashboard')
   })
 
+  async function withCallbacks(...callbacks: Array<(m: MiddlewareConfigurator) => unknown>) {
+    const made = await setup()
+    made.router.post('/form', () => inject(HttpRequest).all())
+    made.router.post('/webhooks/stripe', () => inject(HttpRequest).all())
+    made.app.instance(MiddlewareCallbacks, callbacks.map((callback) => (m: unknown) => void callback(m as MiddlewareConfigurator)))
+    applyMiddlewareCallbacks(made.app, made.kernel)
+    return made
+  }
+  const sent = { name: ' Ann ', token: ' abc ', bio: '', nested: { code: ' 12 ' } }
+  const field = async (response: Response, name: string) => ((await response.json()) as Record<string, unknown>)[name]
+
+  test('trimStrings({ except }) leaves the listed fields as sent, and a callback leaves the whole request', async () => {
+    const { app } = await withCallbacks((m) =>
+      m.trimStrings({ except: ['token', 'nested.code', (request) => request.path() === 'webhooks/stripe'] }),
+    )
+    expect(await (await app.handle(post('/form', sent))).json()).toEqual({ name: 'Ann', token: ' abc ', bio: null, nested: { code: ' 12 ' } })
+    expect(await (await app.handle(post('/webhooks/stripe', sent))).json()).toEqual({ ...sent, bio: null })
+  })
+
+  test('convertEmptyStringsToNull({ except }) leaves the requests its callbacks pick', async () => {
+    const { app } = await withCallbacks((m) =>
+      m.convertEmptyStringsToNull({ except: [(request) => request.path() === 'webhooks/stripe'] }),
+    )
+    expect(await field(await app.handle(post('/form', sent)), 'bio')).toBeNull()
+    expect(await field(await app.handle(post('/webhooks/stripe', sent)), 'bio')).toBe('')
+  })
+
+  test('skipWhen() applies to every app until flushState()', async () => {
+    TrimStrings.skipWhen((request) => request.input('raw') === true)
+    ConvertEmptyStringsToNull.skipWhen((request) => request.input('raw') === true)
+    try {
+      for (const _ of [1, 2]) {
+        const { app } = await withCallbacks()
+        expect(await (await app.handle(post('/form', { raw: true, name: ' Ann ', bio: '' }))).json()).toEqual({ raw: true, name: ' Ann ', bio: '' })
+      }
+    } finally {
+      TrimStrings.flushState()
+      ConvertEmptyStringsToNull.flushState()
+    }
+    const { app } = await withCallbacks()
+    expect(await (await app.handle(post('/form', { raw: true, name: ' Ann ', bio: '' }))).json()).toEqual({ raw: true, name: 'Ann', bio: null })
+  })
+
+  test("remove(TrimStrings) keeps every input as sent; removing a class that isn't there is nothing", async () => {
+    const { app, kernel } = await withCallbacks((m) => m.remove(TrimStrings, Outer))
+    expect(kernel.getGlobalMiddleware()).toEqual([HandleCors, PreventRequestsDuringMaintenance, ConvertEmptyStringsToNull])
+    expect(await (await app.handle(post('/form', sent))).json()).toEqual({ ...sent, bio: null })
+  })
+
+  test("two apps made one after the other don't share trimStrings() exceptions", async () => {
+    await withCallbacks((m) => m.trimStrings({ except: ['token'] }))
+    const { app } = await withCallbacks()
+    expect(await field(await app.handle(post('/form', sent)), 'token')).toBe('abc')
+  })
+
   test('does nothing without callbacks', async () => {
     const { app, kernel } = await setup()
     applyMiddlewareCallbacks(app, kernel)
-    expect(kernel.getGlobalMiddleware()).toEqual([TrimStrings, ConvertEmptyStringsToNull])
+    expect(kernel.getGlobalMiddleware()).toEqual([HandleCors, PreventRequestsDuringMaintenance, TrimStrings, ConvertEmptyStringsToNull])
   })
 })

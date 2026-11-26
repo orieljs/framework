@@ -9,12 +9,26 @@ function singleQuoted(source: string): Set<string> {
   return keys
 }
 
+/** `--env=<e>` or `--env <e>` among a command's arguments, before `--` (Laravel reads it the same way, from argv). */
+function envOption(argv: readonly string[]): string | undefined {
+  for (let i = 0; i < argv.length; i++) {
+    const token = argv[i]!
+    if (token === '--') return undefined
+    if (token.startsWith('--env=')) return token.slice('--env='.length) || undefined
+    if (token === '--env' && argv[i + 1] !== undefined && !argv[i + 1]!.startsWith('-')) return argv[i + 1]
+  }
+  return undefined
+}
+
 /**
  * Loads .env (or .env.<APP_ENV> when it exists). Never overwrites existing variables. Returns the file loaded, if any.
  * Like phpdotenv, `${NAME}` in an unquoted or double-quoted value becomes the variable's value (one set earlier in the
- * file, or in the environment); single-quoted values and unknown names stay as written.
+ * file, or in the environment); single-quoted values and unknown names stay as written. A command's `--env=<e>` sets
+ * APP_ENV first, over the environment's, as Laravel's environment detection does.
  */
-export function loadEnvironment(basePath: string): string | undefined {
+export function loadEnvironment(basePath: string, argv: readonly string[] = process.argv.slice(2)): string | undefined {
+  const option = envOption(argv)
+  if (option !== undefined) process.env.APP_ENV = option
   const appEnv = process.env.APP_ENV
   const specific = appEnv ? join(basePath, `.env.${appEnv}`) : undefined
   const file = specific && existsSync(specific) ? specific : join(basePath, '.env')

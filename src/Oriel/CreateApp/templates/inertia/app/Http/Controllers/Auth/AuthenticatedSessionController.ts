@@ -14,7 +14,10 @@ export class AuthenticatedSessionController extends Controller {
   /** Handle an incoming authentication request. */
   async store() {
     await LoginRequest.validate()
-    await new LoginRequest().authenticate()
+
+    if ((await new LoginRequest().authenticate()) === 'challenge') {
+      return redirect().route('two-factor.login')
+    }
 
     await request().session().regenerate()
 

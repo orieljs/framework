@@ -41,7 +41,7 @@ export async function serveBun(app: Application, options: ResolvedServeOptions):
     port: options.port,
     hostname: options.hostname,
     // Bun closes a connection idle for 10 seconds by default, a slow page included; 255 is the most it allows.
-    idleTimeout: 255,
+    idleTimeout: options.requestTimeout === 0 ? 0 : Math.min(options.requestTimeout, 255),
     async fetch(request, current) {
       setClientAddress(request, current.requestIP(request)?.address)
       const response = await handleSafely(app, request, options.publicPath)

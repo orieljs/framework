@@ -32,6 +32,15 @@ describe('input helpers', () => {
     expect(({} as Record<string, unknown>).polluted).toBeUndefined()
   })
 
+  test('fromEntries takes 64 bracket levels and refuses 65', () => {
+    const key = (levels: number) => 'a' + '[b]'.repeat(levels)
+    let leaf: unknown = fromEntries([[key(64), 'x']])
+    for (let i = 0; i < 64; i++) leaf = (leaf as Record<string, unknown>)[i === 0 ? 'a' : 'b']
+    expect((leaf as Record<string, unknown>).b).toBe('x')
+    expect(() => fromEntries([[key(65), 'x']])).toThrow(expect.objectContaining({ status: 400, message: 'The request input is nested too deeply.' }))
+    expect(() => fromEntries([['a' + '[]'.repeat(65), 'x']])).toThrow('The request input is nested too deeply.')
+  })
+
   test('fromEntries parses many list entries in linear time', () => {
     const count = 50_000
     const entries = Array.from({ length: count }, (_, i) => ['a[]', String(i)] as const)

@@ -381,6 +381,10 @@ await scope.run(async () => {
 })
 ```
 
+Inside a request, `app().bind()`, `singleton()` and `extend()` change the application, so every request after it sees
+the change; in the `local` environment they log a warning that says so. `app().instance()` binds on the request's
+scope.
+
 > [!NOTE]
 > Laravel's `scoped()` instances are flushed when a new request or job starts, as under Octane or a queue worker. Oriel
 > gives each request, job and command a scope of its own, and they can run at the same time: two requests never see

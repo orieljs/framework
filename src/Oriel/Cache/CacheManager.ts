@@ -6,6 +6,7 @@ import { Repository } from './Repository'
 import { DatabaseStore } from './stores/DatabaseStore'
 import { FileStore } from './stores/FileStore'
 import { MemoryStore } from './stores/MemoryStore'
+import type { Redis } from 'ioredis'
 import { makeRedisClient, RedisStore } from './stores/RedisStore'
 import { RedisRepository } from './stores/RedisRepository'
 
@@ -66,9 +67,11 @@ export class CacheManager implements CacheManagerToken {
     const resolved = resolveRedisConfig(cfg, (connectionName) =>
       this.container.make(ConfigRepository).get<StoreConfig>(`database.redis.${connectionName}`, {}),
     )
-    const redis = makeRedisClient(resolved)
-    const store = new RedisStore(redis, this.str(cfg.prefix))
-    return new RedisRepository(store, redis)
+    // A prebuilt client is used as it is; any other is made at the store's first command, so ioredis is only imported
+    // by an app that uses it.
+    const client = typeof resolved.client === 'object' && resolved.client !== null ? (resolved.client as Redis) : undefined
+    const store = new RedisStore(client ?? (() => makeRedisClient(resolved)), this.str(cfg.prefix))
+    return new RedisRepository(store)
   }
 
   store(name?: string): CacheRepository {

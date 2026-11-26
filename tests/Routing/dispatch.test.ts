@@ -1,5 +1,5 @@
 import { setTimeout as sleep } from 'node:timers/promises'
-import { CurrentRoute, HttpRequest, type Middleware, type Next } from '@orieljs/contracts'
+import { CurrentRoute, HttpRequest, ViewFactory, type Middleware, type Next } from '@orieljs/contracts'
 import { Container, inject } from '@orieljs/container'
 import {
   ControllerMethodNotFoundError,
@@ -7,8 +7,10 @@ import {
   MiddlewareNotFoundError,
   NotFoundHttpError,
   resolveMiddleware,
+  RoutingError,
   toResponse,
 } from '@orieljs/routing'
+import { createElement, renderToString, type Renderable } from '@orieljs/view'
 import { afterEach, describe, expect, test } from 'vitest'
 import { ExceptionHandler, fakeRequest, makeRouterApp, recordingHandler, send } from './support'
 
@@ -214,6 +216,45 @@ describe('route middleware', () => {
     expect(log).toEqual(['saved:403'])
   })
 
+  for (const [label, value] of [['nothing', undefined], ['null', null]] as const) {
+    test(`a route middleware that returns ${label} is a 500 "Middleware must return a Response."`, async () => {
+      const { app, router } = await makeRouterApp()
+      const handler = recordingHandler()
+      app.instance(ExceptionHandler, handler)
+      class Forgetful implements Middleware {
+        async handle(request: HttpRequest, next: Next): Promise<Response> {
+          await next(request)
+          return value as unknown as Response
+        }
+      }
+      router.get('/forgot', () => 'ran').middleware(SavesAfter, Forgetful)
+      const response = await send(app, router, 'GET', '/forgot')
+      expect(response.status).toBe(500)
+      expect(handler.reported).toHaveLength(1)
+      expect(handler.reported[0]).toBeInstanceOf(RoutingError)
+      expect((handler.reported[0] as Error).message).toBe('Middleware must return a Response.')
+      expect(log).toEqual(['saved:500'])
+    })
+  }
+
+  test('an action that returns nothing is still a 204', async () => {
+    const { app, router } = await makeRouterApp()
+    app.instance(ExceptionHandler, recordingHandler())
+    router.get('/empty', () => undefined).middleware(SavesAfter)
+    expect((await send(app, router, 'GET', '/empty')).status).toBe(204)
+    expect(log).toEqual(['saved:204'])
+  })
+
+  test('a route middleware may return a string, which converts as an action result does', async () => {
+    const { app, router } = await makeRouterApp()
+    class Short implements Middleware {
+      async handle(): Promise<Response> { return 'stopped here' as unknown as Response }
+    }
+    router.get('/short', () => 'never').middleware(Short)
+    const response = await send(app, router, 'GET', '/short')
+    expect([response.status, await response.text()]).toEqual([200, 'stopped here'])
+  })
+
   test('middleware may return a Responsable; the built instances are kept for terminate()', async () => {
     const { app, router } = await makeRouterApp()
     class Redirecting implements Middleware {
@@ -233,6 +274,42 @@ describe('route middleware', () => {
     })
     expect([response.status, response.headers.get('location')]).toEqual([302, '/login'])
     expect(instances.map((instance) => (instance as object).constructor)).toEqual([First, Redirecting])
+  })
+})
+
+describe('a TSX element', () => {
+  async function appWithViews() {
+    const { app, router } = await makeRouterApp()
+    app.instance(ExceptionHandler, recordingHandler())
+    app.instance(ViewFactory, { renderToString: (node: unknown) => renderToString(node as Renderable) } as unknown as ViewFactory)
+    return { app, router }
+  }
+
+  test('a route that returns a TSX element answers its HTML', async () => {
+    const { app, router } = await appWithViews()
+    router.get('/hi', () => createElement('h1', { children: 'Hi' }))
+    const response = await send(app, router, 'GET', '/hi')
+    expect([response.status, response.headers.get('content-type'), await response.text()]).toEqual([
+      200,
+      'text/html; charset=utf-8',
+      '<h1>Hi</h1>',
+    ])
+  })
+
+  test('an <html> element gets the doctype, as a view does', async () => {
+    const { app, router } = await appWithViews()
+    router.get('/page', () => createElement('html', { children: createElement('body', { children: 'x' }) }))
+    expect(await (await send(app, router, 'GET', '/page')).text()).toBe('<!DOCTYPE html><html><body>x</body></html>')
+  })
+
+  test('without a ViewFactory, returning an element is a 500 that names the View provider', async () => {
+    const { app, router } = await makeRouterApp()
+    const handler = recordingHandler()
+    app.instance(ExceptionHandler, handler)
+    router.get('/hi', () => createElement('h1', { children: 'Hi' }))
+    expect((await send(app, router, 'GET', '/hi')).status).toBe(500)
+    expect(handler.reported[0]).toBeInstanceOf(RoutingError)
+    expect((handler.reported[0] as Error).message).toBe('Returning a TSX element needs the View service provider.')
   })
 })
 

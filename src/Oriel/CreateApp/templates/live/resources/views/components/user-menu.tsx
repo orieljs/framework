@@ -6,7 +6,7 @@ import Icon from './icon'
 
 /**
  * The top bar's user menu, a <details> disclosure: the avatar and first name; Profile, Settings and Log out. The name's
- * parts carry data-user attributes, so resources/js/app.ts shows a new name when the profile is saved.
+ * parts and the email carry data-user attributes, so resources/js/app.ts shows new ones when the profile is saved.
  */
 export default async function UserMenu() {
   const user = await request().user<User>()
@@ -32,7 +32,9 @@ export default async function UserMenu() {
             <span class="font-medium" data-user="name">
               {user.name}
             </span>
-            <span class="text-small text-muted">{user.email}</span>
+            <span class="text-small text-muted" data-user="email">
+              {user.email}
+            </span>
           </div>
         </div>
         <a class="menu-item" href={route('profile.edit', undefined, false)} o:navigate>

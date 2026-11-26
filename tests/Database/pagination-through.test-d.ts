@@ -1,4 +1,5 @@
-import type { CursorPaginator, LengthAwarePaginator, Model, Paginator } from '@orieljs/database'
+import type { Collection } from '@orieljs/collections'
+import type { CursorPaginator, EloquentCollection, LengthAwarePaginator, Model, Paginator } from '@orieljs/database'
 import { expectTypeOf, test } from 'vitest'
 
 interface Post extends Model {
@@ -24,4 +25,14 @@ test('the callback gets the item and its index', () => {
     expectTypeOf(index).toEqualTypeOf<number>()
     return post
   })
+})
+
+declare const rows: LengthAwarePaginator<{ id: number }>
+
+test("getCollection() is the models' Eloquent collection, a Collection for rows and after through()", () => {
+  expectTypeOf(pages.getCollection()).toEqualTypeOf<EloquentCollection<Post>>()
+  expectTypeOf(cursor.getCollection()).toEqualTypeOf<EloquentCollection<Post>>()
+  expectTypeOf(pages.through((post) => post.title).getCollection()).toEqualTypeOf<Collection<string>>()
+  expectTypeOf(rows.getCollection()).toEqualTypeOf<Collection<{ id: number }>>()
+  expectTypeOf(pages.items()).toEqualTypeOf<Post[]>()
 })

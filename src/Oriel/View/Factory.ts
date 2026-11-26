@@ -1,6 +1,6 @@
 import { pathToFileURL } from 'node:url'
 import type { View, ViewFactory } from '@orieljs/contracts'
-import { Str } from '@orieljs/support'
+import { Str, warnProcessWide } from '@orieljs/support'
 import type { Component, Renderable } from './Element'
 import { InvalidViewError, ViewNotFoundError } from './errors'
 import type { FileViewFinder } from './FileViewFinder'
@@ -40,6 +40,7 @@ export class Factory implements ViewFactory, ViewEnvironment {
 
   /** App-wide data every view receives as props (view data wins on conflicts). */
   share(key: string | Record<string, unknown>, value?: unknown): void {
+    warnProcessWide('View.share()', 'pass the value to the view')
     if (typeof key === 'string') this.shared[key] = value
     else Object.assign(this.shared, key)
   }

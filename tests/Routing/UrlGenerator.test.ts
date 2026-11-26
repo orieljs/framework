@@ -22,6 +22,7 @@ function setup(config: Record<string, unknown> = { app: { url: 'https://example.
   router.get('/posts/{post}/comments/{comment?}', () => 'x').name('comments')
   router.get('/articles/{post:slug}', () => 'x').name('articles.show')
   router.get('/files/{name}.{ext?}', () => 'x').name('files')
+  router.get('/docs/{path}', () => 'x').where('path', '.*').name('docs')
   return { root, router, url }
 }
 
@@ -46,6 +47,10 @@ describe('to() and asset()', () => {
     expect(url.to('mailto:a@b.c')).toBe('mailto:a@b.c')
     expect(url.to('/search?q=1', { page: 2 })).toBe('https://example.test/search?q=1&page=2')
     expect(buildQuery({ a: [1, 2], b: { c: 'x y' }, d: null, e: true })).toBe('a%5B0%5D=1&a%5B1%5D=2&b%5Bc%5D=x%20y&e=1')
+  })
+
+  test('an empty app.asset_url is no asset URL', () => {
+    expect(setup({ app: { url: 'https://example.test', asset_url: '' } }).url.asset('css/app.css')).toBe('https://example.test/css/app.css')
   })
 
   test('asset() prefers app.asset_url', () => {
@@ -74,6 +79,11 @@ describe('route()', () => {
       'https://example.test/posts/a%20b%2Fc?page=2&sort=new',
     )
     expect(url.route('posts.show', [1, 'dropped'])).toBe('https://example.test/posts/1')
+  })
+
+  test("a parameter whose where() takes slashes keeps them, each segment encoded", () => {
+    const { url } = setup()
+    expect(url.route('docs', { path: 'guides/getting started.md' })).toBe('https://example.test/docs/guides/getting%20started.md')
   })
 
   test('unknown names and missing parameters throw Laravel errors', () => {

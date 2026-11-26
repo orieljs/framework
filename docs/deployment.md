@@ -71,23 +71,37 @@ checklist.
 node --import tsx public/index.ts
 ```
 
-On Bun, run `bun public/index.ts`. The server listens on `127.0.0.1`, on the port the `PORT` variable names, or
-`SERVER_PORT`, or 8000. It serves with `node:http` on Node and `Bun.serve()` on Bun.
+On Bun, run `bun public/index.ts`. The server listens on the address the `HOST` variable names, or `SERVER_HOST`, or
+`127.0.0.1`, and on the port `PORT` names, or `SERVER_PORT`, or 8000. It serves with `node:http` on Node and
+`Bun.serve()` on Bun.
 
 `node oriel serve` runs the same server through your app's command line, and takes `--host` and `--port`; `npm start`
 runs it too, and so does the CI workflow the installer writes. Leave `--watch` out in production: it restarts the
 server on every file change.
 
+While you update the app, `node oriel down` answers every request with a 503 page, and `node oriel up` brings it back
+([Maintenance mode](configuration.md#maintenance-mode)). With several servers, keep maintenance mode in a shared cache
+store.
+
 ### Containers
 
 In a container, the server must listen on every interface, not only on `127.0.0.1`, or nothing outside the container
-reaches it. With `node oriel serve`, pass `--host=0.0.0.0`:
+reaches it. Set `HOST=0.0.0.0` in the container's environment: `public/index.ts` and `node oriel serve` both read it.
+`node oriel serve --host=0.0.0.0` does the same for one run.
 
-```sh
-node oriel serve --host=0.0.0.0 --port=8000
-```
+`serve()` takes these options, in `public/index.ts`:
 
-With `public/index.ts`, give `serve()` the host:
+| Option | What it does |
+| --- | --- |
+| `hostname` | The address to listen on (default: `HOST`, then `SERVER_HOST`, then `127.0.0.1`) |
+| `port` | The port (default: `PORT`, then `SERVER_PORT`, then 8000; 0 picks a free one) |
+| `keepAliveTimeout` | How long an idle keep-alive connection stays open, in seconds, on Node (default: 65, past the 60 of common load balancers) |
+| `requestTimeout` | How long a request may take, in seconds; on Bun, how long a connection may stay idle, at most 255 (default: 300; 0 is none) |
+| `publicPath` | The folder whose files are sent as they are (default: `public`); `false` turns it off |
+| `shutdownTimeout` | How long a shutdown waits for the requests in flight, in milliseconds (default: 10000) |
+| `signals` | Whether SIGINT and SIGTERM shut the server down (default: `true`) |
+| `runtime` | `'node'` or `'bun'` (default: the one running) |
+| `onListen` | Called once the server listens, with its `url` (default: prints "Server running on [url].") |
 
 ```ts title="public/index.ts"
 // @filename: bootstrap/app.ts
@@ -98,18 +112,11 @@ import { serve } from '@orieljs/framework'
 import { createApplication } from '../bootstrap/app'
 
 // Production entry: `node --import tsx public/index.ts`, or `bun public/index.ts`.
-await serve(await createApplication(), { hostname: '0.0.0.0' })
+await serve(await createApplication(), { keepAliveTimeout: 75 })
 ```
 
-`serve()` takes these options:
-
-| Option | What it does |
-| --- | --- |
-| `hostname` | The address to listen on (default: `127.0.0.1`) |
-| `port` | The port (default: `PORT`, then `SERVER_PORT`, then 8000; 0 picks a free one) |
-| `publicPath` | The folder whose files are sent as they are (default: `public`); `false` turns it off |
-| `shutdownTimeout` | How long a shutdown waits for the requests in flight, in milliseconds (default: 10000) |
-| `signals` | Whether SIGINT and SIGTERM shut the server down (default: `true`) |
+Behind a load balancer, keep `keepAliveTimeout` longer than the balancer's own idle timeout, so the app never closes a
+connection the balancer is about to reuse.
 
 Point your container's health check at the [health route](#the-health-route), `/up`.
 
@@ -129,6 +136,11 @@ Behind a load balancer or a proxy that ends TLS, your app sees the proxy's reque
 address. List your proxies in `http.trusted_proxies`, in `config/http.ts`, so that `request().ip()`, `url()` and
 `route()` use the client's address, scheme and host from the `X-Forwarded-*` headers.
 [Configuring trusted proxies](requests.md#configuring-trusted-proxies) shows the settings.
+
+When the proxy passes any `Host` on to your app, as a catch-all virtual host does, turn on
+[`trustHosts()`](requests.md#configuring-trusted-hosts), so your app answers only your own host names. A proxy that
+routes only your domains to the app already does that. A load balancer whose health check sends an IP address or an
+internal name as `Host` gets a 404 from `/up` then: list that host in `at`.
 
 ### Directory permissions
 
@@ -309,6 +321,9 @@ and each instance has its own, so:
 - **Sessions and the cache** need a store every instance shares: `database` (the kits have the `sessions` and `cache`
   tables' migrations) or `redis`. Sessions can also use `cookie`. `file` and `array` don't outlast the instance.
 - **Logs** go to stderr, which Vercel's logs show: the function sets `LOG_CHANNEL=stderr` when you don't set it.
+- **Work after the response** goes to Vercel's `waitUntil()`: the function answers as soon as the response is written,
+  and Vercel keeps it running for the [terminating work](lifecycle.md#finishing-up), such as the jobs you dispatched
+  with `dispatchAfterResponse()`, up to the function's time limit.
 - **Vercel's proxy is trusted.** Every request reaches the function through it, and it sets the `X-Forwarded-*`
   headers itself, so the function trusts them when `trusted_proxies`, in `config/http.ts`, is empty: your URLs keep
   the browser's `https`, and `request().ip()` is the visitor's (see
@@ -322,6 +337,13 @@ and each instance has its own, so:
   scheduled tasks run through Vercel Cron (see [Scheduled tasks](#scheduled-tasks)).
 - **Inertia pages render in the browser**, as they do when no SSR server answers: the SSR server doesn't run on
   Vercel. `INERTIA_SSR_ENABLED=false` skips asking it.
+- **Maintenance mode needs a shared cache store**: set `APP_MAINTENANCE_DRIVER=cache` and `APP_MAINTENANCE_STORE` to a
+  `database` or `redis` store, then run `node oriel down --env=production` on your machine, with the production
+  database or Redis in your `.env.production` ([Maintenance mode](configuration.md#maintenance-mode)). The default,
+  a file, doesn't reach the function. Run it with Node: Bun loads `.env` first, and its values win, so
+  `bun oriel down --env=production` would take down the store your local `.env` names.
+- **Each preview has its own host**, so with [`trustHosts()`](requests.md#configuring-trusted-hosts) on, list them
+  beside `APP_URL`'s: `middleware.trustHosts({ at: [/^my-app-[a-z0-9-]+-my-team\.vercel\.app$/] })`.
 
 ### Caching pages on the CDN
 

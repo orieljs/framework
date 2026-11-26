@@ -8,6 +8,10 @@
           "title": "Installation"
         },
         {
+          "slug": "laravel",
+          "title": "Oriel for Laravel developers"
+        },
+        {
           "slug": "upgrade",
           "title": "Upgrade guide"
         },
@@ -224,6 +228,10 @@
         {
           "slug": "eloquent-mutators",
           "title": "Accessors and casts"
+        },
+        {
+          "slug": "eloquent-resources",
+          "title": "API resources"
         },
         {
           "slug": "eloquent-factories",

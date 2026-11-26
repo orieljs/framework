@@ -331,6 +331,8 @@ events.assertDispatchedTimes(OrderShipped, 1)
 events.assertNotDispatched('order.cancelled')
 ```
 
-The fake also has `assertNothingDispatched()`, `assertListening(event, listener)` and `dispatched(event)`.
+The fake also has `assertNothingDispatched()`, `assertListening(event, listener)` and `dispatched(event)`. Without a
+list, it records Oriel's own events too, such as the queue's [job events](queues.md#job-events) and Auth's, so
+`assertNothingDispatched()` fails when a job ran: give `Event.fake()` the events you mean.
 `EventFake.fakeExcept([OrderShipped])`, from `@orieljs/framework/testing`, fakes every event but the ones you list.
 [Fakes](mocking.md) covers fakes in full.

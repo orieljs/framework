@@ -141,6 +141,10 @@ methods describe the page:
 | `cursor()`, `nextCursor()`, `previousCursor()` | The cursors (`cursorPaginate()` only) |
 | `getCollection()`, `through(fn)` | The items as a collection, and a paginator of the items passed through `fn` |
 
+An Eloquent query's `getCollection()` is the models' [Eloquent collection](eloquent-collections.md), as in Laravel, so
+`load()` and `modelKeys()` work on a page; a query builder's is a plain `Collection`. After `through()`, the items are
+in a plain `Collection` unless the function returned models.
+
 ### In views
 
 Oriel's views are TSX, so there is no `links()` that prints the links for you. `linkCollection()` gives them as objects,

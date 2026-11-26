@@ -136,8 +136,12 @@ function applyShortcutToken(
   return 0
 }
 
-/** Parses argv (without the command name) against a signature already produced by parseSignature(). */
-export function parseArgv(argv: string[], signature: ParsedSignature): ParsedInput {
+/**
+ * Parses argv (without the command name) against a signature already produced by parseSignature(). With
+ * `unknownAsArguments` (Laravel's ignoreValidationErrors()), an option the signature doesn't declare is kept as a
+ * positional in its place instead of failing, so a command can pass it on (`oriel test --coverage`).
+ */
+export function parseArgv(argv: string[], signature: ParsedSignature, parse: { unknownAsArguments?: boolean } = {}): ParsedInput {
   const shortcuts = new Map(signature.options.filter((o) => o.shortcut).map((o) => [o.shortcut!, o.name]))
   const byName = new Map(signature.options.map((o) => [o.name, o]))
   const options: ParsedInput['options'] = {}
@@ -154,8 +158,14 @@ export function parseArgv(argv: string[], signature: ParsedSignature): ParsedInp
       const name = eq === -1 ? token.slice(2) : token.slice(2, eq)
       const inline = eq === -1 ? undefined : token.slice(eq + 1)
       const def = byName.get(name)
+      if (!def && parse.unknownAsArguments) {
+        positionals.push(token)
+        continue
+      }
       if (!def) throw new InvalidSignatureError(`The "--${name}" option does not exist.`)
       i += applyOption(options, def, inline, argv[i + 1])
+    } else if (token.length > 1 && token.startsWith('-') && parse.unknownAsArguments && !shortcuts.has(token[1]!)) {
+      positionals.push(token)
     } else if (token.length > 1 && token.startsWith('-')) {
       i += applyShortcutToken(options, token, argv[i + 1], shortcuts, byName)
     } else {

@@ -1,6 +1,11 @@
 /** Helpers for request input: PHP-style bracket keys, safe cloning (no prototype pollution) and blank checks. */
 
+import { HttpException } from './errors'
+
 type Tree = Record<string, unknown>
+
+/** PHP's max_input_nesting_level: a key may have 64 bracket levels. */
+const MAX_INPUT_NESTING = 64
 
 const FORBIDDEN = new Set(['__proto__', 'prototype', 'constructor'])
 
@@ -39,7 +44,8 @@ export function normalizeLists(value: unknown): unknown {
 
 /**
  * Builds nested input from flat form entries, PHP style: 'user[name]', 'tags[]', 'a[b][]'.
- * Keys containing __proto__/prototype/constructor are dropped.
+ * Keys containing __proto__/prototype/constructor are dropped. A key with more than 64 bracket levels (PHP's
+ * max_input_nesting_level) is a 400.
  */
 export function fromEntries(entries: Iterable<readonly [string, unknown]>): Tree {
   const root: Tree = {}
@@ -47,6 +53,7 @@ export function fromEntries(entries: Iterable<readonly [string, unknown]>): Tree
   const nextIndex = new WeakMap<Tree, number>()
   for (const [name, value] of entries) {
     const segments = parseBracketKey(name)
+    if (segments.length - 1 > MAX_INPUT_NESTING) throw new HttpException(400, 'The request input is nested too deeply.')
     if (segments.some((segment) => FORBIDDEN.has(segment))) continue
     let node = root
     for (let i = 0; i < segments.length; i++) {

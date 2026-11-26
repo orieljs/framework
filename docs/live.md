@@ -796,7 +796,8 @@ rather than an `o:` directive.
 > [!WARNING]
 > Every upload must also pass `live.temporary_file_upload.rules`, which allow 12 MB. A request body larger than
 > `http.max_body_size`, 8 MB, gets a 413, and the field gets "The photo failed to upload.". To accept files up to the
-> rule's size, raise `max_body_size` in `config/http.ts`.
+> rule's size, raise `max_body_size` in `config/http.ts`. On Vercel, a function takes request bodies up to 4.5 MB
+> whatever `max_body_size` says, so larger files need another way in ([Live uploads](storage.md#live-uploads)).
 
 ## Navigating
 
@@ -846,9 +847,11 @@ action redirects: then it is there on the next page.
 
 ## Middleware on updates
 
-Each update runs the `auth`, `verified`, `guest` and `can` middleware of the route that rendered the page again, with
-that route's parameters, before the component's actions. A user who signed out in another tab gets a 401, and one who
-lost an ability a 403. The list is `live.persistent_middleware`.
+Each update runs the `auth`, `verified`, `guest`, `can` and `password.confirm` middleware of the route that rendered
+the page again, with that route's parameters, before the component's actions. A user who signed out in another tab gets
+a 401, one who lost an ability a 403, and one whose [password confirmation](authentication.md#password-confirmation)
+ran out a 423. On a 401 or a 423 the page reloads, so its middleware sends the browser to log in or to confirm the
+password. The list is `live.persistent_middleware`.
 
 ## Announcing status messages
 
@@ -901,6 +904,81 @@ the region to text: its children are taken out for 100 ms, so a button in it wou
 A component has `get(name)`, `set(name, value)`, which sends the value with the next request, `call(method, params)`,
 with the arguments in an array, `call('publish', [5])`, which resolves with the action's return value, and `commit()`.
 
+## Live in an Inertia app
+
+An [Inertia](inertia.md) app can have Live pages too, as a Laravel app can have Livewire pages beside Inertia's. Each
+page is one or the other: the Inertia pages keep their root view and client, and the Live pages get a layout and a
+client of their own.
+
+Add `@orieljs/live-client` to the app, and give Vite a second input that starts it:
+
+```ts title="resources/js/live.ts"
+import { Live } from '@orieljs/live-client'
+
+Live.start()
+```
+
+```ts title="vite.config.ts"
+import { oriel } from '@orieljs/vite'
+import { defineConfig } from 'vite'
+
+export default defineConfig({
+  plugins: [oriel({ framework: 'react', input: ['resources/css/app.css', 'resources/js/app.tsx', 'resources/js/live.ts'] })],
+})
+```
+
+The Live pages' layout loads that input with `vite()`, and the Inertia root view doesn't, so neither page runs the
+other's client. Name the layout in `config/live.ts`, or on a component with `static layout`:
+
+```tsx title="resources/views/components/layouts/live.tsx"
+import { vite, type Renderable } from '@orieljs/framework'
+
+export default function LiveLayout({ title, children }: { title?: string; children?: Renderable }) {
+  return (
+    <html lang="en">
+      <head>
+        <meta charset="utf-8" />
+        <title>{title}</title>
+        {vite(['resources/css/app.css', 'resources/js/live.ts'])}
+      </head>
+      <body>{children}</body>
+    </html>
+  )
+}
+```
+
+```ts title="config/live.ts"
+export default {
+  layout: 'components.layouts.live',
+}
+```
+
+A component's route sits beside the Inertia ones:
+
+```ts title="routes/web.ts"
+// @filename: app/Live/Counter.tsx
+import { Component } from '@orieljs/framework'
+export default class Counter extends Component {
+  render() {
+    return <p />
+  }
+}
+// ---cut---
+import { Route } from '@orieljs/framework'
+import Counter from '../app/Live/Counter'
+
+Route.inertia('/', 'Welcome')
+Route.get('/counter', Counter).middleware('auth')
+```
+
+Both kinds of page share the session, so a user signs in once. The Inertia middleware's shared props reach the
+Inertia pages only; a Live component reads what it needs itself, such as `request().user()`. Live's updates go through
+the `web` group, the Inertia middleware with them, which lets them pass, as they aren't Inertia visits.
+
+To go from an Inertia page to a Live page, use a plain `<a>`: the browser loads the page in full. Inertia's `<Link>`
+expects an Inertia response, which a Live page isn't. From a Live page, `o:navigate` to an Inertia page loads it in
+full too: the Inertia root view's `vite()` tags track another entry, so Live doesn't swap it in.
+
 ## Configuration
 
 Live's settings are under `live`. A new app has no `config/live.ts`; add one to change them:
@@ -910,7 +988,7 @@ Live's settings are under `live`. A new app has no `config/live.ts`; add one to 
 | `class_path` | `app/Live` | The folder whose components are registered at boot |
 | `layout` | `components.layouts.app` | The layout of full-page components |
 | `lazy_placeholder` | none | The view lazy components show before they load |
-| `persistent_middleware` | `auth`, `verified`, `guest`, `can` | The page route's middleware each update runs again |
+| `persistent_middleware` | `auth`, `verified`, `guest`, `can`, `password.confirm` | The page route's middleware each update runs again |
 | `temporary_file_upload.disk` | Your default disk | Where uploads wait until they are stored |
 | `temporary_file_upload.directory` | `live-tmp` | The folder on that disk |
 | `temporary_file_upload.rules` | `required`, `file`, `max:12288` | The rules every upload must pass |
@@ -927,6 +1005,8 @@ tests](live-tests.md) covers it.
 ## Differences from Livewire
 
 > [!NOTE]
-> Live has no Alpine.js, `wire:stream`, `#[Url]` query-string binding, `#[Reactive]`, `#[Modelable]`, form objects or
-> JavaScript hooks (`Livewire.hook()`). `temporaryUrl()` previews don't answer range requests, which Safari needs to
-> play a `<video>`.
+> Livewire bundles Alpine.js; Live doesn't, but works beside it: a morph keeps an Alpine component's state (through
+> `Alpine.cloneNode()`, as Livewire's does), and an Alpine `$dispatch` event reaches the Live components that listen for
+> it. Live has no `wire:stream`, `#[Url]` query-string binding, `#[Reactive]`, `#[Modelable]`, form objects, JavaScript
+> hooks (`Livewire.hook()`), `#[Validate]` attributes or `validateOnly()`, and `o:navigate` has no progress bar and no
+> `@persist`. `temporaryUrl()` previews don't answer range requests, which Safari needs to play a `<video>`.

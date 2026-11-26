@@ -19,7 +19,7 @@ test('every make: generator writes code that typechecks against the framework', 
   symlinkSync(join(root, 'node_modules'), join(copy, 'node_modules'))
   const run = (...args: string[]) => execFileSync(process.execPath, ['oriel', ...args], { cwd: copy, stdio: 'pipe' })
   run('make:model', 'Post', '-m', '-f', '-s', '-c')
-  for (const [cmd, name] of [['make:controller', 'Admin/UserController'], ['make:job', 'SendReport'], ['make:listener', 'LogLogin'], ['make:event', 'OrderShipped'], ['make:mail', 'Welcome'], ['make:notification', 'InvoicePaid'], ['make:command', 'Prune'], ['make:middleware', 'EnsureAdmin'], ['make:policy', 'PostPolicy'], ['make:observer', 'PostObserver'], ['make:request', 'StorePostRequest'], ['make:rule', 'Uppercase'], ['make:cast', 'Json'], ['make:provider', 'BillingServiceProvider'], ['make:resource', 'PostResource'], ['make:test', 'PostTest']] as const) run(cmd, name)
+  for (const [cmd, name] of [['make:controller', 'Admin/UserController'], ['make:job', 'SendReport'], ['make:listener', 'LogLogin'], ['make:event', 'OrderShipped'], ['make:mail', 'Welcome'], ['make:notification', 'InvoicePaid'], ['make:command', 'Prune'], ['make:middleware', 'EnsureAdmin'], ['make:policy', 'PostPolicy'], ['make:observer', 'PostObserver'], ['make:request', 'StorePostRequest'], ['make:rule', 'Uppercase'], ['make:cast', 'Json'], ['make:provider', 'BillingServiceProvider'], ['make:resource', 'PostResource'], ['make:resource', 'PostCollection'], ['make:test', 'PostTest']] as const) run(cmd, name)
   run('make:listener', 'ShipOrder', '--queued')
   expect(existsSync(join(copy, 'tests/Feature/Post.test.ts'))).toBe(true)
   expect(() => execFileSync(join(root, 'node_modules/.bin/tsc'), ['--noEmit', '-p', copy], { stdio: 'pipe' })).not.toThrow()

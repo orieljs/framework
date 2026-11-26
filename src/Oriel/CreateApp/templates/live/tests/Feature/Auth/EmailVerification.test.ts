@@ -1,7 +1,8 @@
-import { Live, Notification, VerifyEmail } from '@orieljs/framework'
+import { Live, Notification, ThrottleRequestsError, VerifyEmail } from '@orieljs/framework'
 import { RefreshDatabase } from '@orieljs/framework/testing'
 import { expect, test } from 'vitest'
 import VerifyEmailPrompt from '../../../app/Live/Auth/VerifyEmail'
+import Profile from '../../../app/Live/Settings/Profile'
 import { User } from '../../../app/Models/User'
 import { TestCase } from '../../TestCase'
 
@@ -61,4 +62,21 @@ test('the verification screen can log out', async () => {
   component.assertRedirect('/')
   expect(component.effects().redirectUsingNavigate).toBeUndefined()
   await t.assertGuest()
+})
+
+test('a new verification link can be asked for six times a minute, from either page', async () => {
+  const notifications = Notification.fake()
+  const user = await User.factory().unverified().create()
+
+  t.actingAs(user)
+  const prompt = await Live.test(VerifyEmailPrompt)
+  const profile = await Live.test(Profile)
+  for (let ask = 0; ask < 3; ask++) {
+    await prompt.call('sendVerification')
+    await profile.call('resendVerificationNotification')
+  }
+
+  await expect(prompt.call('sendVerification')).rejects.toBeInstanceOf(ThrottleRequestsError)
+  await expect(profile.call('resendVerificationNotification')).rejects.toBeInstanceOf(ThrottleRequestsError)
+  notifications.assertSentTimes(VerifyEmail, 6)
 })

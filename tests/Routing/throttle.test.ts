@@ -1,6 +1,6 @@
 import { HttpRequest, RateLimiter as RateLimiterToken } from '@orieljs/contracts'
 import { Container } from '@orieljs/container'
-import { CacheRateLimiter, MemoryStore, Repository } from '@orieljs/cache'
+import { CacheRateLimiter, Limit, MemoryStore, Repository } from '@orieljs/cache'
 import { ThrottleRequests, ThrottleRequestsError, type BaseRouter } from '@orieljs/routing'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { ExceptionHandler, fakeRequest, makeRouterApp, recordingHandler } from './support'
@@ -90,9 +90,7 @@ describe('throttle:<max>,<minutes>', () => {
     const { app, router } = await throttledApp()
     const named = await send(app, router, 'GET', '/named')
     expect([named.status, named.headers.get('X-RateLimit-Limit')]).toEqual([500, null])
-    expect(await named.json()).toEqual({
-      message: 'Invalid throttle parameters "api,1": use throttle:<maxAttempts>,<decayMinutes>[,<prefix>] (named rate limiters are not supported).',
-    })
+    expect(await named.json()).toEqual({ message: 'Rate limiter [api] is not defined.' })
     const zero = await send(app, router, 'GET', '/zero-minutes')
     expect(zero.status).toBe(500)
     expect(((await zero.json()) as { message: string }).message).toContain('Invalid throttle parameters "5,0"')
@@ -101,5 +99,77 @@ describe('throttle:<max>,<minutes>', () => {
   test('the error is an Http 429 carrying its headers', () => {
     const error = new ThrottleRequestsError({ 'Retry-After': '5' })
     expect([error.kind, error.status, error.message, error.headers]).toEqual(['Http', 429, 'Too Many Attempts.', { 'Retry-After': '5' }])
+  })
+})
+
+describe('throttle:<name>', () => {
+  async function limitedApp(define: (limiter: CacheRateLimiter) => void) {
+    const { app, router } = await makeRouterApp()
+    const store = new Repository(new MemoryStore())
+    const limiter = new CacheRateLimiter(() => store)
+    define(limiter)
+    app.instance(ExceptionHandler, recordingHandler())
+    app.instance(RateLimiterToken, limiter)
+    router.aliasMiddleware('throttle', ThrottleRequests)
+    router.post('/upload', () => 'uploaded').middleware('throttle:uploads')
+    router.get('/a', () => 'a').middleware('throttle:a')
+    router.get('/b', () => 'b').middleware('throttle:b')
+    router.get('/old', () => 'old').middleware('throttle:2,1')
+    return { app, router }
+  }
+  const statuses = async (calls: Array<() => Promise<Response>>) => {
+    const out: number[] = []
+    for (const call of calls) out.push((await call()).status)
+    return out
+  }
+
+  test('throttle:<name> limits each by() key', async () => {
+    const { app, router } = await limitedApp((limiter) => limiter.for('uploads', (request) => Limit.perMinute(2).by(request.ip() ?? '')))
+    const upload = (ip: string) => () => send(app, router, 'POST', '/upload', ip)
+    expect(await statuses([upload('10.0.0.1'), upload('10.0.0.1'), upload('10.0.0.1'), upload('10.0.0.2')])).toEqual([200, 200, 429, 200])
+    expect((await send(app, router, 'GET', '/old')).headers.get('X-RateLimit-Limit')).toBe('2')
+  })
+
+  test("several limits each count, the last one's headers win", async () => {
+    const { app, router } = await limitedApp((limiter) =>
+      limiter.for('uploads', (request) => [Limit.perMinute(5), Limit.perMinute(2).by(request.ip() ?? '')]),
+    )
+    const first = await send(app, router, 'POST', '/upload', '10.0.0.1')
+    expect([first.headers.get('X-RateLimit-Limit'), first.headers.get('X-RateLimit-Remaining')]).toEqual(['2', '1'])
+    const upload = (ip: string) => () => send(app, router, 'POST', '/upload', ip)
+    expect(await statuses([upload('10.0.0.1'), upload('10.0.0.1'), upload('10.0.0.2'), upload('10.0.0.3'), upload('10.0.0.4')])).toEqual([
+      200, 429, 200, 200, 429,
+    ])
+  })
+
+  test('Limit.none() never limits', async () => {
+    const { app, router } = await limitedApp((limiter) => limiter.for('uploads', async () => Limit.none()))
+    for (let i = 0; i < 5; i++) {
+      const response = await send(app, router, 'POST', '/upload')
+      expect([response.status, response.headers.get('X-RateLimit-Limit')]).toEqual([200, null])
+    }
+  })
+
+  test('a limit without by() is shared', async () => {
+    const { app, router } = await limitedApp((limiter) => limiter.for('uploads', () => Limit.perMinute(1)))
+    expect(await statuses([() => send(app, router, 'POST', '/upload', '10.0.0.1'), () => send(app, router, 'POST', '/upload', '10.0.0.2')])).toEqual([200, 429])
+  })
+
+  test('two limiters with one by() count apart', async () => {
+    const { app, router } = await limitedApp((limiter) => {
+      limiter.for('a', () => Limit.perMinute(1).by('same'))
+      limiter.for('b', () => Limit.perMinute(1).by('same'))
+    })
+    expect(await statuses([() => send(app, router, 'GET', '/a'), () => send(app, router, 'GET', '/b'), () => send(app, router, 'GET', '/a')])).toEqual([200, 200, 429])
+  })
+
+  test('limiter() returns what for() defined', async () => {
+    const callback = () => Limit.perHour(10)
+    await limitedApp((limiter) => {
+      limiter.for('reports', callback)
+      expect(limiter.limiter('reports')).toBe(callback)
+      expect(limiter.limiter('nope')).toBeUndefined()
+      expect([Limit.perHour(10).decaySeconds, Limit.perDay(3, 2).decaySeconds, Limit.perSecond(5).decaySeconds, Limit.perMinutes(5, 100).maxAttempts]).toEqual([3600, 172800, 1, 100])
+    })
   })
 })

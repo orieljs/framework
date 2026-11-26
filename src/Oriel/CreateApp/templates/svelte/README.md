@@ -1,7 +1,7 @@
 # Oriel
 
 A new [Oriel](https://orieljs.vercel.app) application with the Svelte starter kit: registration, log in, email
-verification, password reset, a dashboard and profile, password and appearance settings, in light and dark, as
+verification, password reset, a dashboard and profile, password, two-factor and appearance settings, in light and dark, as
 [Svelte 5](https://svelte.dev) pages served through [Inertia](https://inertiajs.com), rendered on the server, and
 styled with Tailwind CSS.
 

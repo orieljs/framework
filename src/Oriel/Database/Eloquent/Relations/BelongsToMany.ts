@@ -5,7 +5,7 @@ import { formatDateTime } from '../../Query/values'
 import { Builder } from '../Builder'
 import type { EloquentCollection } from '../Collection'
 import { Pivot, type Model } from '../Model'
-import type { Column } from '../types'
+import type { Column, UntypedModel, WriteAttributes } from '../types'
 import { Relation } from './Relation'
 
 /** attach()/sync() accept ids, models, or { id: pivotAttributes }. */
@@ -208,8 +208,10 @@ export class BelongsToMany<R extends Model, P extends Model = Model> extends Rel
   }
 
   /** Saves a new related model and attaches it. */
-  override async create(attributes: Row = {}, pivotAttributes: Row = {}): Promise<R> {
-    const model = this.model.newInstance(attributes) as R
+  override create<const T extends object = Row>(attributes?: T & WriteAttributes<R, T>, pivotAttributes?: Row): Promise<R>
+  override create(this: BelongsToMany<UntypedModel, P>, attributes?: Row, pivotAttributes?: Row): Promise<R>
+  override async create(attributes?: Row, pivotAttributes: Row = {}): Promise<R> {
+    const model = this.model.newInstance((attributes ?? {}) as Row) as R
     await model.save()
     await this.attach(model, pivotAttributes)
     return model

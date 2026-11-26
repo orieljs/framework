@@ -16,6 +16,9 @@ export const URLS = {
   profile: '/settings/profile',
   password: '/settings/password',
   appearance: '/settings/appearance',
+  twoFactor: '/settings/two-factor',
+  confirmPassword: '/confirm-password',
+  twoFactorChallenge: '/two-factor-challenge',
   logout: '/logout',
 } as const
 
@@ -32,6 +35,11 @@ export const HEADINGS = {
   deleteAccount: 'Delete account',
   password: 'Update password',
   appearance: 'Appearance settings',
+  confirmPassword: 'Confirm your password',
+  twoFactor: 'Two-factor authentication',
+  /** The two-factor challenge, asking for a code from the app; "Use a recovery code" turns it into recoveryChallenge. */
+  challenge: 'Authentication code',
+  recoveryChallenge: 'Recovery code',
   /** The dashboard's checklist card, in the local environment. */
   gettingStarted: 'Get started',
 } as const
@@ -47,6 +55,11 @@ export const LABELS = {
   remember: 'Remember me',
   currentPassword: 'Current password',
   newPassword: 'New password',
+  /** The authenticator app's secret, read-only, with a Copy button beside it. */
+  setupKey: 'Setup key',
+  /** A code from the authenticator app (the settings page's and the challenge's). */
+  code: 'Code',
+  recoveryCode: 'Recovery code',
 } as const
 
 /** <button> names. */
@@ -64,6 +77,17 @@ export const BUTTONS = {
   light: 'Light',
   dark: 'Dark',
   system: 'System',
+  confirmPassword: 'Confirm password',
+  enableTwoFactor: 'Enable two-factor',
+  /** Confirms the app with its first code; Cancel beside it stops setting it up. */
+  confirmCode: 'Confirm',
+  cancel: 'Cancel',
+  regenerateCodes: 'Regenerate recovery codes',
+  disableTwoFactor: 'Disable two-factor',
+  /** The two-factor challenge's submit, and its switches between a code and a recovery code. */
+  continue: 'Continue',
+  useRecoveryCode: 'Use a recovery code',
+  useCode: 'Use an authentication code',
 } as const
 
 /** Link names. */
@@ -79,6 +103,10 @@ export const LINKS = {
   profileTab: 'Profile',
   passwordTab: 'Password',
   appearanceTab: 'Appearance',
+  /** Between Password and Appearance, as Laravel's kits. */
+  twoFactorTab: 'Two-factor',
+  /** Saves the recovery codes as recovery-codes.txt. */
+  downloadCodes: 'Download codes',
   /** The welcome page, for guests (with Log in) once the app has a login route. */
   register: 'Register',
 } as const
@@ -112,6 +140,9 @@ export const MESSAGES = {
   copied: 'Copied',
   /** The dashboard's progress line, in the local environment. */
   steps: (done: number) => `${done} of 5 steps done. Each one ticks itself off.`,
+  passwordIncorrect: 'The provided password is incorrect.',
+  invalidCode: 'The provided two-factor authentication code was invalid.',
+  invalidRecoveryCode: 'The provided two-factor recovery code was invalid.',
 } as const
 
 /** Each page's own title (its Head, `<svelte:head>`, Angular's Title or Live's `static title`). */
@@ -125,6 +156,17 @@ export const TITLES = {
   profile: 'Profile settings',
   password: 'Password settings',
   appearance: 'Appearance settings',
+  confirmPassword: 'Confirm password',
+  twoFactorChallenge: 'Two-factor authentication',
+  twoFactor: 'Two-factor settings',
+} as const
+
+/** The two-factor settings page's QR code (an img with a data: URL) and its recovery codes (a list), by accessible name. */
+export const TWO_FACTOR = {
+  qrCode: 'QR code',
+  recoveryCodes: 'Recovery codes',
+  /** The file Download codes saves. */
+  codesFile: 'recovery-codes.txt',
 } as const
 
 /** The document title: the page's title, an en dash, the app's name (VITE_APP_NAME, or config `app.name` in Live). */

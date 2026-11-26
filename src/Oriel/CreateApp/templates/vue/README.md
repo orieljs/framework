@@ -1,7 +1,7 @@
 # Oriel
 
 A new [Oriel](https://orieljs.vercel.app) application with the Vue starter kit: registration, login, email
-verification, password reset, a dashboard and profile, password and appearance settings in light and dark, rendered
+verification, password reset, a dashboard and profile, password, two-factor and appearance settings in light and dark, rendered
 with Vue 3 through Inertia ([`@orieljs/inertia-vue`](https://www.npmjs.com/package/@orieljs/inertia-vue)) and
 server-side rendering.
 

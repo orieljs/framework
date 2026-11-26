@@ -5,6 +5,7 @@ import {
   ClassRegistry as ClassRegistryToken,
   ConfigRepository,
   HttpKernel,
+  MaintenanceMode,
   type Application as ApplicationContract,
   type ServiceProvider,
   type ServiceProviderClass,
@@ -132,6 +133,16 @@ export class Application extends Container implements ApplicationContract {
    * A callback for the end of the process (the CLI after its command, the server on SIGTERM): close DB pools, Redis
    * clients and log files. Not in Laravel, whose PHP processes end with each request.
    */
+  /** The maintenance mode driver `app.maintenance.driver` names, bound by the Http service provider. */
+  maintenanceMode(): MaintenanceMode {
+    return this.make(MaintenanceMode)
+  }
+
+  /** Whether `oriel down` put the app in maintenance mode (Laravel's isDownForMaintenance()). */
+  async isDownForMaintenance(): Promise<boolean> {
+    return this.bound(MaintenanceMode) ? this.make(MaintenanceMode).active() : false
+  }
+
   onShutdown(callback: () => void | Promise<void>): void {
     this.shutdownCallbacks.push(callback)
   }

@@ -1,5 +1,6 @@
 import type { Application } from '@orieljs/contracts'
 import { ConsoleKernel } from '@orieljs/contracts'
+import { commandIndex } from './globalOptions'
 
 /**
  * Bootstraps the app for the `oriel` CLI: marks it as running in the console, boots every provider (Console's
@@ -7,10 +8,12 @@ import { ConsoleKernel } from '@orieljs/contracts'
  * terminating callbacks run after the command as they do after a request (closing the DB pools and other handles is
  * app.shutdown()'s job, which runConsoleAndExit() calls). `boot()` runs inside the try so a failure while booting
  * still terminates the app. Relies on the process being started through a loader that understands .ts (tsx on Node,
- * native on Bun), like the rest of the skeleton.
+ * native on Bun), like the rest of the skeleton. `serve` is the exception: as Laravel's `artisan serve` starts a server
+ * whose runningInConsole() is false, it boots the app as public/index.ts does, without the console's commands.
  */
 export async function runConsole(app: Application, argv: string[] = process.argv.slice(2)): Promise<number> {
-  app.setRunningInConsole(true)
+  const at = commandIndex(argv)
+  app.setRunningInConsole(at === -1 || argv[at] !== 'serve')
   try {
     await app.boot()
     return await app.make(ConsoleKernel).handle(argv)

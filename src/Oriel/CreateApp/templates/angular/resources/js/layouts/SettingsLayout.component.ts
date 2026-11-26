@@ -4,7 +4,7 @@ import { NavLink } from '@/components/NavLink.directive'
 
 /**
  * The settings pages, inside AppLayout (`static layout = [AppLayout, SettingsLayout]`): the heading, the Profile,
- * Password and Appearance tabs, then the sections.
+ * Password, Two-factor and Appearance tabs, then the sections.
  */
 @Component({
   selector: 'settings-layout',
@@ -18,6 +18,7 @@ import { NavLink } from '@/components/NavLink.directive'
     <nav aria-label="Settings" class="seg">
       <a navLink [href]="route('profile.edit')" [current]="isCurrent('profile.edit') && 'page'">Profile</a>
       <a navLink [href]="route('password.edit')" [current]="isCurrent('password.edit') && 'page'">Password</a>
+      <a navLink [href]="route('two-factor.show')" [current]="isCurrent('two-factor.show') && 'page'">Two-factor</a>
       <a navLink [href]="route('appearance.edit')" [current]="isCurrent('appearance.edit') && 'page'">Appearance</a>
     </nav>
     <ng-content />

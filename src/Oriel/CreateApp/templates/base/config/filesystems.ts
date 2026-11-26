@@ -7,7 +7,7 @@ export default {
   default: env('FILESYSTEM_DISK', 'local'),
   disks: {
     // Disk roots are absolute: the local driver uses them as given.
-    local: { driver: 'local', root: join(basePath, 'storage/app/private') },
+    local: { driver: 'local', root: join(basePath, 'storage/app/private'), serve: true },
     public: {
       driver: 'local',
       root: join(basePath, 'storage/app/public'),

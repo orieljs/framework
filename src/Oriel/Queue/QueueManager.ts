@@ -1,6 +1,9 @@
 import {
   ConfigRepository,
   DatabaseManager,
+  EventDispatcher,
+  type QueueJobEvent,
+  type QueueJobFailedEvent,
   type Container,
   type Job,
   type Queue,
@@ -9,6 +12,7 @@ import {
   type QueuePayload,
 } from '@orieljs/contracts'
 import { UnknownQueueConnectionError, UnknownQueueDriverError } from './errors'
+import { JobFailed, JobProcessed, JobProcessing } from './events'
 import { optionalString } from './payload'
 import { DatabaseQueue } from './queues/DatabaseQueue'
 import { NullQueue } from './queues/NullQueue'
@@ -22,6 +26,7 @@ const number = (value: unknown, fallback: number): number => (typeof value === '
 
 interface Named {
   setConnectionName?(name: string): unknown
+  setDispatchAfterCommit?(value: boolean): unknown
   disconnect?(): Promise<void>
 }
 
@@ -68,6 +73,18 @@ export class QueueManager implements QueueManagerContract {
    */
   extend(driver: string, factory: (config: ConnectionConfig) => Queue): void {
     this.drivers.set(driver, factory)
+  }
+
+  before(callback: (event: QueueJobEvent) => unknown): void {
+    this.container.make(EventDispatcher).listen(JobProcessing, callback)
+  }
+
+  after(callback: (event: QueueJobEvent) => unknown): void {
+    this.container.make(EventDispatcher).listen(JobProcessed, callback)
+  }
+
+  failing(callback: (event: QueueJobFailedEvent) => unknown): void {
+    this.container.make(EventDispatcher).listen(JobFailed, callback)
   }
 
   getDefaultDriver(): string {
@@ -132,6 +149,7 @@ export class QueueManager implements QueueManagerContract {
     if (!driver) throw new UnknownQueueDriverError(driverName)
     const queue = driver(config, name) as Queue & Named
     queue.setConnectionName?.(name)
+    queue.setDispatchAfterCommit?.(config.after_commit === true)
     return queue
   }
 

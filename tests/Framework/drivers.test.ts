@@ -12,12 +12,18 @@ const manifest = (name: string) =>
 const SQLITE = 'better-sqlite3'
 const S3 = ['@aws-sdk/client-s3', '@aws-sdk/s3-request-presigner']
 const BLOB = '@vercel/blob'
+const REDIS = 'ioredis'
+const SMTP = 'nodemailer'
 
 describe('drivers are optional peers, not dependencies', () => {
   test.each([
-    ['Framework', [SQLITE, ...S3, BLOB]],
+    ['Framework', [SQLITE, ...S3, BLOB, REDIS, SMTP]],
     ['Database', [SQLITE]],
     ['Filesystem', [...S3, BLOB]],
+    ['Cache', [REDIS]],
+    ['Queue', [REDIS]],
+    ['Session', [REDIS]],
+    ['Mail', [SMTP]],
   ])('%s', (name, drivers) => {
     const pkg = manifest(name)
     for (const driver of drivers) {
@@ -34,6 +40,8 @@ describe('drivers are optional peers, not dependencies', () => {
       '@aws-sdk/client-s3': '^3.1139.0',
       '@aws-sdk/s3-request-presigner': '^3.1139.0',
       [BLOB]: '^2.8.2',
+      [REDIS]: '^6.0.0',
+      [SMTP]: '^10.3.1',
     })
   })
 })

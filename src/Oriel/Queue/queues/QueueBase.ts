@@ -1,13 +1,27 @@
 import { randomUUID } from 'node:crypto'
-import { ClassRegistry, ExceptionHandler, FailedJobProvider, type Container, type Job, type Queue, type QueueJob, type QueuePayload } from '@orieljs/contracts'
-import { CallQueuedHandler } from '../CallQueuedHandler'
+import {
+  ClassRegistry,
+  DatabaseManager,
+  ExceptionHandler,
+  FailedJobProvider,
+  type Container,
+  type Job,
+  type Queue,
+  type QueueJob,
+  type QueuePayload,
+} from '@orieljs/contracts'
+import { CallQueuedHandler, releaseUniqueLock } from '../CallQueuedHandler'
 import type { JobContext } from '../jobs/BaseJob'
 import { ensureAppClasses } from '../console/discoverJobs'
 import { createPayload, optionalString, type QueueJobPayload } from '../payload'
+import { dispatchQueueEvent, JobQueued } from '../events'
+import { symbolValue, UNIQUE_LOCK, type UniqueLockSpec } from '../symbols'
 
 /** Shared driver behaviour (Laravel's Illuminate\Queue\Queue): payload creation, queue names, the job context. */
 export abstract class QueueBase implements Queue {
   protected connectionName = 'default'
+  /** `queue.connections.<name>.after_commit`: work dispatched inside a transaction waits for its commit. */
+  protected dispatchAfterCommit = false
   protected readonly handler: CallQueuedHandler
 
   constructor(
@@ -26,6 +40,11 @@ export abstract class QueueBase implements Queue {
     return this.connectionName
   }
 
+  setDispatchAfterCommit(value: boolean): this {
+    this.dispatchAfterCommit = value
+    return this
+  }
+
   /** The queue name to use: the given one, else the connection's default. */
   getQueue(queue?: string): string {
     return optionalString(queue) || this.defaultQueue
@@ -37,12 +56,54 @@ export abstract class QueueBase implements Queue {
 
   async push(job: Job, queue?: string): Promise<string> {
     await ensureAppClasses(this.container)
-    return this.pushRaw(this.createPayload(job), queue ?? (optionalString(job.queue) || undefined))
+    const payload = this.createPayload(job)
+    const name = queue ?? (optionalString(job.queue) || undefined)
+    return this.enqueue(job, () => this.pushed(job, payload, name, undefined, this.pushRaw(payload, name)))
   }
 
   async later(delaySeconds: number, job: Job, queue?: string): Promise<string> {
     await ensureAppClasses(this.container)
-    return this.pushRaw(this.createPayload(job), queue ?? (optionalString(job.queue) || undefined), delaySeconds)
+    const payload = this.createPayload(job)
+    const name = queue ?? (optionalString(job.queue) || undefined)
+    return this.enqueue(job, () => this.pushed(job, payload, name, delaySeconds, this.pushRaw(payload, name, delaySeconds)))
+  }
+
+  /** Waits for the push, then dispatches JobQueued with its id. */
+  private async pushed(job: Job, payload: QueuePayload, queue: string | undefined, delay: number | undefined, push: Promise<string>): Promise<string> {
+    const id = await push
+    await this.raiseJobQueued(this.getQueue(queue), id, job, payload, delay)
+    return id
+  }
+
+  /** Laravel's raiseJobQueuedEvent(). */
+  protected async raiseJobQueued(queue: string, id: string, job: Job, payload: QueuePayload, delay: number | undefined): Promise<void> {
+    await dispatchQueueEvent(this.container, new JobQueued(this.connectionName, queue, id, job, payload, delay))
+  }
+
+  /** The job's own `afterCommit`, else the connection's `after_commit`. */
+  protected shouldDispatchAfterCommit(job: Job): boolean {
+    return typeof job.afterCommit === 'boolean' ? job.afterCommit : this.dispatchAfterCommit
+  }
+
+  /**
+   * Laravel's enqueueUsing(): pushes now, or, for a job that waits for the commit, once the database transaction open
+   * here commits (resolving '' meanwhile). The payload is made first, so a job that can't be queued fails at dispatch.
+   * A rollback drops the push and frees a unique job's lock, as does a push that fails after the commit.
+   */
+  protected async enqueue(job: Job, push: () => Promise<string>): Promise<string> {
+    if (!this.shouldDispatchAfterCommit(job) || !this.container.bound(DatabaseManager)) return push()
+    const lock = symbolValue<UniqueLockSpec>(job, UNIQUE_LOCK)
+    const release = lock === undefined ? undefined : () => releaseUniqueLock(this.container, lock)
+    let id = ''
+    await this.container.make(DatabaseManager).afterCommit(async () => {
+      try {
+        id = await push()
+      } catch (error) {
+        await release?.()
+        throw error
+      }
+    }, release)
+    return id
   }
 
   abstract pushRaw(payload: QueuePayload, queue?: string, delaySeconds?: number): Promise<string>

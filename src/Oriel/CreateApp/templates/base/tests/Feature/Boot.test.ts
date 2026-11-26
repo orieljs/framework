@@ -1,11 +1,13 @@
 import { expect, test } from 'vitest'
+import providers from '../../bootstrap/providers'
 import { TestCase } from '../TestCase'
 
 const t = TestCase.boot()
 
-test('the application boots in the testing environment with every framework provider', () => {
+test('the application boots in the testing environment with its providers', () => {
   expect(t.app.environment()).toBe('testing')
-  expect(t.app.getProviders()).toHaveLength(25) // 24 framework providers + AppServiceProvider
+  const registered = t.app.getProviders()
+  for (const provider of providers) expect(registered.some((instance) => instance instanceof provider)).toBe(true)
 })
 
 test('the health route answers', async () => {

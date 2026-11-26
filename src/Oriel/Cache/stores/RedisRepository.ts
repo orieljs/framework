@@ -1,5 +1,5 @@
 import type { CacheRepository } from '@orieljs/contracts'
-import type Redis from 'ioredis'
+import type { Redis } from 'ioredis'
 import { RedisLock } from '../locks/RedisLock'
 import { Repository } from '../Repository'
 import { RedisStore } from './RedisStore'
@@ -9,12 +9,9 @@ const quitting = new WeakMap<Redis, Promise<void>>()
 
 /** The only Repository subclass: the only store where tags() doesn't throw. */
 export class RedisRepository extends Repository {
-  constructor(
-    private readonly redisStore: RedisStore,
-    private readonly redis: Redis,
-  ) {
+  constructor(private readonly redisStore: RedisStore) {
     // Lock keys carry the store's prefix, like every cache key (and like Laravel's RedisStore::lock()).
-    super(redisStore, (_store, name, seconds, owner) => new RedisLock(redis, redisStore.getPrefix() + name, seconds, owner))
+    super(redisStore, (_store, name, seconds, owner) => new RedisLock(redisStore.getConnection(), redisStore.getPrefix() + name, seconds, owner))
   }
 
   /**
@@ -22,9 +19,13 @@ export class RedisRepository extends Repository {
    * connected or is reconnecting without waiting; one already closed is left alone. A client two stores share is quit
    * once: QUIT resolves on the server's reply, but the client reads 'ready' until its socket closes, so the second
    * store waits on the first one's QUIT instead of sending another (which would fail with "Connection is closed.").
+   * A store that never made its client has nothing to close.
    */
   async disconnect(): Promise<void> {
-    const redis = this.redis
+    const connection = this.redisStore.getConnection()
+    if (!connection.started()) return
+    const redis = await connection.client().catch(() => undefined)
+    if (redis === undefined) return
     const pending = quitting.get(redis)
     if (pending) return pending
     if (redis.status === 'end') return
@@ -41,6 +42,6 @@ export class RedisRepository extends Repository {
     const taggedStore = this.redisStore.tags(list)
     // Tagged locks use the same base prefix: tags namespace entries, not locks.
     const prefix = this.redisStore.getPrefix()
-    return new Repository(taggedStore, (_store, name, seconds, owner) => new RedisLock(this.redis, prefix + name, seconds, owner))
+    return new Repository(taggedStore, (_store, name, seconds, owner) => new RedisLock(this.redisStore.getConnection(), prefix + name, seconds, owner))
   }
 }

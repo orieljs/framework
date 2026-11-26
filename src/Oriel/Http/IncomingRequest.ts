@@ -2,6 +2,7 @@ import {
   AuthFactory,
   CurrentRoute,
   Session,
+  VALIDATED_INPUT,
   ValidationFactory,
   type HttpRequest,
   type InferValidatedType,
@@ -9,9 +10,9 @@ import {
   type UploadedFile,
 } from '@orieljs/contracts'
 import { currentContainer, inject } from '@orieljs/container'
-import { Arr, Str, type Stringable } from '@orieljs/support'
+import { Arr, Str, ValidatedInput, type Stringable } from '@orieljs/support'
 import { exceedsJsonDepth, readBody } from './body'
-import { HttpException } from './errors'
+import { HttpException, HttpServerError } from './errors'
 import { clientAddress } from './clientAddress'
 import { FormUploadedFile } from './FormUploadedFile'
 import { fromEntries, isBlank, isPlainObject, mergeRecursive, sanitize, transformLeaves } from './input'
@@ -72,7 +73,10 @@ export class IncomingRequest implements HttpRequest {
   #method: string
   #cookies: Record<string, string> | undefined
   #loading: Promise<this> | undefined
+  #inputError: unknown
   #userResolver: ((guard?: string) => unknown) | undefined
+  /** What the last validate() returned (a FormRequest's writes it too), for safe(). */
+  [VALIDATED_INPUT]?: object
 
   constructor(
     readonly raw: Request,
@@ -82,7 +86,13 @@ export class IncomingRequest implements HttpRequest {
     this.#trustedProxies = options.trustedProxies ?? []
     this.#maxBodySize = options.maxBodySize === undefined ? 8 * 1024 * 1024 : options.maxBodySize
     this.#maxJsonDepth = options.maxJsonDepth === undefined ? 512 : options.maxJsonDepth
-    this.#query = fromEntries(this.#url.searchParams.entries())
+    try {
+      this.#query = fromEntries(this.#url.searchParams.entries())
+    } catch (error) {
+      // Kept for load(), so the request can still be built and the error rendered with it.
+      this.#query = {}
+      this.#inputError = error
+    }
     this.#method = raw.method.toUpperCase()
   }
 
@@ -92,6 +102,7 @@ export class IncomingRequest implements HttpRequest {
   }
 
   async #load(): Promise<this> {
+    if (this.#inputError !== undefined) throw this.#inputError
     const method = this.raw.method.toUpperCase()
     if (method !== 'GET' && method !== 'HEAD' && this.raw.body !== null) {
       const type = (this.raw.headers.get('content-type') ?? '').toLowerCase()
@@ -114,8 +125,9 @@ export class IncomingRequest implements HttpRequest {
           } else {
             await this.#parseForm(await new Response(bytes as Uint8Array<ArrayBuffer>, { headers: { 'content-type': this.raw.headers.get('content-type') ?? '' } }).formData())
           }
-        } catch {
-          // A malformed body reads as empty input, as in Laravel.
+        } catch (error) {
+          // A malformed body reads as empty input, as in Laravel; input nested too deeply is a 400.
+          if (error instanceof HttpException) throw error
         }
       }
     }
@@ -444,7 +456,20 @@ export class IncomingRequest implements HttpRequest {
     messages?: Record<string, string>,
     attributes?: Record<string, string>,
   ): Promise<InferValidatedType<R>> {
-    return inject(ValidationFactory).make(this.all(), rules, messages, attributes).validated<InferValidatedType<R>>()
+    return inject(ValidationFactory)
+      .make(this.all(), rules, messages, attributes)
+      .validated<InferValidatedType<R>>()
+      .then((data) => {
+        this[VALIDATED_INPUT] = data
+        return data
+      })
+  }
+
+  /** What the last validate() (this one, or a FormRequest's) returned, as a ValidatedInput; throws before any. */
+  safe<T extends object = Record<string, unknown>>(): ValidatedInput<T> {
+    const data = this[VALIDATED_INPUT]
+    if (data === undefined) throw new HttpServerError('safe() reads what validate() returned: validate the request first.')
+    return new ValidatedInput(data as T)
   }
 
   #currentRoute() {

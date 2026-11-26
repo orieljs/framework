@@ -15,6 +15,8 @@ import { currentContainer } from '@orieljs/container'
 import { HttpServerError } from './errors'
 import { IncomingRequest } from './IncomingRequest'
 import { ConvertEmptyStringsToNull } from './middleware/ConvertEmptyStringsToNull'
+import { HandleCors } from './middleware/HandleCors'
+import { PreventRequestsDuringMaintenance } from './middleware/PreventRequestsDuringMaintenance'
 import { TrimStrings } from './middleware/TrimStrings'
 
 interface RequestState {
@@ -32,7 +34,7 @@ export const plainServerError = (): Response =>
  * the global middleware to the router. Every stage renders its own errors through the ExceptionHandler.
  */
 export class Kernel implements HttpKernel {
-  #middleware: MiddlewareClass[] = [TrimStrings, ConvertEmptyStringsToNull]
+  #middleware: MiddlewareClass[] = [HandleCors, PreventRequestsDuringMaintenance, TrimStrings, ConvertEmptyStringsToNull]
   readonly #requests = new WeakMap<Request, RequestState>()
 
   constructor(protected readonly app: Application) {}
@@ -53,6 +55,11 @@ export class Kernel implements HttpKernel {
 
   prependMiddleware(...middleware: MiddlewareClass[]): this {
     for (const cls of [...middleware].reverse()) if (!this.#middleware.includes(cls)) this.#middleware.unshift(cls)
+    return this
+  }
+
+  removeMiddleware(...middleware: MiddlewareClass[]): this {
+    this.#middleware = this.#middleware.filter((cls) => !middleware.includes(cls))
     return this
   }
 

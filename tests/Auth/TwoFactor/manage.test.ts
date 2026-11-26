@@ -51,6 +51,21 @@ test('hasApp is true only once the app is confirmed', async () => {
   expect(app.run(() => manager().hasApp(user))).toBe(false)
 })
 
+test("appSetup gives an unconfirmed app's secret, URL and QR code; nothing before enableApp() or once confirmed", async () => {
+  const user = await createUser()
+  expect(await app.run(() => manager().appSetup(user))).toBeUndefined()
+
+  const setup = await app.run(() => manager().enableApp(user))
+  expect(await app.run(() => manager().appSetup(user))).toEqual(setup)
+  expect(await app.run(async () => manager().appSetup(await fresh(user)))).toEqual(setup)
+
+  await app.run(() => manager().confirmApp(user, totpCode(setup.secret, Date.now())))
+  expect(await app.run(() => manager().appSetup(user))).toBeUndefined()
+
+  await app.run(() => manager().disableApp(user))
+  expect(await app.run(() => manager().appSetup(user))).toBeUndefined()
+})
+
 test('enableApp on a confirmed app throws, names disableApp, and keeps the app working', async () => {
   const user = await createUser()
   const { secret } = await app.run(() => manager().enableApp(user))

@@ -10,7 +10,7 @@ import {
 import { MissingModelError } from './errors'
 import type { BaseJob } from './jobs/BaseJob'
 import { optionalString, restoreJob, type QueueJobPayload } from './payload'
-import { QUEUE_JOB } from './symbols'
+import { QUEUE_JOB, type UniqueLockSpec } from './symbols'
 
 type Next = (job: Job) => Promise<unknown>
 /** Job middleware: a function or an object with handle(job, next), like Laravel's job middleware classes. */
@@ -131,10 +131,14 @@ export class CallQueuedHandler {
   }
 
   private async releaseUniqueLock(payload: QueueJobPayload): Promise<void> {
-    const lock = payload.uniqueLock
-    if (!lock || !this.container.bound(CacheManager)) return
-    const cache = this.container.make(CacheManager)
-    const store = lock.store !== undefined ? cache.store(lock.store) : cache
-    await store.lock(lock.key).forceRelease()
+    await releaseUniqueLock(this.container, payload.uniqueLock)
   }
+}
+
+/** Frees a unique job's lock (the one Bus took at dispatch), on its cache store. */
+export async function releaseUniqueLock(container: Container, lock: UniqueLockSpec | undefined): Promise<void> {
+  if (!lock || !container.bound(CacheManager)) return
+  const cache = container.make(CacheManager)
+  const store = lock.store !== undefined ? cache.store(lock.store) : cache
+  await store.lock(lock.key).forceRelease()
 }

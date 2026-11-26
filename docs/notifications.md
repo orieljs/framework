@@ -223,3 +223,25 @@ await notification.markAsUnread()
 
 `Notification.extend(name, factory)` adds a channel: an object with `send(notifiable, notification)`. List its name in
 `via()`.
+
+## Notification events
+
+Each channel a notification goes through dispatches Laravel's [events](events.md): `NotificationSending` before it
+sends, and `NotificationSent` after, with what the channel returned as `response`. Each has the `notifiable`, the
+`notification` and the `channel`'s name. A `NotificationSending` listener that returns `false` skips that channel, and
+the others still send. A channel that throws dispatches `NotificationFailed`, with the error as `data.exception`, and
+the error goes on as before:
+
+```ts title="app/Providers/AppServiceProvider.ts"
+import { Event, NotificationSent, ServiceProvider } from '@orieljs/framework'
+
+export class AppServiceProvider extends ServiceProvider {
+  override boot(): void {
+    Event.listen(NotificationSent, (event: NotificationSent) => {
+      console.log(`${event.notification.constructor.name} sent by ${event.channel}`)
+    })
+  }
+}
+```
+
+A queued notification dispatches them on the worker, when its job runs.

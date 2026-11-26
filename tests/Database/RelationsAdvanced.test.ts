@@ -228,6 +228,29 @@ describeEachDriver('advanced relations', (driver, config) => {
     expect(posts.all().map((p) => p.getRelation('tags').first()!.pivot!.getAttribute('post_id'))).toEqual([post.id, other.id])
   })
 
+  test('limit in an eager-load constraint limits each parent of a hasManyThrough', async () => {
+    const france = await Country.create({ name: 'France' })
+    const spain = await Country.create({ name: 'Spain' })
+    const marie = await User.create({ name: 'Marie', country_id: france.id })
+    const pierre = await User.create({ name: 'Pierre', country_id: france.id })
+    const ana = await User.create({ name: 'Ana', country_id: spain.id })
+    await marie.posts().create({ title: 'Bonjour' })
+    await pierre.posts().create({ title: 'Salut' })
+    await ana.posts().create({ title: 'Hola' })
+    await ana.posts().create({ title: 'Buenas' })
+    const titles = (countries: Collection<Country>) => countries.all().map((c) => (c.getRelation('posts') as Collection<Post>).all().map((p) => p.title))
+    const latest = await Country.with({ posts: (query) => query.latest('adv_posts.id').limit(1) }).orderBy('id').get()
+    expect(titles(latest)).toEqual([['Salut'], ['Buenas']])
+    const skipped = await Country.with({ posts: (query) => query.latest('adv_posts.id').offset(1).limit(1) }).orderBy('id').get()
+    expect(titles(skipped)).toEqual([['Bonjour'], ['Hola']])
+    for (const country of latest.all()) {
+      for (const post of (country.getRelation('posts') as Collection<Post>).all()) {
+        expect(Object.keys(post.getAttributes())).not.toContain('oriel_row')
+        expect(Object.keys(post.getAttributes())).not.toContain('laravel_through_key')
+      }
+    }
+  })
+
   test('hasManyThrough: query, eager load, counts; trashed intermediate rows are skipped', async () => {
     const france = await Country.create({ name: 'France' })
     const spain = await Country.create({ name: 'Spain' })

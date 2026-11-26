@@ -2,7 +2,7 @@
 
 A new [Oriel](https://orieljs.vercel.app) application, built on
 [`@orieljs/framework`](https://www.npmjs.com/package/@orieljs/framework), with the Angular starter kit: registration,
-login, email verification, password reset, a dashboard and profile, password and appearance settings, in light and
+login, email verification, password reset, a dashboard and profile, password, two-factor and appearance settings, in light and
 dark, as Inertia pages written in Angular.
 
 ## Getting started

@@ -103,6 +103,7 @@ describe('database driver', () => {
       commit: async () => {},
       rollBack: async () => {},
       transactionLevel: () => 0,
+      afterCommit: async (callback: () => unknown) => void (await callback()),
     }
     container.instance(ConfigRepository, config({ database: { driver: 'database', table: 'cache', lockTable: 'cache_locks' } }))
     container.instance(DatabaseManager, fakeManager)

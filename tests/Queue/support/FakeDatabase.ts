@@ -228,4 +228,8 @@ export class FakeDatabaseManager implements DatabaseManager {
   transactionLevel(): number {
     return 0
   }
+
+  async afterCommit(callback: () => unknown): Promise<void> {
+    await callback()
+  }
 }

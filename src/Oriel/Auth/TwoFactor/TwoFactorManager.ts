@@ -174,6 +174,21 @@ export class TwoFactorManager {
     if (this.#store().hasApp(user)) throw new TwoFactorAppAlreadyEnabledError()
     const secret = generateSecret()
     await this.#store().setSecret(user, secret)
+    return this.#setup(user, secret)
+  }
+
+  /**
+   * An app being set up (enableApp() called, not yet confirmed): its secret, URL and QR code again, so a page can show
+   * them after a reload or a wrong code. Undefined before enableApp() and once the app is confirmed.
+   */
+  async appSetup(user: TwoFactorUser): Promise<{ secret: string; url: string; svg: string } | undefined> {
+    const store = this.#store()
+    const secret = store.secret(user)
+    if (secret === undefined || store.confirmedAt(user) !== undefined) return undefined
+    return this.#setup(user, secret)
+  }
+
+  #setup(user: TwoFactorUser, secret: string): { secret: string; url: string; svg: string } {
     const issuer = this.#config().issuer ?? inject(ConfigRepository).get<string>('app.name', 'Oriel')
     const url = otpauthUrl({ secret, issuer, account: String(user.getAttribute('email') ?? user.getAuthIdentifier()) })
     return { secret, url, svg: qrSvg(url) }

@@ -148,8 +148,8 @@ class UserFactory extends Factory<User> {
 
 ### Instantiating models
 
-`make()` makes models without saving them. With `count()`, or a number given to `factory()`, it makes a collection: a
-plain `Collection`, where Laravel's is an Eloquent collection, so `modelKeys()` and `load()` aren't on it:
+`make()` makes models without saving them. With `count()`, or a number given to `factory()`, it makes the model's
+[Eloquent collection](eloquent-collections.md), as Laravel's, so `modelKeys()` and `load()` are on it:
 
 ```ts
 const user = await User.factory().make()
@@ -184,7 +184,8 @@ const users = await User.factory().count(3).create()
 ```
 
 `makeOne()` and `createOne()` always return one model, typed as one. `createMany()` takes a number, or a list of
-attributes, one model each. `raw()` returns the attributes without making a model.
+attributes, one model each, and returns them in an Eloquent collection. `raw()` returns the attributes without making a
+model.
 
 ### Sequences
 

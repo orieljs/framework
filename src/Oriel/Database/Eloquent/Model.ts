@@ -2,7 +2,7 @@ import { AsyncLocalStorage } from 'node:async_hooks'
 import { DatabaseManager, Hasher, type ModelInstance, type Row } from '@orieljs/contracts'
 import { Collection, type LazyCollection } from '@orieljs/collections'
 import { currentContainer, inject } from '@orieljs/container'
-import { Str } from '@orieljs/support'
+import { serializeDate, Str } from '@orieljs/support'
 import { Connection } from '../Connection'
 import { DatabaseConfigError, LogicError, MassAssignmentError, RelationNotFoundError, RelationNotLoadedError } from '../errors'
 import type { CursorPaginator, Cursor } from '../Pagination/CursorPaginator'
@@ -30,7 +30,7 @@ import { getMorphAlias, rememberModelClass, resolveMorphClass, setModelBaseClass
 import { Relation } from './Relations/Relation'
 import type { GlobalScope, Scope, ScopeCallback } from './Scope'
 import { SoftDeletingScope } from './SoftDeletingScope'
-import type { Column, ModelBuilder, RelationNames, RelationValue, Scopes, WhereArgs } from './types'
+import type { AggregateSpecs, Aggregates, Column, EagerLoads, LoadedTree, LooseSpec, ModelBuilder, WithLoaded, ModelKey, RelationNames, RelationPath, RelationPathArg, RelationValue, Scopes, WhereArgs, WriteAttributes } from './types'
 
 type AnyFunction = (...args: unknown[]) => unknown
 
@@ -148,10 +148,7 @@ function hasher(): Hasher {
 /** The models whose toArray() is running: a model met again inside it (a chaperone() cycle) gives its attributes only. */
 const serializing = new WeakSet<Model>()
 
-/** Laravel's date serialization: ISO 8601 in UTC with microseconds (2026-01-02T03:04:05.000000Z). */
-export function serializeDate(date: Date): string {
-  return date.toISOString().replace(/\.(\d{3})Z$/, '.$1000Z')
-}
+export { serializeDate }
 
 /**
  * Eloquent's Model: an Active Record over one table.
@@ -264,8 +261,8 @@ export class Model implements ModelInstance {
   }
 
   /** A new, unsaved model filled with attributes (mass assignment rules apply). */
-  static make<M extends Model>(this: new () => M, attributes: Row = {}): M {
-    return new this().fill(attributes)
+  static make<M extends Model, const T extends object = Row>(this: new () => M, attributes?: T & WriteAttributes<M, T>): M {
+    return new this().fill((attributes ?? {}) as Row)
   }
 
   // ---------------------------------------------------------------- global scopes
@@ -521,52 +518,55 @@ export class Model implements ModelInstance {
   }
 
   /** Eager loads relations: Post.with('author', 'comments.user').get(). */
-  static with<C extends typeof Model>(this: C, ...relations: EagerLoadSpec[]): ModelBuilder<C> {
-    return this.query().with(...relations)
+  static with<C extends typeof Model, const S extends readonly LooseSpec[]>(
+    this: C,
+    ...relations: EagerLoads<Instance<C>, S>
+  ): ModelBuilder<C, WithLoaded<Instance<C>, LoadedTree<S>>> & ModelBuilder<C> {
+    return this.query().with(...(relations as readonly LooseSpec[] as never[])) as never
   }
 
-  static withCount<C extends typeof Model>(this: C, ...relations: EagerLoadSpec[]): ModelBuilder<C> {
+  static withCount<C extends typeof Model, const S extends readonly LooseSpec[]>(this: C, ...relations: Aggregates<Instance<C>, S>): ModelBuilder<C> {
     return this.query().withCount(...relations)
   }
 
   /** Post.withSum('orders', 'price'): adds orders_sum_price. */
-  static withSum<C extends typeof Model>(this: C, relations: EagerLoadSpec | EagerLoadSpec[], column: string | Expression): ModelBuilder<C> {
+  static withSum<C extends typeof Model, const S extends LooseSpec | readonly LooseSpec[]>(this: C, relations: AggregateSpecs<Instance<C>, S>, column: string | Expression): ModelBuilder<C> {
     return this.query().withSum(relations, column)
   }
 
-  static withAvg<C extends typeof Model>(this: C, relations: EagerLoadSpec | EagerLoadSpec[], column: string | Expression): ModelBuilder<C> {
+  static withAvg<C extends typeof Model, const S extends LooseSpec | readonly LooseSpec[]>(this: C, relations: AggregateSpecs<Instance<C>, S>, column: string | Expression): ModelBuilder<C> {
     return this.query().withAvg(relations, column)
   }
 
-  static withMin<C extends typeof Model>(this: C, relations: EagerLoadSpec | EagerLoadSpec[], column: string | Expression): ModelBuilder<C> {
+  static withMin<C extends typeof Model, const S extends LooseSpec | readonly LooseSpec[]>(this: C, relations: AggregateSpecs<Instance<C>, S>, column: string | Expression): ModelBuilder<C> {
     return this.query().withMin(relations, column)
   }
 
-  static withMax<C extends typeof Model>(this: C, relations: EagerLoadSpec | EagerLoadSpec[], column: string | Expression): ModelBuilder<C> {
+  static withMax<C extends typeof Model, const S extends LooseSpec | readonly LooseSpec[]>(this: C, relations: AggregateSpecs<Instance<C>, S>, column: string | Expression): ModelBuilder<C> {
     return this.query().withMax(relations, column)
   }
 
-  static withExists<C extends typeof Model>(this: C, ...relations: EagerLoadSpec[]): ModelBuilder<C> {
+  static withExists<C extends typeof Model, const S extends readonly LooseSpec[]>(this: C, ...relations: Aggregates<Instance<C>, S>): ModelBuilder<C> {
     return this.query().withExists(...relations)
   }
 
-  static withAggregate<C extends typeof Model>(this: C, relations: EagerLoadSpec | EagerLoadSpec[], column: string | Expression, fn?: string): ModelBuilder<C> {
+  static withAggregate<C extends typeof Model, const S extends LooseSpec | readonly LooseSpec[]>(this: C, relations: AggregateSpecs<Instance<C>, S>, column: string | Expression, fn?: string): ModelBuilder<C> {
     return this.query().withAggregate(relations, column, fn)
   }
 
-  static has<C extends typeof Model>(this: C, relation: string, operator = '>=', count = 1): ModelBuilder<C> {
+  static has<C extends typeof Model, const N extends RelationPath<Instance<C>> | (string & {})>(this: C, relation: RelationPathArg<Instance<C>, N>, operator = '>=', count = 1): ModelBuilder<C> {
     return this.query().has(relation, operator, count)
   }
 
-  static whereHas<C extends typeof Model>(this: C, relation: string, callback?: RelationConstraint, operator = '>=', count = 1): ModelBuilder<C> {
+  static whereHas<C extends typeof Model, const N extends RelationPath<Instance<C>> | (string & {})>(this: C, relation: RelationPathArg<Instance<C>, N>, callback?: RelationConstraint, operator = '>=', count = 1): ModelBuilder<C> {
     return this.query().whereHas(relation, callback, operator, count)
   }
 
-  static doesntHave<C extends typeof Model>(this: C, relation: string): ModelBuilder<C> {
+  static doesntHave<C extends typeof Model, const N extends RelationPath<Instance<C>> | (string & {})>(this: C, relation: RelationPathArg<Instance<C>, N>): ModelBuilder<C> {
     return this.query().doesntHave(relation)
   }
 
-  static whereDoesntHave<C extends typeof Model>(this: C, relation: string, callback?: RelationConstraint): ModelBuilder<C> {
+  static whereDoesntHave<C extends typeof Model, const N extends RelationPath<Instance<C>> | (string & {})>(this: C, relation: RelationPathArg<Instance<C>, N>, callback?: RelationConstraint): ModelBuilder<C> {
     return this.query().whereDoesntHave(relation, callback)
   }
 
@@ -589,13 +589,16 @@ export class Model implements ModelInstance {
   }
 
   static find<C extends typeof Model>(this: C, ids: readonly unknown[]): Promise<EloquentCollection<Instance<C>>>
-  static find<C extends typeof Model>(this: C, id: unknown): Promise<Instance<C> | undefined>
+  static find<C extends typeof Model>(this: C, id: ModelKey | null | undefined): Promise<Instance<C> | undefined>
+  /** A key typed `unknown` may be an array at run time (`?id[]=1`): a model or a collection. */
+  static find<C extends typeof Model>(this: C, id: unknown): Promise<Instance<C> | EloquentCollection<Instance<C>> | undefined>
   static find<C extends typeof Model>(this: C, id: unknown): Promise<Instance<C> | undefined | EloquentCollection<Instance<C>>> {
     return this.query().find(id)
   }
 
   static findOrFail<C extends typeof Model>(this: C, ids: readonly unknown[]): Promise<EloquentCollection<Instance<C>>>
-  static findOrFail<C extends typeof Model>(this: C, id: unknown): Promise<Instance<C>>
+  static findOrFail<C extends typeof Model>(this: C, id: ModelKey | null | undefined): Promise<Instance<C>>
+  static findOrFail<C extends typeof Model>(this: C, id: unknown): Promise<Instance<C> | EloquentCollection<Instance<C>>>
   static findOrFail<C extends typeof Model>(this: C, id: unknown): Promise<Instance<C> | EloquentCollection<Instance<C>>> {
     return this.query().findOrFail(id)
   }
@@ -661,24 +664,36 @@ export class Model implements ModelInstance {
   }
 
   /** Creates and saves a model (mass assignment rules apply). */
-  static create<C extends typeof Model>(this: C, attributes: Row = {}): Promise<Instance<C>> {
-    return this.query().create(attributes)
+  static create<C extends typeof Model, const T extends object = Row>(this: C, attributes?: T & WriteAttributes<Instance<C>, T>): Promise<Instance<C>> {
+    return this.query().create((attributes ?? {}) as Row)
   }
 
-  static forceCreate<C extends typeof Model>(this: C, attributes: Row): Promise<Instance<C>> {
-    return this.query().forceCreate(attributes)
+  static forceCreate<C extends typeof Model, const T extends object = Row>(this: C, attributes: T & WriteAttributes<Instance<C>, T>): Promise<Instance<C>> {
+    return this.query().forceCreate(attributes as Row)
   }
 
-  static firstOrNew<C extends typeof Model>(this: C, attributes: Row, values: Row = {}): Promise<Instance<C>> {
-    return this.query().firstOrNew(attributes, values)
+  static firstOrNew<C extends typeof Model, const A extends object = Row, const V extends object = Row>(
+    this: C,
+    attributes: A & WriteAttributes<Instance<C>, A>,
+    values?: V & WriteAttributes<Instance<C>, V>,
+  ): Promise<Instance<C>> {
+    return this.query().firstOrNew(attributes as Row, (values ?? {}) as Row)
   }
 
-  static firstOrCreate<C extends typeof Model>(this: C, attributes: Row, values: Row = {}): Promise<Instance<C>> {
-    return this.query().firstOrCreate(attributes, values)
+  static firstOrCreate<C extends typeof Model, const A extends object = Row, const V extends object = Row>(
+    this: C,
+    attributes: A & WriteAttributes<Instance<C>, A>,
+    values?: V & WriteAttributes<Instance<C>, V>,
+  ): Promise<Instance<C>> {
+    return this.query().firstOrCreate(attributes as Row, (values ?? {}) as Row)
   }
 
-  static updateOrCreate<C extends typeof Model>(this: C, attributes: Row, values: Row = {}): Promise<Instance<C>> {
-    return this.query().updateOrCreate(attributes, values)
+  static updateOrCreate<C extends typeof Model, const A extends object = Row, const V extends object = Row>(
+    this: C,
+    attributes: A & WriteAttributes<Instance<C>, A>,
+    values?: V & WriteAttributes<Instance<C>, V>,
+  ): Promise<Instance<C>> {
+    return this.query().updateOrCreate(attributes as Row, (values ?? {}) as Row)
   }
 
   /**
@@ -724,19 +739,20 @@ export class Model implements ModelInstance {
   }
 
   /** Sets the fillable attributes; the others are dropped, or throw MassAssignmentError on a totally guarded model. */
-  fill(attributes: Row): this {
+  fill<Self extends Model, const T extends object = Row, Concrete extends Model = Model>(this: Self & { readonly $self?: Concrete }, attributes: T & WriteAttributes<Concrete, T>): this {
     const totallyGuarded = this.totallyGuarded()
-    for (const [key, value] of Object.entries(attributes)) {
+    for (const [key, value] of Object.entries(attributes as Row)) {
       if (this.isFillable(key)) this.setAttribute(key, value)
       else if (totallyGuarded) throw new MassAssignmentError(this.constructor.name, key)
     }
-    return this
+    // `this` is the receiver, typed with its $self for the checks above; the method returns it as itself.
+    return this as never
   }
 
   /** Sets attributes with no mass assignment check. Never pass it request input. */
-  forceFill(attributes: Row): this {
-    for (const [key, value] of Object.entries(attributes)) this.setAttribute(key, value)
-    return this
+  forceFill<Self extends Model, const T extends object = Row, Concrete extends Model = Model>(this: Self & { readonly $self?: Concrete }, attributes: T & WriteAttributes<Concrete, T>): this {
+    for (const [key, value] of Object.entries(attributes as Row)) this.setAttribute(key, value)
+    return this as never
   }
 
   isFillable(key: string): boolean {
@@ -996,8 +1012,9 @@ export class Model implements ModelInstance {
     }
   }
 
-  getKey(): unknown {
-    return this.getAttribute(this.getKeyName())
+  /** The primary key's value: a string, a number or a bigint, or nothing on a model not yet saved. */
+  getKey(): ModelKey | null | undefined {
+    return this.getAttribute(this.getKeyName()) as ModelKey | null | undefined
   }
 
   getTable(): string {
@@ -1193,9 +1210,9 @@ export class Model implements ModelInstance {
   }
 
   /** Fills and saves an existing model. */
-  async update(attributes: Row = {}): Promise<boolean> {
+  async update<Self extends Model, const T extends object = Row, Concrete extends Model = Model>(this: Self & { readonly $self?: Concrete }, attributes?: T & WriteAttributes<Concrete, T>): Promise<boolean> {
     if (!this.exists) return false
-    return this.fill(attributes).save()
+    return this.fill((attributes ?? {}) as Row).save()
   }
 
   /**
@@ -1579,49 +1596,49 @@ export class Model implements ModelInstance {
   }
 
   /** Eager loads relations onto this model: await post.load('comments.author'). */
-  async load(...relations: EagerLoadSpec[]): Promise<this> {
-    await this.newCollection([this]).load(...relations)
-    return this
+  async load<Self extends Model, const S extends readonly LooseSpec[], Concrete extends Model = Model>(this: Self & { readonly $self?: Concrete }, ...relations: EagerLoads<Concrete, S>): Promise<WithLoaded<Self, LoadedTree<S>>> {
+    await this.newCollection([this]).load(...(relations as readonly LooseSpec[] as never[]))
+    return this as WithLoaded<Self, LoadedTree<S>>
   }
 
   /** Loads only the relations that aren't loaded yet (nested paths are followed into loaded relations). */
-  async loadMissing(...relations: string[]): Promise<this> {
-    await this.newCollection([this]).loadMissing(...relations)
-    return this
+  async loadMissing<Self extends Model, const S extends readonly string[], Concrete extends Model = Model>(this: Self & { readonly $self?: Concrete }, ...relations: EagerLoads<Concrete, S>): Promise<WithLoaded<Self, LoadedTree<S>>> {
+    await this.newCollection([this]).loadMissing(...(relations as readonly string[] as never[]))
+    return this as WithLoaded<Self, LoadedTree<S>>
   }
 
   /** Loads <relation>_count attributes: await post.loadCount('comments'). */
-  async loadCount(...relations: EagerLoadSpec[]): Promise<this> {
-    await this.newCollection([this]).loadCount(...relations)
+  async loadCount<Self extends Model, const S extends readonly LooseSpec[], Concrete extends Model = Model>(this: Self & { readonly $self?: Concrete }, ...relations: Aggregates<Concrete, S>): Promise<Self> {
+    await this.newCollection([this]).loadCount(...(relations as readonly LooseSpec[] as never[]))
     return this
   }
 
   /** Loads an aggregate of a relation as an attribute (Laravel's loadAggregate()): see withAggregate(). */
-  async loadAggregate(relations: EagerLoadSpec | EagerLoadSpec[], column: string | Expression, fn?: string): Promise<this> {
-    await this.newCollection([this]).loadAggregate(relations, column, fn)
+  async loadAggregate<Self extends Model, const S extends LooseSpec | readonly LooseSpec[], Concrete extends Model = Model>(this: Self & { readonly $self?: Concrete }, relations: AggregateSpecs<Concrete, S>, column: string | Expression, fn?: string): Promise<Self> {
+    await this.newCollection([this]).loadAggregate(relations as never, column, fn)
     return this
   }
 
   /** Loads <relation>_sum_<column>: await user.loadSum('orders', 'price'). */
-  loadSum(relations: EagerLoadSpec | EagerLoadSpec[], column: string | Expression): Promise<this> {
-    return this.loadAggregate(relations, column, 'sum')
+  loadSum<Self extends Model, const S extends LooseSpec | readonly LooseSpec[], Concrete extends Model = Model>(this: Self & { readonly $self?: Concrete }, relations: AggregateSpecs<Concrete, S>, column: string | Expression): Promise<Self> {
+    return this.loadAggregate(relations as never, column, 'sum')
   }
 
-  loadAvg(relations: EagerLoadSpec | EagerLoadSpec[], column: string | Expression): Promise<this> {
-    return this.loadAggregate(relations, column, 'avg')
+  loadAvg<Self extends Model, const S extends LooseSpec | readonly LooseSpec[], Concrete extends Model = Model>(this: Self & { readonly $self?: Concrete }, relations: AggregateSpecs<Concrete, S>, column: string | Expression): Promise<Self> {
+    return this.loadAggregate(relations as never, column, 'avg')
   }
 
-  loadMin(relations: EagerLoadSpec | EagerLoadSpec[], column: string | Expression): Promise<this> {
-    return this.loadAggregate(relations, column, 'min')
+  loadMin<Self extends Model, const S extends LooseSpec | readonly LooseSpec[], Concrete extends Model = Model>(this: Self & { readonly $self?: Concrete }, relations: AggregateSpecs<Concrete, S>, column: string | Expression): Promise<Self> {
+    return this.loadAggregate(relations as never, column, 'min')
   }
 
-  loadMax(relations: EagerLoadSpec | EagerLoadSpec[], column: string | Expression): Promise<this> {
-    return this.loadAggregate(relations, column, 'max')
+  loadMax<Self extends Model, const S extends LooseSpec | readonly LooseSpec[], Concrete extends Model = Model>(this: Self & { readonly $self?: Concrete }, relations: AggregateSpecs<Concrete, S>, column: string | Expression): Promise<Self> {
+    return this.loadAggregate(relations as never, column, 'max')
   }
 
   /** Loads a boolean <relation>_exists. */
-  loadExists(...relations: EagerLoadSpec[]): Promise<this> {
-    return this.loadAggregate(relations, '*', 'exists')
+  loadExists<Self extends Model, const S extends readonly LooseSpec[], Concrete extends Model = Model>(this: Self & { readonly $self?: Concrete }, ...relations: Aggregates<Concrete, S>): Promise<Self> {
+    return this.loadAggregate(relations as never, '*', 'exists')
   }
 
   /**

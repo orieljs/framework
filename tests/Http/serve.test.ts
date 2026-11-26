@@ -1,3 +1,4 @@
+import { connect, type AddressInfo } from 'node:net'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { ConfigRepository, ExceptionHandler, HttpKernel, HttpRequest, Router } from '@orieljs/contracts'
 import { Container, inject } from '@orieljs/container'
@@ -8,6 +9,7 @@ import { detectRuntime, ErrorHandler, Kernel, serve, toWebRequest, type Runtime,
 import { PipelineServiceProvider } from '@orieljs/pipeline'
 import { BaseRouter } from '@orieljs/routing'
 import { afterEach, describe, expect, test, vi } from 'vitest'
+import { nodeTimeouts } from '../../src/Oriel/Http/server/node'
 
 const servers: RunningServer[] = []
 afterEach(async () => {
@@ -162,4 +164,53 @@ test('serve() boots the application and announces the URL', async () => {
   servers.push(server)
   expect(app.isBooted()).toBe(true)
   expect(log).toHaveBeenCalledWith(`Server running on [${server.url}].`)
+})
+
+describe('the host and the timeouts', () => {
+  afterEach(() => vi.unstubAllEnvs())
+  const quiet = { port: 0, signals: false, onListen: () => undefined } as const
+
+  test('serve() listens on HOST when no hostname is given, then SERVER_HOST', async () => {
+    vi.stubEnv('HOST', '0.0.0.0')
+    const first = await serve((await makeApp()).app, quiet)
+    servers.push(first)
+    expect(first.hostname).toBe('0.0.0.0')
+    vi.stubEnv('HOST', '')
+    vi.stubEnv('SERVER_HOST', '0.0.0.0')
+    const second = await serve((await makeApp()).app, quiet)
+    servers.push(second)
+    expect(second.hostname).toBe('0.0.0.0')
+  })
+
+  test('an explicit hostname wins over HOST', async () => {
+    vi.stubEnv('HOST', '0.0.0.0')
+    const server = await serve((await makeApp()).app, { ...quiet, hostname: '127.0.0.1' })
+    servers.push(server)
+    expect(server.hostname).toBe('127.0.0.1')
+  })
+
+  test('nodeTimeouts() is 65 s, 66 s and 300 s by default and follows the options', () => {
+    const base = { port: 0, hostname: '127.0.0.1', signals: false, shutdownTimeout: 10 }
+    expect(nodeTimeouts({ ...base, keepAliveTimeout: 65, requestTimeout: 300 })).toEqual({ keepAliveTimeout: 65_000, headersTimeout: 66_000, requestTimeout: 300_000 })
+    expect(nodeTimeouts({ ...base, keepAliveTimeout: 5, requestTimeout: 30 })).toEqual({ keepAliveTimeout: 5_000, headersTimeout: 6_000, requestTimeout: 30_000 })
+    expect(nodeTimeouts({ ...base, keepAliveTimeout: 120, requestTimeout: 60 })).toEqual({ keepAliveTimeout: 120_000, headersTimeout: 60_000, requestTimeout: 60_000 })
+    expect(nodeTimeouts({ ...base, keepAliveTimeout: 65, requestTimeout: 0 })).toEqual({ keepAliveTimeout: 65_000, headersTimeout: 66_000, requestTimeout: 0 })
+  })
+
+  test.skipIf((process.versions as { bun?: string }).bun !== undefined)('a one-second keep-alive closes an idle connection', async () => {
+    const server = await serve((await makeApp()).app, { ...quiet, runtime: 'node', keepAliveTimeout: 1 })
+    servers.push(server)
+    const socket = connect(server.port, '127.0.0.1')
+    let received = ''
+    socket.on('data', (chunk) => void (received += chunk.toString()))
+    await new Promise<void>((resolve) => socket.once('connect', () => resolve()))
+    socket.write('GET / HTTP/1.1\r\nHost: localhost\r\nConnection: keep-alive\r\n\r\n')
+    const started = Date.now()
+    await new Promise<void>((resolve) => socket.once('close', () => resolve()))
+    const idle = Date.now() - started
+    expect(received).toContain('HTTP/1.1 200')
+    expect(idle).toBeGreaterThan(700)
+    expect(idle).toBeLessThan(4000)
+    void (socket.address() as AddressInfo)
+  })
 })

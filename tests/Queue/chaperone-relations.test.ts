@@ -1,6 +1,6 @@
 import { DatabaseManager } from '@orieljs/contracts'
 import { Container } from '@orieljs/container'
-import { DatabaseManagerImpl, Model } from '@orieljs/database'
+import { DatabaseManagerImpl, Model, type ModelKey } from '@orieljs/database'
 import { createPayload, decodePayload, encodePayload, restoreJob } from '@orieljs/queue'
 import { ClassRegistry } from '@orieljs/support'
 import { afterAll, beforeAll, expect, test } from 'vitest'
@@ -31,7 +31,7 @@ class AnnounceChaperonedPost {
 }
 
 let db: DatabaseManagerImpl
-let postId: unknown
+let postId: ModelKey | null | undefined
 
 beforeAll(async () => {
   db = new DatabaseManagerImpl({ default: 'sqlite', connections: { sqlite: { driver: 'sqlite', database: ':memory:' } } })

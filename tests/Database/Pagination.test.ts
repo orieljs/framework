@@ -1,6 +1,8 @@
-import { AbstractPaginator, Connection, Cursor, LengthAwarePaginator } from '@orieljs/database'
+import { Collection } from '@orieljs/collections'
+import { AbstractPaginator, Connection, Cursor, EloquentCollection, LengthAwarePaginator, Model } from '@orieljs/database'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from 'vitest'
 import { describeEachDriver, idColumn, q } from './support/drivers'
+import { useDatabase, type TestDatabase } from './support/models'
 
 afterEach(() => AbstractPaginator.resetResolvers())
 
@@ -215,5 +217,61 @@ describeEachDriver('pagination and chunking', (driver, config) => {
     db.disableQueryLog()
     const byId = await items().lazyById(2).map((row) => row.id).collect()
     expect(byId.all()).toEqual([1, 2, 3, 4, 5, 6, 7])
+  })
+})
+
+class PagPost extends Model {
+  declare title: string
+  protected override table = 'pag_posts'
+  protected override fillable = ['title']
+  override timestamps = false
+}
+
+describeEachDriver('Eloquent paginators', (driver, config) => {
+  let t: TestDatabase
+  const titles = (collection: Iterable<PagPost>) => [...collection].map((post) => post.title)
+
+  beforeAll(async () => {
+    t = useDatabase(driver, config())
+    await t.schema.dropIfExists('pag_posts')
+    await t.schema.create('pag_posts', (table) => {
+      table.id()
+      table.string('title')
+    })
+    for (const title of ['a', 'b', 'c', 'd', 'e']) await PagPost.create({ title })
+  })
+  afterAll(async () => {
+    await t.schema.dropIfExists('pag_posts')
+    await t.close()
+  })
+
+  test("an Eloquent query's paginators hold an Eloquent collection; items() stays an array", async () => {
+    const pages = await PagPost.query().orderBy('id').paginate(2)
+    const simple = await PagPost.query().orderBy('id').simplePaginate(2, ['*'], 'page', 2)
+    const first = await PagPost.query().orderBy('id').cursorPaginate(2)
+    const second = await PagPost.query().orderBy('id').cursorPaginate(2, ['*'], 'cursor', first.nextCursor())
+    const back = await PagPost.query().orderBy('id').cursorPaginate(2, ['*'], 'cursor', second.previousCursor())
+    for (const paginator of [pages, simple, first, second, back]) {
+      expect(paginator.getCollection()).toBeInstanceOf(EloquentCollection)
+      expect(Array.isArray(paginator.items())).toBe(true)
+    }
+    expect([titles(pages.getCollection()), titles(simple.getCollection()), titles(second.getCollection()), titles(back.getCollection())]).toEqual([
+      ['a', 'b'],
+      ['c', 'd'],
+      ['c', 'd'],
+      ['a', 'b'],
+    ])
+    expect(await pages.getCollection().toQuery().count()).toBe(2)
+  })
+
+  test("a query builder's paginator holds a plain Collection", async () => {
+    const pages = await t.db.table('pag_posts').orderBy('id').paginate(2)
+    expect(pages.getCollection().constructor).toBe(Collection)
+  })
+
+  test('through() to plain objects gives a plain Collection', async () => {
+    const pages = (await PagPost.query().orderBy('id').paginate(2)).through((post) => ({ title: post.title }))
+    expect(pages.getCollection().constructor).toBe(Collection)
+    expect(pages.items()).toEqual([{ title: 'a' }, { title: 'b' }])
   })
 })

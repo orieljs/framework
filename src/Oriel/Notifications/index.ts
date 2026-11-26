@@ -15,6 +15,7 @@ export { DatabaseNotificationChannel, NOTIFICATIONS_TABLE } from './channels/Dat
 export { NOTIFICATIONS_TABLE_MIGRATION } from './migrations'
 export { SHOULD_QUEUE } from './symbols'
 export { Dispatcher, toNotifiableList } from './Dispatcher'
+export { NotificationFailed, NotificationSending, NotificationSent } from './events'
 export { SendQueuedNotifications } from './Jobs/SendQueuedNotifications'
 export { RoutesNotifications, type NotifiableConstructor } from './RoutesNotifications'
 export { AnonymousNotifiable } from './AnonymousNotifiable'

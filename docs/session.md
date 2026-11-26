@@ -103,8 +103,8 @@ time that session is written.
 
 The `redis` driver talks to the Redis server of `config/database.ts`: `connection` names an entry of
 `database.redis` (`default` unless you set `SESSION_CONNECTION`). Its keys start with `oriel_session:` and expire after
-`lifetime`. Oriel's Redis client, `ioredis`, comes with the framework, and the connection is closed when your app shuts
-down.
+`lifetime`. The driver needs Oriel's Redis client, `ioredis`, which you install yourself (`npm install ioredis`), and
+the connection is closed when your app shuts down.
 
 ## Interacting with the session
 

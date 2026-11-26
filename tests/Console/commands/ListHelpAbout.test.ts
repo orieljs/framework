@@ -54,10 +54,20 @@ describe('ListCommand', () => {
   test('lists every command, grouping namespaced ones under a header line', async () => {
     expect(await kernel.handle(['list'])).toBe(0)
     const lines = output.stdout.trim().split('\n')
-    expect(lines[0]).toBe('Available commands:')
+    expect(lines).toContain('Available commands:')
     expect(lines.some((l) => l.includes('greet') && l.includes('Greets someone'))).toBe(true)
     expect(lines).toContain(' make')
     expect(lines.some((l) => l.includes('make:controller') && l.includes('Create a new controller class'))).toBe(true)
+  })
+
+  test('list shows the global options', async () => {
+    expect(await kernel.handle(['list'])).toBe(0)
+    const text = output.stdout
+    expect(text).toContain('Options:')
+    for (const option of ['-h, --help', '-q, --quiet', '-V, --version', '--ansi|--no-ansi', '-n, --no-interaction', '--env[=ENV]', '-v|vv|vvv, --verbose']) {
+      expect(text).toContain(option)
+    }
+    expect(text.indexOf('Options:')).toBeLessThan(text.indexOf('Available commands:'))
   })
 
   test('filters by namespace', async () => {

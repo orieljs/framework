@@ -103,4 +103,40 @@ describe('TestCommand', () => {
     expect(await run(command, ['test', '--filter=Login', '--', '--coverage', '--help'])).toBe(0)
     expect(calls).toEqual([['vitest', 'run', '--testNamePattern', 'Login', '--coverage', '--help']])
   })
+
+  function recording() {
+    const calls: string[][] = []
+    const command = new TestCommand(
+      (_command, args) => {
+        calls.push(args)
+        return child(0)
+      },
+      () => false,
+    )
+    return { calls, command }
+  }
+
+  test('test --coverage runs vitest run --coverage', async () => {
+    const { calls, command } = recording()
+    expect(await run(command, ['test', '--coverage'])).toBe(0)
+    expect(calls).toEqual([['vitest', 'run', '--coverage']])
+  })
+
+  test('unknown options keep their place among paths', async () => {
+    const { calls, command } = recording()
+    expect(await run(command, ['test', '--reporter', 'dot', 'tests/Unit', '--bail=1'])).toBe(0)
+    expect(calls).toEqual([['vitest', 'run', '--reporter', 'dot', 'tests/Unit', '--bail=1']])
+  })
+
+  test('-t "name" reaches vitest', async () => {
+    const { calls, command } = recording()
+    expect(await run(command, ['test', '-t', 'signs in'])).toBe(0)
+    expect(calls).toEqual([['vitest', 'run', '-t', 'signs in']])
+  })
+
+  test("--filter is still Oriel's", async () => {
+    const { calls, command } = recording()
+    expect(await run(command, ['test', '--filter', 'Login', '--coverage'])).toBe(0)
+    expect(calls).toEqual([['vitest', 'run', '--testNamePattern', 'Login', '--coverage']])
+  })
 })

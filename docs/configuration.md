@@ -69,14 +69,18 @@ be committed (`env:encrypt`); Oriel can't, so give your servers their values thr
 
 When `APP_ENV` is set in the environment before your app starts, and a `.env.<APP_ENV>` file exists, Oriel loads that
 file instead of `.env`, not as well: with `APP_ENV=staging`, a variable that is only in `.env` isn't set. When the
-file doesn't exist, `.env` is loaded. `APP_ENV` inside `.env` doesn't choose a file, and there is no `--env` option.
+file doesn't exist, `.env` is loaded. `APP_ENV` inside `.env` doesn't choose a file.
+
+A command's `--env` option does the same for one run: `node oriel migrate --env=staging` sets `APP_ENV` to `staging`,
+over the environment's, and loads `.env.staging` when it exists, else `.env`.
 
 Your tests run with `APP_ENV=testing`, so a `.env.testing` file, when you add one, replaces `.env` in your tests.
 
 > [!WARNING]
 > Bun loads `.env`, and its own files such as `.env.local`, into the environment itself, before your app starts. As
 > Oriel never overwrites a variable, on Bun the values in `.env` win over those in `.env.<APP_ENV>`, which only adds
-> the variables `.env` doesn't have. On Bun, keep one `.env` per machine, or set the variables in the environment.
+> the variables `.env` doesn't have, `--env` included. On Bun, keep one `.env` per machine, or set the variables in the
+> environment.
 
 ### Environment variable types
 
@@ -148,7 +152,7 @@ arguments. The application has shortcuts too:
 | `app().isLocal()` | The environment is `local` |
 | `app().isProduction()` | The environment is `production` |
 | `app().runningUnitTests()` | The environment is `testing`, as in your tests |
-| `app().runningInConsole()` | The app was started by an `oriel` command, `oriel serve` included, or by your tests |
+| `app().runningInConsole()` | The app was started by an `oriel` command other than `oriel serve`, which serves it as `public/index.ts` does, or by your tests |
 
 Since a variable set in the environment wins over `.env`, your server can set `APP_ENV=production` even when its
 `.env` says `local`.
@@ -173,6 +177,10 @@ To set values while your app runs, pass an object to `config()`. A value you set
 ```ts
 config({ 'app.timezone': 'America/Chicago' })
 ```
+
+Your app answers every request from the same process, so a value set while one request runs changes it for all the
+requests after it, not only that one. Set values in a service provider's `boot()`; in the `local` environment, a
+`config()` write inside a request logs a warning saying so.
 
 With no arguments, `config()` returns the configuration itself, with `get()`, `set()`, `has()`, `push()` and `all()`.
 
@@ -328,7 +336,76 @@ needs one, with "No application encryption key has been specified.".
 
 ## Maintenance mode
 
-> [!NOTE]
-> Laravel's maintenance mode, the `down` and `up` commands with their 503 page, isn't in Oriel. To update an app
-> without stopping it, start the new version beside the old one and switch your load balancer or proxy over to it.
-> [Deployment](deployment.md) covers running your app in production.
+While your app is in maintenance mode, every request gets a 503 page: your `resources/views/errors/503.tsx` when you
+have one, else Oriel's. Put your app in maintenance mode with `down`, as you update it:
+
+```sh
+node oriel down
+```
+
+`--refresh` asks browsers to reload the page after that many seconds, and `--retry` sets the `Retry-After` header:
+
+```sh
+node oriel down --refresh=15 --retry=60
+```
+
+The health route, `/up`, still answers 200 while the app is down, so a load balancer doesn't take it out of service.
+
+#### Bypassing maintenance mode
+
+To let yourself in while everyone else sees the 503 page, give `down` a secret, or `--with-secret` to make one:
+
+```sh
+node oriel down --secret="1630542a-246b-4b66-afa1-dd72a4c43515"
+```
+
+Visiting your app's URL followed by the secret, `https://example.com/1630542a-246b-4b66-afa1-dd72a4c43515`, sets a
+cookie that lets that browser through for 12 hours, and redirects it to `/`.
+
+#### Pre-rendering the maintenance mode view
+
+`--render` renders a view when the app goes down and sends it while the app is down, so the page shows even while your
+dependencies are being updated:
+
+```sh
+node oriel down --render="errors.503"
+```
+
+#### Redirecting maintenance mode requests
+
+`--redirect` sends every request to one path instead:
+
+```sh
+node oriel down --redirect=/
+```
+
+#### Disabling maintenance mode
+
+`up` brings your app back:
+
+```sh
+node oriel up
+```
+
+`--status` changes the status code, 503 unless you give another.
+
+#### Maintenance mode on multiple servers
+
+Maintenance mode is kept in a file, `storage/framework/down`, so `down` reaches only the server it runs on. On several
+servers, or on Vercel, keep it in a cache store they all share instead, in `.env`:
+
+```ini
+APP_MAINTENANCE_DRIVER=cache
+APP_MAINTENANCE_STORE=database
+```
+
+The store is a `database` or `redis` one from `config/cache.ts`. Then `down` and `up`, run anywhere that reaches that
+store, apply to every server. Clearing that store with `cache:clear` brings the app back up, as in Laravel.
+
+Paths that should still answer while the app is down, such as a webhook, go in `bootstrap/app.ts`:
+
+```ts
+Application.configure({ basePath: '.' }).withMiddleware((middleware) => {
+  middleware.preventRequestsDuringMaintenance({ except: ['webhooks/*'] })
+})
+```

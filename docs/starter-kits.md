@@ -129,7 +129,7 @@ The Live kit's pages are components in `app/Live`, and its other markup is in `r
 | `resources/js/app.ts` | Starts Live in the browser, with the Light / Dark / System switch, the menus, and the dashboard's Copy buttons and tick |
 
 A Live page's route names its component: `Route.get('login', Login)`. Every update the browser sends runs the page
-route's `auth`, `verified`, `guest` and `can` middleware again, so a signed-out tab can't run an action. TypeScript's
+route's `auth`, `verified`, `guest`, `can` and `password.confirm` middleware again, so a signed-out tab can't run an action. TypeScript's
 `private` doesn't hide a method from the browser: name it with `#` or a leading `_`, or mark it `@Locked`.
 [Live](live.md) explains components.
 
@@ -236,16 +236,33 @@ welcome page in `routes/web.ts`:
 | `/settings` | `GET` | | A redirect to `/settings/profile` |
 | `/settings/profile` | `GET`, `PATCH`, `DELETE` | `profile.edit`, `profile.update`, `profile.destroy` | The profile page, updating the name and email, and deleting the account |
 | `/settings/password` | `GET`, `PUT` | `password.edit`, `password.update` | The password page, and changing the password |
+| `/settings/two-factor` | `GET`, `POST`, `DELETE` | `two-factor.show`, `two-factor.enable`, `two-factor.disable` | The two-factor page, setting up an app, and turning it off |
+| `/settings/two-factor/confirm` | `POST` | `two-factor.confirm` | Confirming the app with its first code |
+| `/settings/two-factor/recovery-codes` | `POST` | `two-factor.regenerate-recovery-codes` | New recovery codes |
 | `/settings/appearance` | `GET` | `appearance.edit` | The appearance page |
+| `/confirm-password` | `GET`, `POST` | `password.confirm`, `password.confirm.store` | The password confirmation page, and confirming |
+| `/two-factor-challenge` | `GET`, `POST` | `two-factor.login`, `two-factor.login.store` | The code asked for at login, and sending it |
 
 Where a URI has two methods and one name, the name is the `GET` route's. The guest pages are behind the `guest`
-middleware, and the rest behind `auth`. In the Live kit, a page's route is a `GET` route to its component, and the
+middleware, and the rest behind `auth`; the two-factor settings also behind `password.confirm`, and the challenge
+behind `guest` and `two-factor.challenge`. In the Live kit, a page's route is a `GET` route to its component, and the
 forms are the component's actions: the `POST`, `PATCH`, `PUT` and `DELETE` routes, and `logout` and
 `verification.send`, aren't there. `node oriel route:list` shows them all.
 
-> [!NOTE]
-> Laravel's starter kits also have two-factor authentication and a password confirmation page. Oriel's kits have
-> neither.
+### Two-factor authentication
+
+Settings → Two-factor asks for the password first, then not again for `auth.password_timeout` seconds (three hours).
+There a user sets up an authenticator app: the page shows a QR code and the setup key, and the app's first code turns
+two-factor on. The page then shows eight recovery codes, once, with a link to download them; it can make new ones, and
+turn two-factor off. From then on, logging in asks for a code from the app, or a recovery code, each of which works
+once.
+
+The setup key and the codes stay off the browser's history: the Inertia kits encrypt the page's history state and
+clear it when the user logs out, and the Live kit drops them from the page as it is left.
+
+The kits set `two_factor: { enabled: true, methods: ['app'] }` in `config/auth.ts`, so it is each user's choice: a
+user who hasn't set up an app signs in with the password alone. [Two-factor login](two-factor.md) covers the settings,
+and email codes, which the kits don't offer.
 
 ### Email verification
 
@@ -288,11 +305,13 @@ The kits limit the routes an attacker would try many times:
 | Signing in | 5 failed attempts per email address and IP address, then locked for a minute |
 | The verification link, and sending it again | 6 requests a minute (`throttle:6,1`) |
 | Changing the password | 6 requests a minute (`throttle:6,1`) |
+| Confirming the password | 6 requests a minute (`throttle:6,1`) |
+| A two-factor code at login | 5 a minute for each account (the `two-factor` limiter in `routes/auth.ts`), and 5 wrong codes end the login |
 | Sending a reset link | One link per email address a minute (`passwords.users.throttle` in `config/auth.ts`) |
 
 The login limit is in `LoginRequest`, in `app/Http/Requests/Auth` (in the Live kit, in the `Login` component): change
-the `5` in `tooManyAttempts()` to allow more. In the Live kit, sending the verification mail again and changing the
-password are component actions, which have no limit of their own.
+the `5` in `tooManyAttempts()` to allow more. In the Live kit, the forms are component actions, which take no route
+middleware: `throttle()`, in `app/Support/throttle.ts`, gives them the same limits.
 
 ### Customizing user creation
 

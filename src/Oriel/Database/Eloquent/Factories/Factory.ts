@@ -6,6 +6,7 @@ import { Collection } from '@orieljs/collections'
 import { Str } from '@orieljs/support'
 import { LogicError } from '../../errors'
 import { formatDateTime } from '../../Query/values'
+import type { EloquentCollection } from '../Collection'
 import { Model } from '../Model'
 import { BelongsTo } from '../Relations/BelongsTo'
 import { BelongsToMany } from '../Relations/BelongsToMany'
@@ -13,12 +14,12 @@ import { HasOneOrMany } from '../Relations/HasOneOrMany'
 import { MorphTo } from '../Relations/MorphTo'
 
 declare const MANY: unique symbol
-/** Type-level marker set by count(): make()/create() then return a Collection. */
+/** Type-level marker set by count(): make()/create() then return the model's Eloquent collection. */
 export interface Many {
   readonly [MANY]: true
 }
-/** What make()/create() return: a model, or a Collection after count(). */
-export type FactoryResult<F, M> = F extends Many ? Collection<M> : M
+/** What make()/create() return: a model, or the model's Eloquent collection after count(), as Laravel's. */
+export type FactoryResult<F, M extends Model> = F extends Many ? EloquentCollection<M> : M
 /** What raw() returns: the attributes, or a list of them after count(). */
 export type RawResult<F> = F extends Many ? Row[] : Row
 
@@ -204,12 +205,17 @@ export abstract class Factory<M extends Model = Model> {
     return (await this.newInstance({ countValue: undefined }).create(attributes)) as M
   }
 
-  /** One model per record (or `count` models). */
-  async createMany(records: number | Row[]): Promise<Collection<M>> {
+  /** One model per record (or `count` models), in the model's Eloquent collection. */
+  async createMany(records: number | Row[]): Promise<EloquentCollection<M>> {
     const list = typeof records === 'number' ? Array.from({ length: records }, () => ({})) : records
     const created: M[] = []
     for (const record of list) created.push(await this.createOne(record))
-    return new Collection(created)
+    return this.collect(created)
+  }
+
+  /** The models in their own Eloquent collection (the model's newCollection()). */
+  private collect(models: M[]): EloquentCollection<M> {
+    return new this.model().newCollection(models)
   }
 
   protected newInstance(changes: Partial<FactoryState<M>>): this {
@@ -281,7 +287,7 @@ export abstract class Factory<M extends Model = Model> {
   }
 
   private result(models: M[]): FactoryResult<this, M> {
-    return (this.countValue === undefined ? models[0] : new Collection(models)) as FactoryResult<this, M>
+    return (this.countValue === undefined ? models[0] : this.collect(models)) as FactoryResult<this, M>
   }
 }
 

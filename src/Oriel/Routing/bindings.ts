@@ -8,7 +8,8 @@ import type { RouteDefinition } from './RouteDefinition'
 
 /**
  * Laravel's $middlewarePriority around SubstituteBindings: the `web`/`api` group middleware and the `auth`/`guest`
- * aliases run before binding, every other route middleware after it (so `can:` sees the models, and a guest is
+ * aliases run before binding, then `throttle` (so a throttled request does no lookup, and a missing model's 404
+ * counts toward the limit), every other route middleware after it (so `can:` sees the models, and a guest is
  * redirected before any lookup). Returns the middleware in that order (stable within each part) and the index
  * where the binding stage runs.
  */
@@ -19,6 +20,7 @@ export function orderForBindings(
   const aliases = router.getMiddleware()
   const groups = router.getMiddlewareGroups()
   const early = new Set<MiddlewareClass>()
+  const throttle = Object.hasOwn(aliases, 'throttle') ? aliases['throttle'] : undefined
   for (const name of ['auth', 'guest']) if (Object.hasOwn(aliases, name)) early.add(aliases[name]!)
   for (const group of ['web', 'api']) {
     try {
@@ -27,9 +29,11 @@ export function orderForBindings(
       // A group naming an unknown alias fails the routes that use it, when they resolve their middleware.
     }
   }
-  const before = middleware.filter((entry) => early.has(entry.cls))
-  const after = middleware.filter((entry) => !early.has(entry.cls))
-  return { middleware: [...before, ...after], at: before.length }
+  const isThrottle = (entry: ResolvedMiddleware) => throttle !== undefined && entry.cls === throttle
+  const before = middleware.filter((entry) => early.has(entry.cls) && !isThrottle(entry))
+  const throttled = middleware.filter(isThrottle)
+  const after = middleware.filter((entry) => !early.has(entry.cls) && !isThrottle(entry))
+  return { middleware: [...before, ...throttled, ...after], at: before.length + throttled.length }
 }
 
 /**

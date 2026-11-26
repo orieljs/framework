@@ -1,6 +1,6 @@
 import { DatabaseManager } from '@orieljs/contracts'
 import { Container } from '@orieljs/container'
-import { DatabaseManagerImpl, Model } from '@orieljs/database'
+import { DatabaseManagerImpl, Model, type ModelKey } from '@orieljs/database'
 import { createPayload, decodePayload, encodePayload, restoreJob } from '@orieljs/queue'
 import { ClassRegistry } from '@orieljs/support'
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'vitest'
@@ -53,7 +53,7 @@ class NotifyCommenter {
 
 let db: DatabaseManagerImpl
 let registry: ClassRegistry
-let postId: unknown
+let postId: ModelKey | null | undefined
 
 /** The job as the worker gets it: encoded, decoded, then restored. */
 async function roundTrip<J extends object>(job: J): Promise<J> {

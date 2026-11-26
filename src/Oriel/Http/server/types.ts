@@ -7,8 +7,12 @@ export type Runtime = 'node' | 'bun'
 export interface ServeOptions {
   /** Default: PORT, then SERVER_PORT, then 8000 (Laravel's serve). 0 picks a free port. */
   port?: number
-  /** Default: 127.0.0.1. */
+  /** Default: HOST, then SERVER_HOST, then 127.0.0.1 (`HOST=0.0.0.0` in a container). */
   hostname?: string
+  /** Seconds an idle keep-alive connection stays open (Node). Default: 65, past common load balancers' 60. */
+  keepAliveTimeout?: number
+  /** Seconds a request may take, headers and body (Node), or stay idle (Bun, at most 255). Default: 300; 0 is none. */
+  requestTimeout?: number
   /** Close gracefully on SIGINT/SIGTERM, then exit. Default: true. */
   signals?: boolean
   /** How long close() waits for in-flight requests before cutting connections (ms). Default: 10000. */
@@ -26,6 +30,8 @@ export interface ResolvedServeOptions {
   readonly hostname: string
   readonly signals: boolean
   readonly shutdownTimeout: number
+  readonly keepAliveTimeout: number
+  readonly requestTimeout: number
   /** Where public files are served from, or undefined when turned off. */
   readonly publicPath?: string
 }

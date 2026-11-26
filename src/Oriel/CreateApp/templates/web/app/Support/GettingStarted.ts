@@ -51,11 +51,21 @@ export const KIT_ROUTES: readonly string[] = [
   'password.edit',
   'password.update',
   'appearance.edit',
+  'password.confirm',
+  'password.confirm.store',
+  'two-factor.login',
+  'two-factor.login.store',
+  'two-factor.show',
+  'two-factor.enable',
+  'two-factor.disable',
+  'two-factor.confirm',
+  'two-factor.regenerate-recovery-codes',
   'live.update',
   'live.session',
   'live.upload-file',
   'live.preview-file',
   'vercel.schedule',
+  'storage.local',
 ]
 
 const DATABASES: Readonly<Record<string, string>> = { sqlite: 'SQLite', pgsql: 'PostgreSQL', mysql: 'MySQL', mariadb: 'MariaDB' }

@@ -14,6 +14,7 @@ const QUEUE_OPTIONS = [
   'timeout',
   'failOnTimeout',
   'deleteWhenMissingModels',
+  'afterCommit',
 ] as const
 
 /** The job hooks Queue reads off a job instance, when the wrapped mailable defines them. */
@@ -64,6 +65,7 @@ export class SendQueuedMailable implements Job {
   declare timeout?: number
   declare failOnTimeout?: boolean
   declare deleteWhenMissingModels?: boolean
+  declare afterCommit?: boolean
 
   constructor(
     readonly mailerName: string | undefined,

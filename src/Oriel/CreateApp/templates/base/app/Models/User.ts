@@ -6,5 +6,5 @@ export class User extends HasApiTokens(Notifiable(Authorizable(AuthenticatableMo
 
   protected override fillable: string[] = ['name', 'email', 'password']
   protected override hidden: string[] = ['password', 'remember_token']
-  protected override casts: Readonly<Record<string, CastDefinition>> = { email_verified_at: 'datetime' }
+  protected override casts: Readonly<Record<string, CastDefinition>> = { email_verified_at: 'datetime', password: 'hashed' }
 }

@@ -11,6 +11,7 @@ import type { Model } from './Model'
 import { withoutRelationConstraints } from './Relations/constraints'
 import type { Relation } from './Relations/Relation'
 import type { GlobalScope } from './Scope'
+import type { Aggregates, AggregateSpecs, EagerLoads, LoadedBuilder, LoadedTree, LooseSpec, ModelKey, RelationPath, RelationPathArg, UntypedModel, WithLoaded, WriteAttributes } from './types'
 import { SoftDeletingScope } from './SoftDeletingScope'
 import type { Column } from './types'
 
@@ -18,8 +19,7 @@ import type { Column } from './types'
 type AnyRelation = Relation<any, any, any>
 /** A constraint on an eager load, withCount() or whereHas(): (query) => query.where(…). */
 export type RelationConstraint = (query: AnyRelation) => unknown
-/** with('author'), with(['author', 'comments.user']), with({ comments: (q) => q.latest() }), with('author:id,name'). */
-export type EagerLoadSpec = string | string[] | Record<string, RelationConstraint>
+export type { EagerLoadSpec } from './types'
 
 type AnyFunction = (...args: unknown[]) => unknown
 
@@ -298,18 +298,22 @@ export class Builder<M extends Model = Model> extends QueryBuilder<M> {
    * Relations to load with the results, one query per relation (and per nesting level):
    * with('author'), with('comments.author'), with({ comments: (q) => q.where('approved', true) }), with('author:id,name').
    */
-  with(...relations: EagerLoadSpec[]): this {
-    for (const spec of relations) {
+  with<const S extends readonly LooseSpec[]>(...relations: EagerLoads<M, S>): LoadedBuilder<this, WithLoaded<M, LoadedTree<S>>>
+  with(this: Builder<UntypedModel>, ...relations: LooseSpec[]): this
+  with(...relations: LooseSpec[]): this {
+    for (const spec of relations as readonly LooseSpec[]) {
       if (typeof spec === 'string') this.addEagerLoad(spec, undefined)
       else if (Array.isArray(spec)) for (const name of spec) this.addEagerLoad(name, undefined)
       else for (const [name, constraint] of Object.entries(spec)) this.addEagerLoad(name, constraint)
     }
-    return this
+    return this as never
   }
 
   /** Removes eager loads (including the model's default `with`). */
+  without<const S extends readonly string[]>(...relations: S & { [I in keyof S]: RelationPathArg<M, S[I]> }): this
+  without(this: Builder<UntypedModel>, ...relations: string[]): this
   without(...relations: string[]): this {
-    for (const name of relations) {
+    for (const name of relations as readonly string[]) {
       for (const key of [...this.eagerLoad.keys()]) if (key === name || key.startsWith(`${name}.`)) this.eagerLoad.delete(key)
     }
     return this
@@ -376,33 +380,45 @@ export class Builder<M extends Model = Model> extends QueryBuilder<M> {
    * Adds `<relation>_count` columns: withCount('comments'), withCount({ comments: (q) => q.where('approved', true) }),
    * withCount('comments as approved_count'). Global scopes of the related model (soft deletes) apply.
    */
-  withCount(...relations: EagerLoadSpec[]): this {
-    return this.withAggregate(relations, '*', 'count')
+  withCount<const S extends readonly LooseSpec[]>(...relations: Aggregates<M, S>): this
+  withCount(this: Builder<UntypedModel>, ...relations: LooseSpec[]): this
+  withCount(...relations: LooseSpec[]): this {
+    return this.withAggregate(relations as readonly LooseSpec[] as never, '*', 'count')
   }
 
   /** Adds `<relation>_sum_<column>`: withSum('orders', 'price'), withSum({ 'orders as paid': (q) => … }, 'price'). */
-  withSum(relations: EagerLoadSpec | EagerLoadSpec[], column: string | Expression): this {
-    return this.withAggregate(relations, column, 'sum')
+  withSum<const S extends LooseSpec | readonly LooseSpec[]>(relations: AggregateSpecs<M, S>, column: string | Expression): this
+  withSum(this: Builder<UntypedModel>, relations: LooseSpec | readonly LooseSpec[], column: string | Expression): this
+  withSum(relations: LooseSpec | readonly LooseSpec[], column: string | Expression): this {
+    return this.withAggregate(relations as never, column, 'sum')
   }
 
   /** Adds `<relation>_avg_<column>`. */
-  withAvg(relations: EagerLoadSpec | EagerLoadSpec[], column: string | Expression): this {
-    return this.withAggregate(relations, column, 'avg')
+  withAvg<const S extends LooseSpec | readonly LooseSpec[]>(relations: AggregateSpecs<M, S>, column: string | Expression): this
+  withAvg(this: Builder<UntypedModel>, relations: LooseSpec | readonly LooseSpec[], column: string | Expression): this
+  withAvg(relations: LooseSpec | readonly LooseSpec[], column: string | Expression): this {
+    return this.withAggregate(relations as never, column, 'avg')
   }
 
   /** Adds `<relation>_min_<column>`. */
-  withMin(relations: EagerLoadSpec | EagerLoadSpec[], column: string | Expression): this {
-    return this.withAggregate(relations, column, 'min')
+  withMin<const S extends LooseSpec | readonly LooseSpec[]>(relations: AggregateSpecs<M, S>, column: string | Expression): this
+  withMin(this: Builder<UntypedModel>, relations: LooseSpec | readonly LooseSpec[], column: string | Expression): this
+  withMin(relations: LooseSpec | readonly LooseSpec[], column: string | Expression): this {
+    return this.withAggregate(relations as never, column, 'min')
   }
 
   /** Adds `<relation>_max_<column>`. */
-  withMax(relations: EagerLoadSpec | EagerLoadSpec[], column: string | Expression): this {
-    return this.withAggregate(relations, column, 'max')
+  withMax<const S extends LooseSpec | readonly LooseSpec[]>(relations: AggregateSpecs<M, S>, column: string | Expression): this
+  withMax(this: Builder<UntypedModel>, relations: LooseSpec | readonly LooseSpec[], column: string | Expression): this
+  withMax(relations: LooseSpec | readonly LooseSpec[], column: string | Expression): this {
+    return this.withAggregate(relations as never, column, 'max')
   }
 
   /** Adds a boolean `<relation>_exists`: withExists('comments'). */
-  withExists(...relations: EagerLoadSpec[]): this {
-    return this.withAggregate(relations, '*', 'exists')
+  withExists<const S extends readonly LooseSpec[]>(...relations: Aggregates<M, S>): this
+  withExists(this: Builder<UntypedModel>, ...relations: LooseSpec[]): this
+  withExists(...relations: LooseSpec[]): this {
+    return this.withAggregate(relations as readonly LooseSpec[] as never, '*', 'exists')
   }
 
   /**
@@ -411,8 +427,10 @@ export class Builder<M extends Model = Model> extends QueryBuilder<M> {
    * constraint and the related model's global scopes apply; orderings are dropped. 'exists' selects
    * `exists (…)`, cast to a boolean. Without a function the column's first value is selected.
    */
-  withAggregate(relations: EagerLoadSpec | EagerLoadSpec[], column: string | Expression, fn?: string): this {
-    const specs = this.normalizeRelationSpecs([relations].flat() as EagerLoadSpec[])
+  withAggregate<const S extends LooseSpec | readonly LooseSpec[]>(relations: AggregateSpecs<M, S>, column: string | Expression, fn?: string): this
+  withAggregate(this: Builder<UntypedModel>, relations: LooseSpec | readonly LooseSpec[], column: string | Expression, fn?: string): this
+  withAggregate(relations: LooseSpec | readonly LooseSpec[], column: string | Expression, fn?: string): this {
+    const specs = this.normalizeRelationSpecs([relations as LooseSpec | readonly LooseSpec[]].flat() as LooseSpec[])
     if (!specs.length) return this
     if (!this.columns.length) this.columns = [`${this.model.getTable()}.*`]
     for (const [spec, constraint] of specs) {
@@ -453,9 +471,12 @@ export class Builder<M extends Model = Model> extends QueryBuilder<M> {
    * Rows that have related rows: has('comments'), has('comments', '>=', 3), has('comments.author').
    * Uses `exists (…)` for the common "at least one"/"none" cases and a count subquery otherwise.
    */
+  has<const N extends RelationPath<M> | (string & {})>(relation: RelationPathArg<M, N>, operator?: string, count?: number, boolean?: 'and' | 'or', callback?: RelationConstraint): this
+  has(this: Builder<UntypedModel>, relation: string, operator?: string, count?: number, boolean?: 'and' | 'or', callback?: RelationConstraint): this
   has(relation: string, operator = '>=', count = 1, boolean: 'and' | 'or' = 'and', callback?: RelationConstraint): this {
-    if (relation.includes('.')) return this.hasNested(relation, operator, count, boolean, callback)
-    const instance = this.getRelation(relation)
+    const name = relation as string
+    if (name.includes('.')) return this.hasNested(name, operator, count, boolean, callback)
+    const instance = this.getRelation(name)
     const useExists = (operator === '>=' || operator === '<') && count === 1
     const query = useExists
       ? instance.getRelationExistenceQuery(instance.getRelated().newQueryWithoutRelationships(), this)
@@ -467,33 +488,47 @@ export class Builder<M extends Model = Model> extends QueryBuilder<M> {
     return this.whereSub(scoped, operator, count, boolean)
   }
 
+  orHas<const N extends RelationPath<M> | (string & {})>(relation: RelationPathArg<M, N>, operator?: string, count?: number): this
+  orHas(this: Builder<UntypedModel>, relation: string, operator?: string, count?: number): this
   orHas(relation: string, operator = '>=', count = 1): this {
-    return this.has(relation, operator, count, 'or')
+    return this.has(relation as string, operator, count, 'or')
   }
 
+  doesntHave<const N extends RelationPath<M> | (string & {})>(relation: RelationPathArg<M, N>, boolean?: 'and' | 'or', callback?: RelationConstraint): this
+  doesntHave(this: Builder<UntypedModel>, relation: string, boolean?: 'and' | 'or', callback?: RelationConstraint): this
   doesntHave(relation: string, boolean: 'and' | 'or' = 'and', callback?: RelationConstraint): this {
-    return this.has(relation, '<', 1, boolean, callback)
+    return this.has(relation as string, '<', 1, boolean, callback)
   }
 
+  orDoesntHave<const N extends RelationPath<M> | (string & {})>(relation: RelationPathArg<M, N>): this
+  orDoesntHave(this: Builder<UntypedModel>, relation: string): this
   orDoesntHave(relation: string): this {
-    return this.doesntHave(relation, 'or')
+    return this.doesntHave(relation as string, 'or')
   }
 
   /** Rows with related rows matching the callback: whereHas('comments', (q) => q.where('approved', true)). */
+  whereHas<const N extends RelationPath<M> | (string & {})>(relation: RelationPathArg<M, N>, callback?: RelationConstraint, operator?: string, count?: number): this
+  whereHas(this: Builder<UntypedModel>, relation: string, callback?: RelationConstraint, operator?: string, count?: number): this
   whereHas(relation: string, callback?: RelationConstraint, operator = '>=', count = 1): this {
-    return this.has(relation, operator, count, 'and', callback)
+    return this.has(relation as string, operator, count, 'and', callback)
   }
 
+  orWhereHas<const N extends RelationPath<M> | (string & {})>(relation: RelationPathArg<M, N>, callback?: RelationConstraint, operator?: string, count?: number): this
+  orWhereHas(this: Builder<UntypedModel>, relation: string, callback?: RelationConstraint, operator?: string, count?: number): this
   orWhereHas(relation: string, callback?: RelationConstraint, operator = '>=', count = 1): this {
-    return this.has(relation, operator, count, 'or', callback)
+    return this.has(relation as string, operator, count, 'or', callback)
   }
 
+  whereDoesntHave<const N extends RelationPath<M> | (string & {})>(relation: RelationPathArg<M, N>, callback?: RelationConstraint): this
+  whereDoesntHave(this: Builder<UntypedModel>, relation: string, callback?: RelationConstraint): this
   whereDoesntHave(relation: string, callback?: RelationConstraint): this {
-    return this.doesntHave(relation, 'and', callback)
+    return this.doesntHave(relation as string, 'and', callback)
   }
 
+  orWhereDoesntHave<const N extends RelationPath<M> | (string & {})>(relation: RelationPathArg<M, N>, callback?: RelationConstraint): this
+  orWhereDoesntHave(this: Builder<UntypedModel>, relation: string, callback?: RelationConstraint): this
   orWhereDoesntHave(relation: string, callback?: RelationConstraint): this {
-    return this.doesntHave(relation, 'or', callback)
+    return this.doesntHave(relation as string, 'or', callback)
   }
 
   /** has('comments.author'): whereHas('comments', q => q.has('author')) */
@@ -504,7 +539,7 @@ export class Builder<M extends Model = Model> extends QueryBuilder<M> {
     })
   }
 
-  private normalizeRelationSpecs(relations: EagerLoadSpec[]): Array<[string, RelationConstraint | undefined]> {
+  private normalizeRelationSpecs(relations: readonly LooseSpec[]): Array<[string, RelationConstraint | undefined]> {
     const specs: Array<[string, RelationConstraint | undefined]> = []
     for (const spec of relations) {
       if (typeof spec === 'string') specs.push([spec, undefined])
@@ -546,10 +581,12 @@ export class Builder<M extends Model = Model> extends QueryBuilder<M> {
 
   /**
    * A model by its key, or undefined; with an array of keys, the models found, as a collection (Laravel's find()). A
-   * malformed unique id (HasUuids, HasUlids) finds nothing without a query, as route model binding does.
+   * malformed unique id (HasUuids, HasUlids) finds nothing without a query, as route model binding does. A key typed
+   * `unknown` (a request input) may be an array at run time, so its result is a model or a collection.
    */
   override find(ids: readonly unknown[]): Promise<EloquentCollection<M>>
-  override find(id: unknown): Promise<M | undefined>
+  override find(id: ModelKey | null | undefined): Promise<M | undefined>
+  override find(id: unknown): Promise<M | EloquentCollection<M> | undefined>
   override async find(id: unknown): Promise<M | undefined | EloquentCollection<M>> {
     if (Array.isArray(id)) return this.findMany(id)
     if (this.isMalformedKey(id)) return undefined
@@ -564,19 +601,23 @@ export class Builder<M extends Model = Model> extends QueryBuilder<M> {
 
   /** find(), or ModelNotFoundError (a 404). With an array, every id must exist. */
   async findOrFail(ids: readonly unknown[]): Promise<EloquentCollection<M>>
-  async findOrFail(id: unknown): Promise<M>
+  async findOrFail(id: ModelKey | null | undefined): Promise<M>
+  async findOrFail(id: unknown): Promise<M | EloquentCollection<M>>
   async findOrFail(id: unknown): Promise<M | EloquentCollection<M>> {
     if (Array.isArray(id)) {
       const models = await this.findMany(id)
       if (models.count() !== new Set(id.map(String)).size) throw new ModelNotFoundError(this.model.constructor.name, id)
       return models
     }
-    const model = await this.find(id)
+    const model = await this.find(id as ModelKey)
     if (!model) throw new ModelNotFoundError(this.model.constructor.name, [id])
     return model
   }
 
-  async findOr<R>(id: unknown, callback: () => R | Promise<R>): Promise<M | R> {
+  async findOr<R>(ids: readonly unknown[], callback: () => R | Promise<R>): Promise<EloquentCollection<M> | R>
+  async findOr<R>(id: ModelKey | null | undefined, callback: () => R | Promise<R>): Promise<M | R>
+  async findOr<R>(id: unknown, callback: () => R | Promise<R>): Promise<M | EloquentCollection<M> | R>
+  async findOr<R>(id: unknown, callback: () => R | Promise<R>): Promise<M | EloquentCollection<M> | R> {
     return (await this.find(id)) ?? callback()
   }
 
@@ -602,58 +643,79 @@ export class Builder<M extends Model = Model> extends QueryBuilder<M> {
     return this.model.newInstance(attributes) as M
   }
 
-  make(attributes: Row = {}): M {
-    return this.newModelInstance(attributes)
+  /** With generated types, `attributes` is checked (WriteAttributes): each key a column or a set mutator's, each value its type. */
+  make<const T extends object = Row>(attributes?: T & WriteAttributes<M, T>): M
+  make(this: Builder<UntypedModel>, attributes?: Row): M
+  make(attributes?: Row): M {
+    return this.newModelInstance((attributes ?? {}) as Row)
   }
 
-  async create(attributes: Row = {}): Promise<M> {
-    const model = this.newModelInstance(attributes)
+  create<const T extends object = Row>(attributes?: T & WriteAttributes<M, T>): Promise<M>
+  create(this: Builder<UntypedModel>, attributes?: Row): Promise<M>
+  async create(attributes?: Row): Promise<M> {
+    const model = this.newModelInstance((attributes ?? {}) as Row)
     await model.save()
     return model
   }
 
   /** Creates without mass assignment protection. Never pass it request input. */
+  forceCreate<const T extends object = Row>(attributes: T & WriteAttributes<M, T>): Promise<M>
+  forceCreate(this: Builder<UntypedModel>, attributes: Row): Promise<M>
   async forceCreate(attributes: Row): Promise<M> {
-    const model = this.newModelInstance().forceFill(attributes)
+    const model = this.newModelInstance().forceFill(attributes as Row)
     await model.save()
     return model
   }
 
   /** The first match, or a new unsaved model with attributes + values. */
-  async firstOrNew(attributes: Row, values: Row = {}): Promise<M> {
-    return (await this.clone().where(attributes).first()) ?? this.newModelInstance({ ...attributes, ...values })
+  firstOrNew<const A extends object = Row, const V extends object = Row>(attributes: A & WriteAttributes<M, A>, values?: V & WriteAttributes<M, V>): Promise<M>
+  firstOrNew(this: Builder<UntypedModel>, attributes: Row, values?: Row): Promise<M>
+  async firstOrNew(attributes: Row, values?: Row): Promise<M> {
+    const where = attributes as Row
+    return (await this.clone().where(where).first()) ?? this.newModelInstance({ ...where, ...((values ?? {}) as Row) })
   }
 
   /** The first match, or a new saved model. A concurrent insert of the same unique key returns that row instead. */
-  async firstOrCreate(attributes: Row, values: Row = {}): Promise<M> {
-    return (await this.clone().where(attributes).first()) ?? this.createOrFirst(attributes, values)
+  firstOrCreate<const A extends object = Row, const V extends object = Row>(attributes: A & WriteAttributes<M, A>, values?: V & WriteAttributes<M, V>): Promise<M>
+  firstOrCreate(this: Builder<UntypedModel>, attributes: Row, values?: Row): Promise<M>
+  async firstOrCreate(attributes: Row, values?: Row): Promise<M> {
+    return (await this.clone().where(attributes as Row).first()) ?? this.createOrFirst(attributes as Row, (values ?? {}) as Row)
   }
 
   /** Tries to create; on a unique constraint violation, returns the existing row (Laravel's createOrFirst()). */
-  async createOrFirst(attributes: Row, values: Row = {}): Promise<M> {
+  createOrFirst<const A extends object = Row, const V extends object = Row>(attributes: A & WriteAttributes<M, A>, values?: V & WriteAttributes<M, V>): Promise<M>
+  createOrFirst(this: Builder<UntypedModel>, attributes: Row, values?: Row): Promise<M>
+  async createOrFirst(attributes: Row, values?: Row): Promise<M> {
+    const where = attributes as Row
+    const extra = (values ?? {}) as Row
     try {
       const connection = this.connection
-      const create = () => this.create({ ...attributes, ...values })
+      const create = () => this.create({ ...where, ...extra } as Row)
       // A failed insert aborts a Postgres transaction, so run it in a savepoint when one is open.
       return connection.transactionLevel() > 0 ? await connection.transaction(create) : await create()
     } catch (error) {
       if (!isUniqueViolation(error)) throw error
-      const existing = await this.clone().where(attributes).first()
+      const existing = await this.clone().where(where).first()
       if (!existing) throw error
       return existing
     }
   }
 
   /** Updates the first match with values, or creates it. */
-  async updateOrCreate(attributes: Row, values: Row = {}): Promise<M> {
-    const model = await this.firstOrCreate(attributes, values)
-    if (!model.wasRecentlyCreated) await model.fill(values).save()
+  updateOrCreate<const A extends object = Row, const V extends object = Row>(attributes: A & WriteAttributes<M, A>, values?: V & WriteAttributes<M, V>): Promise<M>
+  updateOrCreate(this: Builder<UntypedModel>, attributes: Row, values?: Row): Promise<M>
+  async updateOrCreate(attributes: Row, values?: Row): Promise<M> {
+    const extra = (values ?? {}) as Row
+    const model = await this.firstOrCreate(attributes as Row, extra)
+    if (!model.wasRecentlyCreated) await model.fill(extra).save()
     return model
   }
 
   /** Mass update (no model events); sets updated_at when the model uses timestamps. */
+  override update<const T extends object = Row>(values: T & WriteAttributes<M, T>): Promise<number>
+  override update(this: Builder<UntypedModel>, values: Row): Promise<number>
   override async update(values: Row): Promise<number> {
-    return QueryBuilder.prototype.update.call(this.applyScopes(), this.addUpdatedAtColumn(values))
+    return QueryBuilder.prototype.update.call(this.applyScopes(), this.addUpdatedAtColumn(values as Row))
   }
 
   /** Mass delete (no model events). With soft deletes this sets deleted_at on the matching rows instead. */

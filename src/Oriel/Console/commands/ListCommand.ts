@@ -1,6 +1,7 @@
 import { ConsoleKernel } from '@orieljs/contracts'
 import { inject } from '@orieljs/container'
 import { Command } from '../Command'
+import { GLOBAL_OPTION_HELP } from '../globalOptions'
 
 export class ListCommand extends Command {
   override readonly signature = 'list {namespace? : Only list commands in this namespace}'
@@ -14,6 +15,12 @@ export class ListCommand extends Command {
       .sort()
     const width = Math.max(0, ...names.map((name) => name.length))
     const describe = (name: string): string => `  ${name.padEnd(width)}  ${all[name]!.description}`
+
+    // The options every command takes, as Laravel's list shows them.
+    const optionWidth = Math.max(...GLOBAL_OPTION_HELP.map(([option]) => option.length))
+    this.line('Options:')
+    for (const [option, help] of GLOBAL_OPTION_HELP) this.line(`  ${option.padEnd(optionWidth)}  ${help}`)
+    this.newLine()
 
     this.line('Available commands:')
 

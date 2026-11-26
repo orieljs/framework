@@ -56,9 +56,11 @@ Route.get('/', () => view('welcome', { name: 'Taylor' }))
 
 [Views](views.md) covers writing them.
 
-> [!WARNING]
-> Return a view, not a TSX element. A route that returns `<Welcome />` sends the element's description as JSON. To
-> send TSX that isn't a view file, render it first: `response(await View.renderToString(<Welcome />))`.
+A route may return a TSX element too: it's sent rendered, as a view is, and an `<html>` root gets its doctype:
+
+```tsx
+Route.get('/hello', () => <h1>Hello</h1>)
+```
 
 ### Attaching headers to responses
 
@@ -352,7 +354,8 @@ const created = response().json({ name: 'Abigail' }, 201)
 ```
 
 The data goes through `JSON.stringify()`, so models and collections become JSON as they do when a route returns
-them, and dates become ISO strings. Laravel's JSONP `withCallback()` isn't in Oriel.
+them, and dates become ISO strings. Laravel's JSONP `withCallback()` isn't in Oriel. To choose a model's keys for an
+API, return an [API resource](eloquent-resources.md) instead.
 
 ### Empty responses
 

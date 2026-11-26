@@ -16,7 +16,10 @@ Each user has a method:
 - **Authenticator app**: the user scans a QR code with an app such as Google Authenticator or 1Password and confirms
   it with one code; from then on, the app's code is asked for.
 
-The starter kits don't have two-factor pages yet: you add the routes and pages your app needs, as below.
+The browser [starter kits](starter-kits.md#two-factor-authentication) have it: Settings → Two-factor, behind a
+password confirmation, sets up an authenticator app and shows its recovery codes, and logging in then asks for the
+app's code. They set `methods: ['app']`, so a user who hasn't set up an app signs in with the password alone. The API
+kit and the skeleton don't have it: add the routes and pages your app needs, as below.
 
 ## Turning it on
 
@@ -166,6 +169,10 @@ Route.middleware('auth').group(() => {
 on a working app throws `TwoFactorAppAlreadyEnabledError`, since a new secret would silently stop the old app's codes: call
 `disableApp(user)` first. Before the app is confirmed, calling `enableApp()` again just replaces the secret.
 
+`TwoFactor.appSetup(user)` gives the same secret, URL and QR code again while the app waits for its code, so the page
+can show them after a reload or a wrong code without a new secret. It is `undefined` before `enableApp()` and once the
+app is confirmed.
+
 In a test, `totpCode(secret, Date.now())` from `@orieljs/framework` gives the code the app would show.
 
 ## Recovery codes
@@ -185,6 +192,32 @@ import type { User } from '../Models/User'
 // ---cut---
 TwoFactor.requireWhen((user) => (user as User).getAttribute('is_admin') === true)
 ```
+
+## Adding two-factor to an app made before alpha.16
+
+An app made from a starter kit owns its copy of the kit's code, so upgrading Oriel adds no pages, and nobody is asked
+for a code. To add what a new kit app has:
+
+1. Add the columns: `node oriel two-factor:install`, then `node oriel migrate`.
+2. Turn it on for the authenticator app only: `two_factor: { enabled: true, methods: ['app'] }` in `config/auth.ts`.
+   Not email: `TwoFactor`'s default method is email, which every user has from the start, so with it every user would
+   be asked for a mailed code at their next login.
+3. Hide the secret and the codes: `User`'s `hidden` gains `two_factor_secret` and `two_factor_recovery_codes`, and its
+   `casts` `two_factor_confirmed_at: 'datetime'`. Run `node oriel model:types` again.
+4. Ask for the code at login: `TwoFactor.attempt()` instead of `Auth.attempt()`, as in [Signing in](#signing-in). In
+   an Inertia kit that is `LoginRequest.authenticate()`, and `AuthenticatedSessionController.store()` redirects a
+   `'challenge'` to `two-factor.login`; in the Live kit, the `Login` component's `login()` does both. At a
+   `'challenge'`, put the email in the session as `login.email`: the `two-factor` rate limiter counts codes by it,
+   and by the IP address without it.
+5. Copy the rest from a new alpha.16 app of the same stack (`npm create @orieljs@latest`):
+   - **Inertia kits:** `ConfirmablePasswordController` and `TwoFactorChallengeController` (in
+     `app/Http/Controllers/Auth`), `Settings/TwoFactorController`, their routes in `routes/auth.ts` (with the
+     `two-factor` rate limiter) and `routes/settings.ts`, the pages `Auth/ConfirmPassword`, `Auth/TwoFactorChallenge`
+     and `Settings/TwoFactor`, and the Two-factor tab in `SettingsLayout` and the sidebar.
+   - **Live kit:** the `ConfirmPassword`, `TwoFactorChallenge` and `Settings/TwoFactor` components, `app/Support/throttle.ts`,
+     their routes, the tab in `components/settings/layout.tsx` and the sidebar, and the Copy button's lines in
+     `resources/js/app.ts`.
+   - **Both:** the two-factor styles at the end of `resources/css/app.css`, `tests/TwoFactor.ts` and the two-factor tests.
 
 ## Events
 

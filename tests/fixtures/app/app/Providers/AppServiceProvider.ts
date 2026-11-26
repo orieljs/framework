@@ -1,7 +1,7 @@
 import { setTimeout as sleep } from 'node:timers/promises'
 import { ConfigRepository, HttpKernel, token } from '@orieljs/contracts'
 import { inject } from '@orieljs/container'
-import { ClosureKernel } from '@orieljs/foundation'
+import { ClosureKernel } from '../../../ClosureKernel'
 import { ServiceProvider } from '@orieljs/support'
 
 export const RequestCounter = token<{ id: number }>('Fixture.RequestCounter')

@@ -7,7 +7,8 @@ const load = async (file: string) => ((await import(pathToFileURL(config(file)).
 
 afterAll(() => void vi.unstubAllEnvs())
 
-test("a new app's numeric settings are numbers when .env sets them, as Laravel's config files cast them", async () => {
+// The config files import @orieljs/framework, whose source loads in a few seconds cold, more on a busy machine: 30 s.
+test("a new app's numeric settings are numbers when .env sets them, as Laravel's config files cast them", { timeout: 30_000 }, async () => {
   // .env gives text, as an app's own .env does.
   for (const [name, value] of Object.entries({
     SESSION_LIFETIME: '90',

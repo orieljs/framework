@@ -131,4 +131,5 @@ export class FakeDatabase implements DatabaseManager {
   async commit(): Promise<void> {}
   async rollBack(): Promise<void> {}
   transactionLevel(): number { return 0 }
+  async afterCommit(callback: () => unknown): Promise<void> { await callback() }
 }

@@ -27,9 +27,9 @@ class PrecognitionPassed extends Error implements OrielError {
 }
 
 /** A validator whose passing stops the action: the precognitive request has its answer. */
-class PrecognitiveValidator implements Validator {
+class PrecognitiveValidator<R extends Rules = Rules> implements Validator<R> {
   constructor(
-    private readonly validator: Validator,
+    private readonly validator: Validator<R>,
     private readonly reached: () => void,
   ) {}
 
@@ -49,6 +49,17 @@ class PrecognitiveValidator implements Validator {
     throw new PrecognitionPassed()
   }
 
+  async safe(): Promise<never> {
+    this.reached()
+    await this.validator.validated()
+    throw new PrecognitionPassed()
+  }
+
+  stopOnFirstFailure(stop = true): this {
+    this.validator.stopOnFirstFailure(stop)
+    return this
+  }
+
   errors() {
     return this.validator.errors()
   }
@@ -63,6 +74,21 @@ class PrecognitiveValidator implements Validator {
   }
 }
 
+/**
+ * Laravel 12's shouldValidatePrecognitiveAttribute(): whether a Precognition-Validate-Only field matches the rule's
+ * attribute, as written. A `*` in the field is one segment (`items.*.name` matches `items.0.name` and `items.*.name`);
+ * a concrete field doesn't match a wildcard rule.
+ */
+function shouldValidate(attribute: string, fields: readonly string[]): boolean {
+  return fields.some((field) => {
+    const pattern = field
+      .split('*')
+      .map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+      .join('[^.]+')
+    return new RegExp(`^${pattern}$`).test(attribute)
+  })
+}
+
 /** The ValidationFactory of a precognitive request: Precognition-Validate-Only's fields only, and validators that stop. */
 class PrecognitiveValidationFactory implements ValidationFactory {
   reached = false
@@ -72,10 +98,10 @@ class PrecognitiveValidationFactory implements ValidationFactory {
     private readonly only: readonly string[] | undefined,
   ) {}
 
-  make(data: Record<string, unknown>, rules: Rules, messages?: Record<string, string>, attributes?: Record<string, string>): Validator {
-    // Laravel 12's filterPrecognitiveRules(): the rules of the named attributes, as written.
+  make<const R extends Rules>(data: Record<string, unknown>, rules: R, messages?: Record<string, string>, attributes?: Record<string, string>): Validator<R> {
+    // Laravel 12's filterPrecognitiveRules(): the rules whose attribute, as written, a named field matches.
     const only = this.only
-    const filtered = only === undefined ? rules : Object.fromEntries(Object.entries(rules).filter(([attribute]) => only.includes(attribute)))
+    const filtered = only === undefined ? rules : (Object.fromEntries(Object.entries(rules).filter(([attribute]) => shouldValidate(attribute, only))) as R)
     return new PrecognitiveValidator(this.factory.make(data, filtered, messages, attributes), () => {
       this.reached = true
     })

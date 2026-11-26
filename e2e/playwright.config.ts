@@ -28,7 +28,8 @@ export default defineConfig({
   use: { trace: 'retain-on-failure', screenshot: 'only-on-failure' },
   projects: Object.entries(kits).map(([name, kit]) => ({
     name,
-    testMatch: `${kit.spec}.spec.ts`,
+    // The browser kits run the auth flow and two-factor; the API kit its own spec.
+    testMatch: kit.spec === 'auth' ? ['auth.spec.ts', 'two-factor.spec.ts'] : `${kit.spec}.spec.ts`,
     use: { baseURL: `http://127.0.0.1:${kit.port}`, browserName: 'chromium' as const },
     metadata: { kit: name, dir: join(work, name), ssr: kit.ssrPort !== undefined },
   })),

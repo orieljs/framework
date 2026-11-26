@@ -22,12 +22,10 @@ per email address, with the token and when it was made. A new token for an addre
 
 ### Configuring trusted hosts
 
-> [!WARNING]
-> The reset link in the mail starts with the scheme and host of the request that asked for it, as Laravel's does.
-> Laravel can restrict the hosts it answers (`trustHosts()`); Oriel can't. Have your web server or proxy answer only
-> your app's own host names, or build the link from `APP_URL` yourself, as
-> [Reset link customization](#reset-link-customization) shows, so that a request with a forged `Host` header can't
-> send your users a link to another site.
+The reset link in the mail starts with the scheme and host of the request that asked for it, as Laravel's does. So
+that a request with a forged `Host` header can't send your users a link to another site, answer only your own hosts
+with [`trustHosts()`](requests.md#configuring-trusted-hosts), have your web server or proxy answer only them, or build
+the link from `APP_URL` yourself, as [Reset link customization](#reset-link-customization) shows.
 
 ## Routing
 

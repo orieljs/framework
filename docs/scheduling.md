@@ -280,3 +280,28 @@ Schedule.command('emails:send')
 
 `then()` is another name for `after()`. A task skipped by a constraint, an overlap or another server runs none of
 its hooks.
+
+## Events
+
+The scheduler dispatches Laravel's [events](events.md) as it runs each due task, in `schedule:run`, `schedule:work`
+and the Vercel cron alike. Each has the scheduled `task`:
+
+- `ScheduledTaskStarting` before the task runs, once its constraints have passed and its locks are taken;
+- `ScheduledTaskFinished` once it has run, with its `runtime` in seconds, to two decimals;
+- `ScheduledTaskFailed` when it fails, with the `exception`. A task that throws dispatches only this one; a command
+  that exits non-zero, or a closure that returns `false`, dispatches `ScheduledTaskFinished` first, as in Laravel;
+- `ScheduledTaskSkipped` when a `when()` or `skip()` constraint holds a due task back.
+
+A task held back by `withoutOverlapping()` or `onOneServer()` dispatches none of them.
+
+```ts title="app/Providers/AppServiceProvider.ts"
+import { Event, Log, ScheduledTaskFailed, ServiceProvider } from '@orieljs/framework'
+
+export class AppServiceProvider extends ServiceProvider {
+  override boot(): void {
+    Event.listen(ScheduledTaskFailed, (event: ScheduledTaskFailed) => {
+      void Log.error(`${event.task.getSummaryForDisplay()} failed`, { error: String(event.exception) })
+    })
+  }
+}
+```

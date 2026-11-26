@@ -79,6 +79,10 @@ export class MemoryConnection implements TransactionControl {
   transactionLevel(): number {
     return this.snapshots.length
   }
+
+  async afterCommit(callback: () => unknown): Promise<void> {
+    await callback()
+  }
 }
 
 export class MemoryDatabase {

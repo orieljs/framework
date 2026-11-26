@@ -1,4 +1,4 @@
-import { Hash, Live } from '@orieljs/framework'
+import { Hash, Live, ThrottleRequestsError } from '@orieljs/framework'
 import { RefreshDatabase } from '@orieljs/framework/testing'
 import { expect, test } from 'vitest'
 import Password from '../../../app/Live/Settings/Password'
@@ -54,4 +54,38 @@ test('the Password tab stays current after a Live update', async () => {
   component
     .assertSeeHtml('<a href="/settings/password" aria-current="page" o:navigate>Password</a>')
     .assertSeeHtml('<a href="/settings/profile" o:navigate>Profile</a>')
+})
+
+test('the password can be changed six times a minute; the seventh is refused', async () => {
+  const user = await User.factory().create()
+
+  t.actingAs(user)
+  const component = await Live.test(Password)
+  let current = 'password'
+  for (let change = 1; change <= 6; change++) {
+    await component.set({ current_password: current, password: `new-password-${change}`, password_confirmation: `new-password-${change}` })
+    await component.call('updatePassword')
+    component.assertHasNoErrors()
+    current = `new-password-${change}`
+  }
+
+  await component.set({ current_password: current, password: 'new-password-7', password_confirmation: 'new-password-7' })
+  await expect(component.call('updatePassword')).rejects.toBeInstanceOf(ThrottleRequestsError)
+
+  expect(await Hash.check('new-password-6', (await user.fresh())!.password)).toBe(true)
+})
+
+test('a wrong current password counts toward the six', async () => {
+  const user = await User.factory().create()
+
+  t.actingAs(user)
+  const component = await Live.test(Password)
+  for (let attempt = 0; attempt < 6; attempt++) {
+    await component.set({ current_password: 'wrong-password', password: 'new-password', password_confirmation: 'new-password' })
+    await component.call('updatePassword')
+  }
+
+  await component.set({ current_password: 'password', password: 'new-password', password_confirmation: 'new-password' })
+  await expect(component.call('updatePassword')).rejects.toBeInstanceOf(ThrottleRequestsError)
+  expect(await Hash.check('password', (await user.fresh())!.password)).toBe(true)
 })

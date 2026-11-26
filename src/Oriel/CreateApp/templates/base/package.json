@@ -15,6 +15,7 @@
   "dependencies": {
     "@orieljs/framework": "{{version}}",
     "better-sqlite3": "catalog:",
+    "nodemailer": "catalog:",
     "tsx": "catalog:"
   },
   "devDependencies": {

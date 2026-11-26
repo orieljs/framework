@@ -672,7 +672,7 @@ export class Builder<T = Row> implements QueryBuilder<T> {
     const current = page ?? AbstractPaginator.resolveCurrentPage(pageName)
     const total = await this.clone().count()
     const items = total > 0 ? await this.clone().withColumns(columns).forPage(current, size).runSelect() : []
-    return new LengthAwarePaginator(items, total, size, current, { path: AbstractPaginator.resolveCurrentPath(), pageName })
+    return new LengthAwarePaginator(this.newCollection(items), total, size, current, { path: AbstractPaginator.resolveCurrentPath(), pageName })
   }
 
   /** Paginates without a count: fetches perPage + 1 rows to know whether there is a next page. */
@@ -680,7 +680,7 @@ export class Builder<T = Row> implements QueryBuilder<T> {
     const size = perPage ?? this.defaultPerPage()
     const current = page ?? AbstractPaginator.resolveCurrentPage(pageName)
     const items = await this.clone().withColumns(columns).offset((current - 1) * size).limit(size + 1).runSelect()
-    return new Paginator(items, size, current, { path: AbstractPaginator.resolveCurrentPath(), pageName })
+    return new Paginator(this.newCollection(items), size, current, { path: AbstractPaginator.resolveCurrentPath(), pageName })
   }
 
   /**
@@ -694,7 +694,7 @@ export class Builder<T = Row> implements QueryBuilder<T> {
     const orders = query.ordersForCursor(current?.pointsToPreviousItems() ?? false)
     if (current) query.whereCursor(current, orders, 0)
     const items = await query.limit(size + 1).runSelect()
-    return new CursorPaginator(items, size, current, {
+    return new CursorPaginator(this.newCollection(items), size, current, {
       path: AbstractPaginator.resolveCurrentPath(),
       cursorName,
       parameters: orders.map((order) => String(order.column)),

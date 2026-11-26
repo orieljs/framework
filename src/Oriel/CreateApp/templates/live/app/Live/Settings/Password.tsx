@@ -1,5 +1,6 @@
 import { Component, Hash, request, Rule } from '@orieljs/framework'
 import type { User } from '../../Models/User'
+import { throttle } from '../../Support/throttle'
 import Field from '../../../resources/views/components/field'
 import SettingsLayout from '../../../resources/views/components/settings/layout'
 import Status from '../../../resources/views/components/status'
@@ -15,6 +16,8 @@ export default class Password extends Component {
 
   /** Update the password for the currently authenticated user. */
   async updatePassword(): Promise<void> {
+    await throttle(`password-update|${(await request().user<User>())!.id}`)
+
     let validated: { password: string }
 
     try {

@@ -4,7 +4,7 @@ import NavLink from '@/components/NavLink'
 
 /**
  * The settings pages, inside AppLayout (`Page.layout = [AppLayout, SettingsLayout]`): the heading, the Profile,
- * Password and Appearance tabs, then the sections.
+ * Password, Two-factor and Appearance tabs, then the sections.
  */
 export default function SettingsLayout(props: { children?: JSX.Element }) {
   return (
@@ -19,6 +19,9 @@ export default function SettingsLayout(props: { children?: JSX.Element }) {
         </NavLink>
         <NavLink href={route('password.edit')} routes={['password.edit']}>
           Password
+        </NavLink>
+        <NavLink href={route('two-factor.show')} routes={['two-factor.show']}>
+          Two-factor
         </NavLink>
         <NavLink href={route('appearance.edit')} routes={['appearance.edit']}>
           Appearance

@@ -45,3 +45,13 @@ Route.post('/guests', async () => {
   ran.push('guests')
   return 'joined'
 }).middleware('precognitive', SendsHome)
+Route.post('/orders', async () => {
+  await request().validate({ title: 'required', 'items.0.name': 'required', 'items.1.name': 'required', 'items.*.qty': 'required|integer' })
+  ran.push('orders')
+  return 'ordered'
+}).middleware('precognitive')
+Route.post('/line-items', async () => {
+  await request().validate({ title: 'required', 'items.*.name': 'required' })
+  ran.push('line-items')
+  return 'added'
+}).middleware('precognitive')

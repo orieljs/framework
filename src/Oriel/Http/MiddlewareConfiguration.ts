@@ -9,6 +9,14 @@ import {
   type MiddlewareReference,
 } from '@orieljs/contracts'
 import type { Kernel } from './Kernel'
+import { ConvertEmptyStringsToNull } from './middleware/ConvertEmptyStringsToNull'
+import { HandleCors } from './middleware/HandleCors'
+import { PreventRequestsDuringMaintenance } from './middleware/PreventRequestsDuringMaintenance'
+import { TrimStrings } from './middleware/TrimStrings'
+import { TrustHosts, type TrustHostsOptions } from './middleware/TrustHosts'
+
+/** The kernel's own global middleware: TrustHosts goes before the first of them. */
+const FRAMEWORK_GLOBALS: MiddlewareClass[] = [HandleCors, PreventRequestsDuringMaintenance, TrimStrings, ConvertEmptyStringsToNull]
 
 interface GroupOptions {
   append?: MiddlewareClass[]
@@ -32,6 +40,43 @@ export class MiddlewareConfiguration implements MiddlewareConfigurator {
   prepend(...middleware: MiddlewareClass[]): this {
     this.kernel.prependMiddleware(...middleware)
     return this
+  }
+
+  /** Takes middleware out of the global list (Laravel 11's remove()); one that isn't there is ignored. */
+  remove(...middleware: MiddlewareClass[]): this {
+    this.kernel.removeMiddleware(...middleware)
+    return this
+  }
+
+  /**
+   * Fields TrimStrings leaves as sent (dotted keys, added to the password fields), and callbacks that leave a whole
+   * request untouched. Stored in config('http.trim_strings_except'), so each app has its own.
+   */
+  trimStrings(options: { except?: Array<string | ((request: HttpRequest) => boolean)> }): this {
+    return this.#addTo('http.trim_strings_except', options.except ?? [])
+  }
+
+  /** Callbacks that leave a whole request's empty strings as sent. Stored in config('http.convert_empty_strings_except'). */
+  convertEmptyStringsToNull(options: { except?: Array<(request: HttpRequest) => boolean> }): this {
+    return this.#addTo('http.convert_empty_strings_except', options.except ?? [])
+  }
+
+  /**
+   * Laravel 11's trustHosts(): puts TrustHosts in the global list, after what was prepended and before the framework's
+   * own middleware, and stores the options in config('http.trusted_hosts').
+   */
+  trustHosts(options: TrustHostsOptions = {}): this {
+    const list = this.kernel.getGlobalMiddleware().filter((cls) => cls !== TrustHosts)
+    const at = list.findIndex((cls) => FRAMEWORK_GLOBALS.includes(cls))
+    list.splice(at === -1 ? 0 : at, 0, TrustHosts)
+    this.kernel.setGlobalMiddleware(list)
+    this.config?.set('http.trusted_hosts', options)
+    return this
+  }
+
+  /** Paths that still answer while the app is down (Laravel 11's preventRequestsDuringMaintenance(except:)). */
+  preventRequestsDuringMaintenance(options: { except?: string[] }): this {
+    return this.#addTo('http.maintenance_except', options.except ?? [])
   }
 
   web(options: GroupOptions): this {
@@ -68,6 +113,12 @@ export class MiddlewareConfiguration implements MiddlewareConfigurator {
   /** Laravel 11's redirectUsersTo(): stored in config('http.redirect_users_to') for Auth's RedirectIfAuthenticated. */
   redirectUsersTo(url: string | ((request: HttpRequest) => string)): this {
     this.config?.set('http.redirect_users_to', url)
+    return this
+  }
+
+  #addTo(key: string, entries: unknown[]): this {
+    const current = this.config?.get<unknown[]>(key, []) ?? []
+    this.config?.set(key, [...current, ...entries])
     return this
   }
 

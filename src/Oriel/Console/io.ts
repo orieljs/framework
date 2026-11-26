@@ -23,10 +23,14 @@ export interface ConsoleInput {
   close?(): void
 }
 
-/** The input/output pair a command runs with. */
+/** The input/output pair a command runs with, and how: `-n` (no questions) and `-q`/`-v` (how much it prints). */
 export interface ConsoleIo {
   input: ConsoleInput
   output: ConsoleOutput
+  /** False with -n/--no-interaction. Default: true. */
+  interactive?: boolean
+  /** -1 with -q, 1–3 with -v/-vv/-vvv. Default: 0. */
+  verbosity?: number
 }
 
 export class NodeConsoleOutput implements ConsoleOutput {

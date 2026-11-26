@@ -36,6 +36,39 @@ node oriel make:model Flight -mfs
 `flight.name` is a `string` and `Flight.where('nme', …)` is a type error. `migrate`, `migrate:fresh` and
 `migrate:refresh` run it for you when they finish, outside production, in an app with a `types` folder, as a new app
 has. It reads your tables, so run your migrations first. A model must be a named export of its file to get its types.
+The file also lists each model's `hidden`, `visible` and `appends` names, which [Inertia page props](inertia.md)
+follow, and `with()` and `load()` type their results with the relations they load.
+
+With those types, a write is checked too: `create()`, `make()`, `fill()`, `forceFill()`, `update()`, `forceCreate()`,
+`firstOrNew()`, `firstOrCreate()` and `updateOrCreate()` refuse a key that is neither a column nor a set mutator's
+(`setHeadlineAttribute()` makes `headline` one), and a value of the wrong type, such as a list for a `string` column.
+A value Oriel turns into the column's type when it saves is accepted: a date as text or a timestamp, a number as text,
+`0` or `1` for a boolean, an enum member for its value. A key known only when the app runs goes in a
+`Record<string, unknown>`, and a validated field without a type rule, typed `unknown`, is accepted as it is. A model
+without generated types takes any attributes, as before.
+
+A date is accepted for a column typed as text (a date column without a cast), and an expression for any column:
+`update({ votes: raw('votes + 1') })`. A validated field that isn't a column is refused, though `fill()` would drop it:
+leave it out by name, so the write says what it keeps.
+
+```ts title="app/Http/Controllers/PostController.ts"
+import { request } from '@orieljs/framework'
+import { Post } from '../../Models/Post'
+import { Controller } from './Controller'
+
+export class PostController extends Controller {
+  async store() {
+    const { tags, ...attributes } = await request().validate({ title: 'required|string', body: 'required|string', tags: 'array' })
+    const post = await Post.create(attributes)
+    return { post, tags }
+  }
+}
+```
+
+A model's own methods are checked as its callers are: `this.update({ … })` and `this.load('comments')` inside `Post`
+read `Post`'s generated types (the file gives each model a `$self`). A method that returns `this.load(…)` needs its
+return type written, as TypeScript can't infer a type that depends on the method's own model. A generic helper's
+model, `M extends Model`, takes any attributes and relations.
 
 ## Model conventions
 
@@ -224,6 +257,14 @@ Given an array of keys, `find()` returns the models it found, as a collection:
 
 ```ts
 const flights = await Flight.find([1, 2, 3])
+```
+
+A key typed `unknown`, such as a request's input, may be an array when the request runs (`?id[]=1`), so `find()` and
+`findOrFail()` given one are typed as a model or a collection. Pass a key of a known type, `String(id)` for one, or
+check the result:
+
+```ts
+const flight = await Flight.find(String(request().input('id')))
 ```
 
 #### Not found exceptions

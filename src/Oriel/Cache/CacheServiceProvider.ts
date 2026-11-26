@@ -1,6 +1,7 @@
-import { CacheManager as CacheManagerToken, ConfigRepository, RateLimiter } from '@orieljs/contracts'
+import { CacheManager as CacheManagerToken, ConfigRepository, ConsoleKernel, RateLimiter } from '@orieljs/contracts'
 import { ServiceProvider } from '@orieljs/support'
 import { CacheManager } from './CacheManager'
+import { registerCacheCommands } from './commands'
 import { CacheRateLimiter } from './RateLimiter'
 
 export class CacheServiceProvider extends ServiceProvider {
@@ -34,5 +35,9 @@ export class CacheServiceProvider extends ServiceProvider {
         return container.make(CacheManagerToken).store(name === undefined || name === '' ? undefined : name)
       })
     })
+  }
+
+  override boot(): void {
+    if (this.app.bound(ConsoleKernel)) registerCacheCommands(this.app.make(ConsoleKernel), this.app)
   }
 }

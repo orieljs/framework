@@ -1,5 +1,7 @@
 import type { InertiaPageResponse, PagePropsFrom, Serialized, SharedPropsFrom } from '@orieljs/inertia'
 import { AlwaysProp, DeferProp, MergeProp, OptionalProp, type InertiaMiddleware } from '@orieljs/inertia'
+import type { HttpRequest } from '@orieljs/contracts'
+import { JsonResource, type AnonymousResourceCollection } from '@orieljs/http'
 import { expectTypeOf, test } from 'vitest'
 
 class FakeModel {
@@ -54,4 +56,20 @@ test('SharedPropsFrom<> reads the middleware share() result', () => {
   }
   expectTypeOf<SharedPropsFrom<Share>>().toEqualTypeOf<{ errors: Record<string, string>; auth: { user: { name: string } | null } }>()
   expectTypeOf<SharedPropsFrom<InertiaMiddleware>>().toHaveProperty('errors')
+})
+
+// API resources as props: they arrive as their response body.
+interface ResourcePost {
+  id: number
+  title: string
+}
+class ResourcePostResource extends JsonResource<ResourcePost> {
+  override toArray(_request: HttpRequest) {
+    return { id: this.resource.id, title: this.resource.title }
+  }
+}
+
+test('Serialized<> of a resource is its body', () => {
+  expectTypeOf<Serialized<ResourcePostResource>>().toEqualTypeOf<{ data: { id: number; title: string } }>()
+  expectTypeOf<Serialized<AnonymousResourceCollection<ResourcePostResource, ResourcePost[]>>>().toEqualTypeOf<{ data: Array<{ id: number; title: string }> }>()
 })

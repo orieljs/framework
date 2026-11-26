@@ -32,20 +32,27 @@ function makeKernel() {
 }
 
 describe('MakeResourceCommand', () => {
-  test('a plain resource wraps a single item', async () => {
+  test('a plain resource extends JsonResource', async () => {
     const { kernel } = makeKernel()
     kernel.register(MakeResourceCommand)
     expect(await kernel.handle(['make:resource', 'UserResource'])).toBe(0)
     const content = readFileSync(join(base, 'app/Http/Resources/UserResource.ts'), 'utf8')
-    expect(content).toContain('toArray(): Record<string, unknown>')
+    expect(content).toContain("import { JsonResource } from '@orieljs/framework'")
+    expect(content).toContain('export class UserResource extends JsonResource {')
+    expect(content).toContain('override toArray(request: HttpRequest) {')
+    expect(content).toContain('return super.toArray(request)')
   })
 
-  test('--collection wraps an array instead', async () => {
+  test('--collection, or a name ending in Collection, writes a ResourceCollection', async () => {
     const { kernel } = makeKernel()
     kernel.register(MakeResourceCommand)
-    await kernel.handle(['make:resource', 'UserCollection', '--collection'])
-    const content = readFileSync(join(base, 'app/Http/Resources/UserCollection.ts'), 'utf8')
-    expect(content).toContain('toArray(): unknown[]')
+    await kernel.handle(['make:resource', 'UserCollection'])
+    await kernel.handle(['make:resource', 'Members', '--collection'])
+    for (const name of ['UserCollection', 'Members']) {
+      const content = readFileSync(join(base, `app/Http/Resources/${name}.ts`), 'utf8')
+      expect([name, content.includes(`export class ${name} extends ResourceCollection {`)]).toEqual([name, true])
+      expect(content).toContain("import { ResourceCollection } from '@orieljs/framework'")
+    }
   })
 })
 

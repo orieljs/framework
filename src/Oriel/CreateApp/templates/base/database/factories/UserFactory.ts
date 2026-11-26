@@ -24,7 +24,7 @@ export default class UserFactory extends Factory<User> {
     return this.state({ email_verified_at: null })
   }
 
-  /** Hashes the default password (the model has no hashed cast). */
+  /** Hashes the default password once, for every user: the hashed cast keeps a hash, so each save skips a bcrypt. */
   protected override async attributesFor(overrides: Attributes, index: number): Promise<Attributes> {
     const attributes = await super.attributesFor(overrides, index)
     if (attributes.password === 'password') attributes.password = password ??= await Hash.make('password')

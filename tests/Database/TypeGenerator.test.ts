@@ -30,8 +30,31 @@ describeEachDriver('model:types generation', (driver, config) => {
       table.boolean('is_featured').default(false)
       table.timestamps()
     })
+    await t.schema.dropIfExists('types_books')
+    await t.schema.dropIfExists('types_authors')
+    await t.schema.create('types_authors', (table) => {
+      table.id()
+      table.string('name')
+      table.string('email')
+    })
+    await t.schema.create('types_books', (table) => {
+      table.id()
+      table.unsignedBigInteger('author_id')
+      table.unsignedBigInteger('co_author_id').nullable()
+      table.string('title')
+    })
+    await t.schema.dropIfExists('types_comments')
+    await t.schema.create('types_comments', (table) => {
+      table.id()
+      table.unsignedBigInteger('article_id')
+      table.text('body')
+      table.timestamps()
+    })
   })
   afterAll(async () => {
+    await t.schema.dropIfExists('types_comments')
+    await t.schema.dropIfExists('types_books')
+    await t.schema.dropIfExists('types_authors')
     await t.schema.dropIfExists('types_articles')
     await t.close()
   })
@@ -39,10 +62,19 @@ describeEachDriver('model:types generation', (driver, config) => {
   test('discovers app/Models and generates the committed types/models.d.ts (which model-types.test-d.ts checks)', async () => {
     const registry = new ModelRegistry()
     const found = await registry.discover(join(app, 'app/Models'))
-    expect(found.map((entry) => entry.name)).toEqual(['Article'])
+    expect(found.map((entry) => entry.name)).toEqual(['Article', 'Author', 'Book', 'Comment'])
     expect(registry.resolve('article')).toBe(Article)
     const generated = await new TypeGenerator({ outputFile: committed, importSource: '@orieljs/database' }).generate(registry.all())
     expect(generated).toBe(readFileSync(committed, 'utf8'))
+  })
+
+  test("TypeGenerator writes a model's appends and visible list, and every hidden name", async () => {
+    const registry = new ModelRegistry()
+    await registry.discover(join(app, 'app/Models'))
+    const generated = await new TypeGenerator({ outputFile: committed, importSource: '@orieljs/database' }).generate(registry.all())
+    expect(generated).toContain("    $appends?: 'label'\n")
+    expect(generated).toContain("    $visible?: 'id' | 'name' | 'books'\n")
+    expect(generated).toContain("    $hidden?: 'author_id'\n")
   })
 
   test('write() creates the directory and the file', async () => {

@@ -4,6 +4,8 @@ import { dirname, join } from 'node:path'
 import { afterEach, describe, expect, test } from 'vitest'
 import { buildKits, composeKit, ComposeError, kitAcceptPeers, kitAllowBuilds, listFiles, mergeGitignore, readTree, writeTree, type Tree } from '../../src/Oriel/CreateApp/compose'
 import { KITS } from '../../src/Oriel/CreateApp/kits'
+import { installTwoFactorMigration } from '../../src/Oriel/Auth/TwoFactor/InstallCommand'
+import { TWO_FACTOR_COLUMNS_MIGRATION } from '../../src/Oriel/Auth/TwoFactor/migration'
 
 const templates = join(import.meta.dirname, '../../src/Oriel/CreateApp/templates')
 const rootManifest = JSON.parse(readFileSync(join(import.meta.dirname, '../../package.json'), 'utf8')) as { devDependencies: Record<string, string> }
@@ -221,11 +223,48 @@ describe('the real templates', () => {
     expect(JSON.parse(text(tree, 'tsconfig.json')!).include).toContain('resources/views')
     expect(JSON.parse(text(tree, 'tsconfig.json')!).include).not.toContain('resources')
     expect(text(tree, 'config/http.ts')).not.toContain('redirect_users_to')
-    expect(text(tree, 'tests/Feature/Boot.test.ts')).toContain('toHaveLength(25)')
+    expect(text(tree, 'tests/Feature/Boot.test.ts')).toContain("import providers from '../../bootstrap/providers'")
     expect(text(tree, 'config/logging.ts')).toContain("mail: { driver: 'single', path: join(basePath, 'storage/logs/mail.log'), level }")
     expect(text(tree, '.env.example')).toContain('# MAIL_LOG_CHANNEL=mail')
     // Laravel's line: the browser entries name the tab after the app (Vite expands ${APP_NAME} when it reads .env).
     expect(text(tree, '.env.example')).toMatch(/^VITE_APP_NAME="\$\{APP_NAME\}"$/m)
     expect(text(tree, 'vitest.config.ts')).toContain('plugins: [decorators()]')
+  })
+})
+
+describe('two-factor in the browser kits', () => {
+  const MIGRATION = 'database/migrations/0001_01_01_000003_add_two_factor_columns_to_users_table.ts'
+  const kit = (layers: readonly string[]) => composeKit({ templates, layers: [...layers], catalog, version: '9.9.9' })
+
+  test("the browser kits add two-factor; the API kit and the skeleton don't", () => {
+    const kits: Array<[string, readonly string[]]> = [...Object.entries(KITS), ['skeleton', ['base']]]
+    for (const [name, layers] of kits) {
+      const tree = kit(layers)
+      const browser = layers.includes('web')
+      expect(tree.has(MIGRATION), name).toBe(browser)
+      expect(text(tree, 'config/auth.ts')!.includes("two_factor: { enabled: true, methods: ['app'] }"), name).toBe(browser)
+      expect(text(tree, 'app/Models/User.ts')!.includes('two_factor_secret'), name).toBe(browser)
+      expect(text(tree, 'types/models.d.ts')!.includes('two_factor_secret'), name).toBe(browser)
+    }
+  })
+
+  test("the kits' two-factor migration is what two-factor:install writes", () => {
+    const tree = kit(KITS.react)
+    expect(text(tree, MIGRATION)).toBe(TWO_FACTOR_COLUMNS_MIGRATION)
+    const dir = mkdtempSync(join(tmpdir(), 'oriel-two-factor-'))
+    dirs.push(dir)
+    writeTree(tree, dir)
+    expect(() => installTwoFactorMigration(join(dir, 'database/migrations'))).toThrow('The two-factor migration is there already')
+  })
+
+  test("the web layer's User and config/auth.ts are base's plus the two-factor lines", () => {
+    const base = (path: string) => readFileSync(join(templates, 'base', path), 'utf8')
+    const web = (path: string) => readFileSync(join(templates, 'web', path), 'utf8')
+    expect(web('app/Models/User.ts')).toBe(
+      base('app/Models/User.ts')
+        .replace("hidden: string[] = ['password', 'remember_token']", "hidden: string[] = ['password', 'two_factor_secret', 'two_factor_recovery_codes', 'remember_token']")
+        .replace("password: 'hashed' }", "password: 'hashed', two_factor_confirmed_at: 'datetime' }"),
+    )
+    expect(web('config/auth.ts')).toBe(base('config/auth.ts').replace('  password_timeout: 10800,\n', "  password_timeout: 10800,\n  two_factor: { enabled: true, methods: ['app'] },\n"))
   })
 })

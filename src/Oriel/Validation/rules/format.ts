@@ -6,9 +6,18 @@ import { displayName } from './dependent'
 /** voku/portable-ascii's is_ascii(), which Laravel's ascii rule uses: printable ASCII, tab, line feed, carriage return (and 0x10, 0x13). */
 const ASCII_RE = /^[\x09\x10\x13\x0A\x0D\x20-\x7E]*$/
 const HEX_COLOR_RE = /^#(?:(?:[0-9a-f]{3}){1,2}|(?:[0-9a-f]{4}){1,2})$/i
-const ALPHA_RE = /^[A-Za-z]+$/
-const ALPHA_NUM_RE = /^[A-Za-z0-9]+$/
-const ALPHA_DASH_RE = /^[A-Za-z0-9_-]+$/
+/** Laravel's alpha rules: letters and marks of any script (`\pL\pM`), with numbers (`\pN`), with `_` and `-`. */
+const ALPHA_RE = /^[\p{L}\p{M}]+$/u
+const ALPHA_NUM_RE = /^[\p{L}\p{M}\p{N}]+$/u
+const ALPHA_DASH_RE = /^[\p{L}\p{M}\p{N}_-]+$/u
+/** Their `:ascii` forms. */
+const ASCII_ALPHA_RE = /^[A-Za-z]+$/
+const ASCII_ALPHA_NUM_RE = /^[A-Za-z0-9]+$/
+const ASCII_ALPHA_DASH_RE = /^[A-Za-z0-9_-]+$/
+
+/** A string the rule's pattern matches: its `:ascii` one when that's the parameter. */
+const alphaRule = (unicode: RegExp, ascii: RegExp) => (ctx: RuleContext) =>
+  typeof ctx.value === 'string' && (ctx.parameters[0] === 'ascii' ? ascii : unicode).test(ctx.value)
 
 /**
  * `/^[^\s@]+@[^\s@]+\.[^\s@]+$/`, checked in one pass instead of with that pattern (which backtracks quadratically on
@@ -191,15 +200,9 @@ export const formatRules: Record<string, BuiltinRule> = {
     messageKey: () => 'doesnt_end_with',
     replacements: listed,
   },
-  alpha: { validate: (ctx) => typeof ctx.value === 'string' && ALPHA_RE.test(ctx.value), messageKey: () => 'alpha' },
-  alpha_num: {
-    validate: (ctx) => typeof ctx.value === 'string' && ALPHA_NUM_RE.test(ctx.value),
-    messageKey: () => 'alpha_num',
-  },
-  alpha_dash: {
-    validate: (ctx) => typeof ctx.value === 'string' && ALPHA_DASH_RE.test(ctx.value),
-    messageKey: () => 'alpha_dash',
-  },
+  alpha: { validate: alphaRule(ALPHA_RE, ASCII_ALPHA_RE), messageKey: () => 'alpha' },
+  alpha_num: { validate: alphaRule(ALPHA_NUM_RE, ASCII_ALPHA_NUM_RE), messageKey: () => 'alpha_num' },
+  alpha_dash: { validate: alphaRule(ALPHA_DASH_RE, ASCII_ALPHA_DASH_RE), messageKey: () => 'alpha_dash' },
   lowercase: {
     validate: (ctx) => (typeof ctx.value === 'string' || typeof ctx.value === 'number') && String(ctx.value).toLowerCase() === String(ctx.value),
     messageKey: () => 'lowercase',

@@ -79,7 +79,7 @@ describe('sendNow', () => {
     const transport = new FakeTransport()
     const mailer = new MailerImpl('smtp', transport, from, makeQueuedJob)
     const sent = await mailer.sendNow(new FakeMailable())
-    expect(sent.message).toMatchObject({ from, to: [{ address: 'ann@example.com' }], subject: 'Hi', html: '<p>Hi</p>' })
+    expect(sent?.message).toMatchObject({ from, to: [{ address: 'ann@example.com' }], subject: 'Hi', html: '<p>Hi</p>' })
   })
 
   test('envelope().from wins over the mailer default', async () => {
@@ -91,7 +91,7 @@ describe('sendNow', () => {
       }
     }
     const sent = await mailer.sendNow(new WithFrom())
-    expect(sent.message.from).toEqual({ address: 'other@example.com' })
+    expect(sent?.message.from).toEqual({ address: 'other@example.com' })
   })
 
   test('no recipients at all throws MissingRecipientError', async () => {
@@ -119,8 +119,8 @@ describe('sendNow', () => {
       to: [{ address: 'override@example.com' }],
       cc: [{ address: 'extra-cc@example.com' }],
     })
-    expect(sent.message.to).toEqual([{ address: 'override@example.com' }])
-    expect(sent.message.cc).toEqual([{ address: 'own-cc@example.com' }, { address: 'extra-cc@example.com' }])
+    expect(sent?.message.to).toEqual([{ address: 'override@example.com' }])
+    expect(sent?.message.cc).toEqual([{ address: 'own-cc@example.com' }, { address: 'extra-cc@example.com' }])
   })
 })
 

@@ -5,6 +5,8 @@ interface FieldProps {
   id: string
   label: string
   type: 'text' | 'email' | 'password'
+  /** A code's keyboard on a phone. */
+  inputmode?: 'numeric'
   autocomplete: string
   placeholder?: string
   required?: boolean

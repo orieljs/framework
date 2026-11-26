@@ -8,6 +8,15 @@ export class InvalidSignatureError extends Error {
   override readonly name = 'InvalidSignatureError'
 }
 
+/** A question with no answer to take: secret() with -n/--no-interaction. The kernel prints it and exits 1. */
+export class InputRequiredError extends Error {
+  override readonly name = 'InputRequiredError'
+
+  constructor(readonly question: string) {
+    super(`The "${question}" question needs an answer, which --no-interaction can't give.`)
+  }
+}
+
 export class CommandNotFoundError extends Error {
   constructor(
     message: string,

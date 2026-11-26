@@ -61,6 +61,11 @@ export interface DatabaseConnection {
   rollBack(): Promise<void>
   /** 0 outside a transaction. */
   transactionLevel(): number
+  /**
+   * Runs the callback once the transaction(fn) open here commits (dropped on rollback); at once outside one. `onRollBack`
+   * runs instead if it rolls back.
+   */
+  afterCommit(callback: () => unknown, onRollBack?: () => unknown): Promise<void>
 }
 
 export interface DatabaseManager extends DatabaseConnection {

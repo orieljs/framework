@@ -1,7 +1,7 @@
 # Oriel with Solid
 
 A new [Oriel](https://orieljs.vercel.app) application with the Solid starter kit: sign-up, log-in, email
-verification, password reset, a dashboard and profile, password and appearance settings, in light and dark, as
+verification, password reset, a dashboard and profile, password, two-factor and appearance settings, in light and dark, as
 [Inertia](https://inertiajs.com) pages written in [Solid](https://www.solidjs.com) and rendered on the server.
 
 ## Getting started

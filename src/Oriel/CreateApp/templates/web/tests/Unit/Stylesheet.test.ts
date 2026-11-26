@@ -29,7 +29,7 @@ test('the classes the kits use are all defined', () => {
     'nav-link', 'avatar', 'brand', 'sky', 'sky-header', 'shell', 'sidebar', 'side-nav', 'side-nav-end', 'shell-main', 'topbar',
     'crumbs', 'page', 'menu', 'menu-button', 'menu-panel', 'menu-panel-start', 'menu-who', 'menu-item', 'progress', 'step',
     'step-title', 'step-text', 'check', 'copy', 'copy-label', 'facts', 'healthy', 'section', 'form', 'previews', 'preview',
-    'preview-swatch', 'preview-light', 'preview-dark', 'preview-system',
+    'preview-swatch', 'preview-light', 'preview-dark', 'preview-system', 'qr-code', 'setup-key', 'recovery-codes', 'actions',
   ]
   for (const name of classes) expect(css, `.${name}`).toMatch(new RegExp(`\\.${name}[\\s,:.\\[>{]`))
 })

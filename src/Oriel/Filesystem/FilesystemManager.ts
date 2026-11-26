@@ -8,7 +8,7 @@ import { vercelBlobClient } from './vercelBlobClient'
 import { VercelBlobFilesystem } from './VercelBlobFilesystem'
 
 type DiskConfig = Record<string, unknown>
-type Driver = (config: DiskConfig) => Filesystem
+type Driver = (config: DiskConfig, name: string) => Filesystem
 
 interface FilesystemsConfig {
   default: string
@@ -23,12 +23,16 @@ export class FilesystemManager implements FilesystemManagerToken {
   constructor(private readonly container: Container) {
     this.drivers.set(
       'local',
-      (config) =>
-        new LocalFilesystem({
-          root: String(config.root ?? ''),
-          url: config.url as string | undefined,
-          visibility: config.visibility as 'public' | 'private' | undefined,
-        }),
+      (config, name) =>
+        new LocalFilesystem(
+          {
+            root: String(config.root ?? ''),
+            url: config.url as string | undefined,
+            visibility: config.visibility as 'public' | 'private' | undefined,
+            serve: config.serve === true,
+          },
+          name,
+        ),
     )
     this.drivers.set('s3', (config) => new S3Filesystem(() => this.buildS3Client(config), this.s3Config(config)))
     this.drivers.set('vercel-blob', (config) => {
@@ -78,7 +82,7 @@ export class FilesystemManager implements FilesystemManagerToken {
       const driverName = diskConfig.driver as string | undefined
       const driver = driverName ? this.drivers.get(driverName) : undefined
       if (!driver) throw new UnknownFilesystemDriverError(String(driverName))
-      disk = driver(diskConfig)
+      disk = driver(diskConfig, diskName)
       this.disks.set(diskName, disk)
     }
     return disk

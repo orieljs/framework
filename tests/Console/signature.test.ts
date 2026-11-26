@@ -153,6 +153,14 @@ describe('parseArgv', () => {
     expect(() => parseArgv(['bob', '1', '2', '3', '4'], sig)).not.toThrow()
   })
 
+  test('unknownAsArguments keeps unknown tokens as positionals', () => {
+    const signature = parseSignature('test {args?*} {--filter=}')
+    expect(parseArgv(['--coverage', 'a', '-t', 'x', '--filter=F', '--reporter=dot'], signature, { unknownAsArguments: true })).toEqual({
+      arguments: { args: ['--coverage', 'a', '-t', 'x', '--reporter=dot'] },
+      options: { filter: 'F' },
+    })
+  })
+
   test('an unknown long option throws', () => {
     expect(() => parseArgv(['bob', '--bogus'], sig)).toThrow(InvalidSignatureError)
   })

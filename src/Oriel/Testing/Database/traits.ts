@@ -53,7 +53,11 @@ function connectionsOf(test: DatabaseTest): DatabaseConnection[] {
  */
 async function beginTransactions(test: DatabaseTest, connections: DatabaseConnection[]): Promise<void> {
   const levels = connections.map((connection) => connection.transactionLevel())
-  for (const connection of connections) await connection.beginTransaction()
+  for (const connection of connections) {
+    await connection.beginTransaction()
+    // The test's own transaction holds no afterCommit() callbacks: the app's code runs as it would outside it.
+    ;(connection as { ignoreAfterCommitAtCurrentLevel?(): void }).ignoreAfterCommitAtCurrentLevel?.()
+  }
   test.beforeApplicationDestroyed(async () => {
     for (const [index, connection] of [...connections.entries()].reverse()) await rollBackTo(connection, levels[index] ?? 0)
   })

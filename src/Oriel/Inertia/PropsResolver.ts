@@ -62,7 +62,7 @@ export class PropsResolver {
   #sharedKeys: string[] = []
 
   constructor(
-    request: HttpRequest,
+    private readonly request: HttpRequest,
     component: string,
     private readonly options: PropsResolverOptions = {},
   ) {
@@ -181,6 +181,14 @@ export class PropsResolver {
     return prop.shouldResolveOnce() && !prop.shouldBeRefreshed() && this.#loadedOnce.includes(prop.getKey() ?? path)
   }
 
+  /** A resource's response body, else what toJSON() gives, else the object itself. */
+  #serialize(value: object): unknown {
+    const candidate = value as { toResponseBody?: (request: HttpRequest) => unknown; toJSON?: () => unknown }
+    if (typeof candidate.toResponseBody === 'function') return candidate.toResponseBody(this.request)
+    if (typeof candidate.toJSON === 'function') return candidate.toJSON()
+    return value
+  }
+
   /** Callbacks and prop types run; objects with toJSON() (models, collections, paginators, dates) serialize. */
   async #resolveValue(value: unknown, path: string): Promise<unknown> {
     if (value instanceof ScrollProp) value.configureMergeIntent(this.#mergeIntent)
@@ -190,10 +198,10 @@ export class PropsResolver {
       if (isProp(resolved)) resolved = await resolved.resolve()
       else if (typeof resolved === 'function') resolved = await (resolved as () => unknown)()
       else if (resolved instanceof Promise) resolved = await resolved
-      // Like JSON.stringify: anything with a toJSON() method (models, collections, paginators, dates) serializes.
+      // An API resource arrives as its response body ({ data, links, meta }), as inertia-laravel sends getData().
+      // Then, like JSON.stringify: anything with a toJSON() method (models, collections, paginators, dates) serializes.
       if (!isProp(resolved) && typeof resolved === 'object' && resolved !== null && !Array.isArray(resolved)) {
-        const serializable = resolved as { toJSON?: () => unknown }
-        if (typeof serializable.toJSON === 'function') resolved = serializable.toJSON()
+        resolved = this.#serialize(resolved)
       }
       return resolved
     } catch (error) {
@@ -272,9 +280,7 @@ export class PropsResolver {
       if (current[segment] === undefined || current[segment] === null) return
       if (typeof current[segment] === 'function') current[segment] = await (current[segment] as () => unknown)()
       const value = current[segment]
-      if (typeof value === 'object' && value !== null && !isContainer(value) && typeof (value as { toJSON?: unknown }).toJSON === 'function') {
-        current[segment] = (value as { toJSON(): unknown }).toJSON()
-      }
+      if (typeof value === 'object' && value !== null && !isContainer(value)) current[segment] = this.#serialize(value)
       const walked = current[segment]
       if (typeof walked !== 'object' || walked === null) return
       // Copy every object on the path (keeping its prototype) so setting the dotted key never writes into one the caller owns.

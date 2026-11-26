@@ -48,8 +48,14 @@ export class PostController extends Controller {
 
 The component's name is its path under `resources/js/pages`, without the extension: `Posts/Index` is
 `resources/js/pages/Posts/Index.tsx` (or `.vue`, `.svelte`, `.component.ts`). Models in the props reach the page as
-their JSON, so their `hidden` attributes stay on the server, and the page's prop types leave them out too. A column
-made visible at run time with `makeVisible()` arrives on the page, but isn't in its types.
+their JSON, and with `types/models.d.ts` the page's prop types follow it: a model's columns, its `appends` (typed by
+their accessors) and the relations `with()` or `load()` loaded, under their snake_case keys (`coAuthor` is
+`co_author`; `with('author:id,name')` gives only those columns). A `visible` list narrows them, leaving out a relation
+it doesn't name, and `hidden` leaves out the columns, appends and relations it names, as `toJSON()` does. What
+changes at run time, `makeVisible()` or `append()`, arrives on the page but isn't in its types, and a
+`await post.load('author')` on its own line can't change `post`'s type: pass what `load()` returns. An
+[API resource](eloquent-resources.md) given as a prop arrives as its response body, `{ data }` (with `links` and
+`meta` over a paginator), as inertia-laravel sends it, and is typed from its `toArray()`.
 
 A page with no data of its own needs no controller: `Route.inertia()` routes a URI to it.
 
@@ -457,6 +463,9 @@ Each adapter has Inertia's components and hooks for the props above, under Inert
 | The page's title and meta tags | `Head` (Svelte: `<svelte:head>`) | `<o-head>` |
 
 They work as Inertia's documentation describes, at [inertiajs.com](https://inertiajs.com).
+
+A page can be a [Live](live.md) page instead: [Live in an Inertia app](live.md#live-in-an-inertia-app) gives it its own
+layout and client beside the Inertia pages.
 
 ## Server-side rendering
 

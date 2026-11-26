@@ -25,6 +25,7 @@ export class CallQueuedListener implements Job {
   tries?: number
   backoff?: number | number[]
   timeout?: number
+  afterCommit?: boolean
 
   constructor(
     public readonly listenerClass: string,

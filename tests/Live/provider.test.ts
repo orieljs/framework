@@ -20,7 +20,7 @@ describe('LiveServiceProvider', () => {
     expect(t.app.make(ConfigRepository).get('live')).toEqual({
       class_path: t.app.appPath('Live'),
       layout: 'components.layouts.app',
-      persistent_middleware: ['auth', 'verified', 'guest', 'can'],
+      persistent_middleware: ['auth', 'verified', 'guest', 'can', 'password.confirm'],
     })
   })
 

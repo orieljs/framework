@@ -11,7 +11,7 @@ const defaultSpawner: Spawner = (command, args) =>
   spawn(command, args, { stdio: 'inherit', shell: process.platform === 'win32' })
 
 export class TestCommand extends Command {
-  /** Paths are passed on to vitest; so is everything after `--` (`oriel test -- --coverage`). */
+  /** Paths and options Oriel doesn't know are passed on to vitest (`oriel test --coverage`), as is everything after `--`. */
   override readonly signature = 'test {args?*} {--filter=}'
   override description = 'Run the test suite'
 
@@ -21,6 +21,7 @@ export class TestCommand extends Command {
     private readonly onBun: () => boolean = () => typeof process.versions.bun === 'string',
   ) {
     super()
+    this.ignoreValidationErrors()
   }
 
   override handle(): Promise<number> {

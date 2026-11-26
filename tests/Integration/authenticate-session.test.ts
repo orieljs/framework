@@ -26,7 +26,7 @@ class ChangePassword extends Component {
 /** A settings page that saves the new password on a user it loaded itself, not on request().user(). */
 class ChangePasswordOnAFreshModel extends Component {
   async change() {
-    const id = (await request().user<User>())!.getAuthIdentifier()
+    const id = (await request().user<User>())!.getKey()
     const fresh = await User.find(id)
     await fresh!.update({ password: await Hash.make('a-new-password') })
   }
@@ -39,7 +39,7 @@ class ChangePasswordOnAFreshModel extends Component {
 /** A "last seen" step: saves a column on a user loaded without its password, mid-request. */
 class TouchLastSeen extends Component {
   async touch() {
-    const id = (await request().user<User>())!.getAuthIdentifier()
+    const id = (await request().user<User>())!.getKey()
     const partial = await User.query().select('id', 'remember_token').find(id)
     await partial!.forceFill({ remember_token: 'seen' }).save()
     return (await request().user<User>())!.getAttribute('email')

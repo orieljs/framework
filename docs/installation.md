@@ -10,6 +10,8 @@ migrations, validation, authentication, queues, mail and the scheduler, under La
 pages in React, Vue, Svelte, Solid or Angular, or Live components rendered on the server, and the same app can serve a
 JSON API.
 
+Coming from Laravel? [Oriel for Laravel developers](laravel.md) gathers what is different.
+
 ## Creating an Oriel application
 
 ### Requirements
@@ -142,8 +144,8 @@ restart it.
 > restarted, and it doesn't reload the page again once the new server is up. After `serve --watch` prints
 > "Restarting server...", reload the page once more to see your change.
 
-`oriel serve` listens on `127.0.0.1`, on port 8000 or the one the `PORT` variable names. `--host` and `--port` choose
-others:
+`oriel serve` listens on `127.0.0.1`, or the address the `HOST` variable names, on port 8000 or the one `PORT` names.
+`--host` and `--port` choose others:
 
 ```sh
 node oriel serve --watch --host=0.0.0.0 --port=3000

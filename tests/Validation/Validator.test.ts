@@ -351,3 +351,21 @@ describe('unknown rule name', () => {
     await expect(v.passes()).rejects.toThrow(/not_a_real_rule/)
   })
 })
+
+describe('stopOnFirstFailure() and safe()', () => {
+  test('stopOnFirstFailure() stops at the first failing field; after() still runs', async () => {
+    const v = make({}, { title: 'required', body: 'required' }).stopOnFirstFailure()
+    v.after((validator) => validator.fail('extra', 'After ran.'))
+    expect(await v.fails()).toBe(true)
+    expect(v.errors().toObject()).toEqual({ title: ['The title field is required.'], extra: ['After ran.'] })
+    const all = make({}, { title: 'required', body: 'required' }).stopOnFirstFailure(false)
+    expect(await all.fails()).toBe(true)
+    expect(Object.keys(all.errors().toObject())).toEqual(['title', 'body'])
+  })
+
+  test('safe() gives the validated data as a ValidatedInput, and throws as validated() does', async () => {
+    const safe = await make({ title: 'Hi', extra: 1 }, { title: 'required' }).safe()
+    expect(safe.all()).toEqual({ title: 'Hi' })
+    await expect(make({}, { title: 'required' }).safe()).rejects.toMatchObject({ kind: 'Validation' })
+  })
+})

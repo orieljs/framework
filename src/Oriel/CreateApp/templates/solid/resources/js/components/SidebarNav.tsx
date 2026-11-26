@@ -11,7 +11,7 @@ export default function SidebarNav() {
           <Icon name="dashboard" />
           Dashboard
         </NavLink>
-        <NavLink class="nav-link" href={route('profile.edit')} routes={['profile.edit', 'password.edit', 'appearance.edit']} current="true">
+        <NavLink class="nav-link" href={route('profile.edit')} routes={['profile.edit', 'password.edit', 'two-factor.show', 'appearance.edit']} current="true">
           <Icon name="settings" />
           Settings
         </NavLink>

@@ -385,22 +385,9 @@ export class {{ class }} {
 }
 `
 
+/** Laravel's policy.plain.stub: no methods, so a discovered policy allows nothing until you write them. */
 export const POLICY_STUB = `export class {{ class }} {
-  view(_user: unknown, _model: unknown): boolean {
-    return true
-  }
-
-  create(_user: unknown): boolean {
-    return true
-  }
-
-  update(_user: unknown, _model: unknown): boolean {
-    return true
-  }
-
-  delete(_user: unknown, _model: unknown): boolean {
-    return true
-  }
+  //
 }
 `
 
@@ -465,20 +452,24 @@ export class {{ class }} implements CastsAttributes {
 }
 `
 
-export const RESOURCE_STUB = `export class {{ class }} {
-  constructor(private readonly resource: unknown) {}
+export const RESOURCE_STUB = `import { JsonResource } from '@orieljs/framework'
+import type { HttpRequest } from '@orieljs/framework/contracts'
 
-  toArray(): Record<string, unknown> {
-    return { ...(this.resource as Record<string, unknown>) }
+export class {{ class }} extends JsonResource {
+  /** Transform the resource into an array. */
+  override toArray(request: HttpRequest) {
+    return super.toArray(request)
   }
 }
 `
 
-export const RESOURCE_COLLECTION_STUB = `export class {{ class }} {
-  constructor(private readonly resource: unknown[]) {}
+export const RESOURCE_COLLECTION_STUB = `import { ResourceCollection } from '@orieljs/framework'
+import type { HttpRequest } from '@orieljs/framework/contracts'
 
-  toArray(): unknown[] {
-    return this.resource
+export class {{ class }} extends ResourceCollection {
+  /** Transform the resource collection into an array. */
+  override toArray(request: HttpRequest) {
+    return super.toArray(request)
   }
 }
 `

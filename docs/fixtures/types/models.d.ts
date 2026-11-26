@@ -11,6 +11,7 @@ declare module '../app/Models/Comment' {
       created_at: Date | null
       updated_at: Date | null
     }
+    $self?: Comment
     id: number
     post_id: number
     body: string
@@ -38,6 +39,7 @@ declare module '../app/Models/Flight' {
       created_at: Date | null
       updated_at: Date | null
     }
+    $self?: Flight
     id: number
     name: string
     number: string
@@ -65,6 +67,7 @@ declare module '../app/Models/Image' {
       created_at: Date | null
       updated_at: Date | null
     }
+    $self?: Image
     id: number
     url: string
     imageable_type: string
@@ -85,6 +88,7 @@ declare module '../app/Models/Order' {
       created_at: Date | null
       updated_at: Date | null
     }
+    $self?: Order
     id: number
     user_id: number
     name: string
@@ -104,6 +108,7 @@ declare module '../app/Models/Phone' {
       created_at: Date | null
       updated_at: Date | null
     }
+    $self?: Phone
     id: number
     user_id: number
     number: string
@@ -122,6 +127,7 @@ declare module '../app/Models/Podcast' {
       created_at: Date | null
       updated_at: Date | null
     }
+    $self?: Podcast
     id: number
     title: string
     audio_path: string
@@ -143,6 +149,7 @@ declare module '../app/Models/Post' {
       created_at: Date | null
       updated_at: Date | null
     }
+    $self?: Post
     id: number
     author_id: number
     title: string
@@ -165,6 +172,7 @@ declare module '../app/Models/Role' {
       created_at: Date | null
       updated_at: Date | null
     }
+    $self?: Role
     id: number
     name: string
     created_at: Date | null
@@ -183,7 +191,10 @@ declare module '../app/Models/User' {
       remember_token: string | null
       created_at: Date | null
       updated_at: Date | null
+      phone: string | null
+      token: string | null
     }
+    $self?: User
     id: number
     name: string
     email: string
@@ -192,6 +203,8 @@ declare module '../app/Models/User' {
     remember_token: string | null
     created_at: Date | null
     updated_at: Date | null
+    phone: string | null
+    token: string | null
   }
 }
 

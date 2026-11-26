@@ -147,6 +147,23 @@ export class Project extends Model {
 
 The keys are `project_id` on `environments` and `environment_id` on `deployments`; the next arguments name others.
 
+The models may share a table. A user's followings reach users through a `follows` table, a person's grandchildren reach
+people through people, and `has()`, `withCount()` and eager loads read each table a query names twice under an alias of
+its own:
+
+```ts title="app/Models/Person.ts"
+import { Model } from '@orieljs/framework'
+
+export class Person extends Model {
+  /** The children of this person's children. */
+  grandchildren() {
+    return this.hasManyThrough(Person, Person, 'parent_id', 'parent_id')
+  }
+}
+```
+
+Laravel doesn't alias a through table that is the related one, so this grandchildren relation is Oriel's own.
+
 ## Many to many relationships
 
 A user has many roles, and a role belongs to many users. The two tables meet in a third, the pivot table, named after
@@ -404,6 +421,13 @@ for (const post of posts) {
 }
 ```
 
+With `types/models.d.ts` (see [Inspecting models](eloquent.md#inspecting-models)), relation names are checked:
+`with()`, `load()`, `loadMissing()`, `has()`, `whereHas()` and their kin take a relation of the model, or a path such as
+`'comments.author'` (each segment a relation of the model before it, three deep), and `withCount()` and the other
+aggregates a relation, optionally `'comments as approved_count'`. A name that is a typo, an accessor or one of
+`Model`'s methods is a type error; a name held in a `string` is accepted, as every name is on a model without generated
+types.
+
 #### Eager loading multiple relationships
 
 ```ts
@@ -447,8 +471,8 @@ const posts = await Post.with({ comments: (query) => query.where('body', 'like',
 ```
 
 A `limit()` or `offset()` there applies to each model, as in Laravel 11: each post below gets its own three latest
-comments. It works for `hasOne`, `hasMany`, their morph forms and `belongsToMany`, with the window functions of SQLite
-3.25+, MySQL 8 and PostgreSQL.
+comments. It works for `hasOne`, `hasMany`, their morph forms, `belongsToMany` and `hasManyThrough`, with the window
+functions of SQLite 3.25+, MySQL 8 and PostgreSQL.
 
 ```ts
 const posts = await Post.with({ comments: (query) => query.latest().limit(3) }).get()
@@ -490,7 +514,8 @@ await post.comments().saveMany([Comment.make({ body: 'Another new comment.' }), 
 
 ### The `create` method
 
-`create()` makes the related model with the foreign key set and saves it, and `createMany()` makes several:
+`create()` makes the related model with the foreign key set and saves it, and `createMany()` makes several, returned
+in an Eloquent collection:
 
 ```ts
 const post = await Post.findOrFail(1)

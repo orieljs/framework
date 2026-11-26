@@ -8,6 +8,6 @@ import type { RecipientOverrides } from './Mailer'
  * immediately, through the mailer the job names and with the recipients PendingMail gave.
  */
 export interface QueuedMailSender {
-  sendNow(mailerName: string | undefined, mailable: Mailable, overrides?: RecipientOverrides): Promise<SentMessage>
+  sendNow(mailerName: string | undefined, mailable: Mailable, overrides?: RecipientOverrides): Promise<SentMessage | undefined>
 }
 export const QueuedMailSender = token<QueuedMailSender>('Mail.QueuedMailSender')

@@ -1,5 +1,5 @@
 import type { NumericValue, Rules } from '@orieljs/contracts'
-import { FormRequest } from '@orieljs/validation'
+import { FormRequest, ValidationFactoryImpl } from '@orieljs/validation'
 import { expectTypeOf, test } from 'vitest'
 
 class StorePostRequest extends FormRequest {
@@ -57,4 +57,14 @@ test('an async rules() types the data the same way', () => {
     }
   }
   expectTypeOf(ProfileUpdateRequest.validate()).resolves.toEqualTypeOf<{ name: string; email: string }>()
+})
+
+test("safe()'s only() and except() are typed from the rules", async () => {
+  const validator = new ValidationFactoryImpl().make({}, { title: 'required|string', views: 'required|integer' } as const)
+  const safe = await validator.safe()
+  expectTypeOf(safe.only('title')).toEqualTypeOf<{ title: string }>()
+  expectTypeOf(safe.except('title')).toEqualTypeOf<{ views: NumericValue }>()
+  expectTypeOf(safe.all()).toEqualTypeOf<{ title: string; views: NumericValue }>()
+  // @ts-expect-error: not one of the validated keys
+  safe.only('nope')
 })

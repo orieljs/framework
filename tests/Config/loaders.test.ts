@@ -32,6 +32,27 @@ test('APP_ENV selects .env.<env> instead of .env', () => {
   expect(process.env.DB_CONNECTION).toBeUndefined()
 })
 
+test('--env=staging loads .env.staging and sets APP_ENV', () => {
+  expect(loadEnvironment(fixture, ['migrate', '--env=staging'])).toBe(join(fixture, '.env.staging'))
+  expect([process.env.APP_ENV, process.env.APP_NAME]).toEqual(['staging', 'Oriel Staging'])
+  delete process.env.APP_ENV
+  delete process.env.APP_NAME
+  expect(loadEnvironment(fixture, ['--env', 'staging', 'migrate'])).toBe(join(fixture, '.env.staging'))
+})
+
+test('--env wins over APP_ENV, and is ignored after --', () => {
+  process.env.APP_ENV = 'production'
+  expect(loadEnvironment(fixture, ['migrate', '--env=staging'])).toBe(join(fixture, '.env.staging'))
+  expect(process.env.APP_ENV).toBe('staging')
+  delete process.env.APP_ENV
+  expect(loadEnvironment(fixture, ['test', '--', '--env=staging'])).toBe(join(fixture, '.env'))
+})
+
+test('--env naming a missing file loads .env', () => {
+  expect(loadEnvironment(fixture, ['migrate', '--env=nowhere'])).toBe(join(fixture, '.env'))
+  expect([process.env.APP_ENV, process.env.APP_NAME]).toEqual(['nowhere', 'Oriel Fixture #1'])
+})
+
 test('a missing .env is not an error', () => {
   const dir = mkdtempSync(join(tmpdir(), 'oriel-'))
   dirs.push(dir)

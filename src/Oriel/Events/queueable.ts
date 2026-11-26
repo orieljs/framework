@@ -4,7 +4,9 @@ import type { Class } from '@orieljs/contracts'
 const SHOULD_QUEUE = Symbol.for('oriel:bus.shouldQueue')
 
 const QUEUE_OPTION_KEYS = ['connection', 'queue', 'delay', 'tries', 'backoff', 'timeout'] as const
-type QueueOptionKey = (typeof QUEUE_OPTION_KEYS)[number]
+/** Copied onto the queued job too, without making a listener queued on their own. */
+const COPIED_OPTION_KEYS = [...QUEUE_OPTION_KEYS, 'afterCommit'] as const
+type CopiedOptionKey = (typeof COPIED_OPTION_KEYS)[number]
 
 /**
  * Whether a listener opts into queueing, like the Queue/Bus protocol's own `isQueueable(job)`: ShouldQueue's
@@ -38,13 +40,14 @@ const isNumberOrNumberArray = (value: unknown): value is number | number[] =>
   isNumber(value) || (Array.isArray(value) && value.every(isNumber))
 
 /** Each option key's expected shape, so a method's return value (or a mistyped field) never reaches the job untyped. */
-const VALIDATORS: Record<QueueOptionKey, (value: unknown) => boolean> = {
+const VALIDATORS: Record<CopiedOptionKey, (value: unknown) => boolean> = {
   connection: isString,
   queue: isString,
   delay: isNumber,
   tries: isNumber,
   timeout: isNumber,
   backoff: isNumberOrNumberArray,
+  afterCommit: (value) => typeof value === 'boolean',
 }
 
 /**
@@ -53,11 +56,11 @@ const VALIDATORS: Record<QueueOptionKey, (value: unknown) => boolean> = {
  * instance, or on the class for a static) before use, never copied as-is, since Bus's serializer rejects functions.
  * Anything that isn't the expected type for its key (after resolving a method) is dropped rather than forwarded.
  */
-export function queueOptionsOf(cls: Class<unknown>, instance: object): Partial<Record<QueueOptionKey, unknown>> {
+export function queueOptionsOf(cls: Class<unknown>, instance: object): Partial<Record<CopiedOptionKey, unknown>> {
   const statics = cls as unknown as Record<string, unknown>
   const members = instance as Record<string, unknown>
-  const options: Partial<Record<QueueOptionKey, unknown>> = {}
-  for (const key of QUEUE_OPTION_KEYS) {
+  const options: Partial<Record<CopiedOptionKey, unknown>> = {}
+  for (const key of COPIED_OPTION_KEYS) {
     let value: unknown
     let onInstance = true
     if (members[key] !== undefined) value = members[key]

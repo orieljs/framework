@@ -1,4 +1,9 @@
 import { Collection } from '@orieljs/collections'
+import type { EloquentCollection } from '../Eloquent/Collection'
+import type { Model } from '../Eloquent/Model'
+
+/** What a paginator's getCollection() holds: the models' Eloquent collection, else a Collection. */
+export type PageCollection<T> = [T] extends [Model] ? EloquentCollection<T> : Collection<T>
 
 export interface PaginatorOptions {
   /** The base URL of the page links (default: the current request's URL, or '/'). */
@@ -24,6 +29,10 @@ export function buildQuery(values: Record<string, unknown>, prefix?: string): st
   }
   return parts.join('&')
 }
+
+/** Models, as far as a paginator can tell without importing Model (Eloquent imports the paginators). */
+const isModelLike = (value: unknown): boolean =>
+  typeof value === 'object' && value !== null && typeof (value as { getKey?: unknown }).getKey === 'function' && typeof (value as { getAttributes?: unknown }).getAttributes === 'function'
 
 const isArrayable = (value: unknown): value is { toArray(): unknown } =>
   typeof value === 'object' && value !== null && typeof (value as { toArray?: unknown }).toArray === 'function'
@@ -70,7 +79,8 @@ export abstract class AbstractPaginator<T> implements Iterable<T> {
     options: PaginatorOptions,
     currentPage?: number,
   ) {
-    this.collection = new Collection(items)
+    // An Eloquent query hands over its models' collection, kept as it is (slice() and reverse() keep its class).
+    this.collection = items instanceof Collection ? (items as Collection<T>) : new Collection(items)
     const path = options.path ?? AbstractPaginator.resolveCurrentPath()
     this.pathValue = path !== '/' ? path.replace(/\/+$/, '') : path
     this.queryValues = { ...(options.query ?? {}) }
@@ -162,8 +172,9 @@ export abstract class AbstractPaginator<T> implements Iterable<T> {
     return this.collection.all()
   }
 
-  getCollection(): Collection<T> {
-    return this.collection
+  /** The items on this page: an Eloquent query's in its models' Eloquent collection, as Laravel's. */
+  getCollection(): PageCollection<T> {
+    return this.collection as PageCollection<T>
   }
 
   setCollection(items: Collection<T>): this {
@@ -176,7 +187,10 @@ export abstract class AbstractPaginator<T> implements Iterable<T> {
    * `posts.through((post) => ({ id: post.id }))`. Each paginator narrows the return type to its own class.
    */
   through<U>(callback: (item: T, index: number) => U): AbstractPaginator<U> {
-    this.collection = this.collection.map(callback) as unknown as Collection<T>
+    // As Laravel's Eloquent map(): models stay in their Eloquent collection, anything else goes in a plain one.
+    const mapped = this.collection.all().map(callback)
+    const eloquent = typeof (this.collection as { modelKeys?: unknown }).modelKeys === 'function' && mapped.every(isModelLike)
+    this.collection = (eloquent ? new (this.collection.constructor as new (items: U[]) => Collection<U>)(mapped) : new Collection(mapped)) as unknown as Collection<T>
     return this as unknown as AbstractPaginator<U>
   }
 

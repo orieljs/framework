@@ -1,4 +1,4 @@
-import { Redis } from 'ioredis'
+import type { Redis } from 'ioredis'
 import {
   ConfigRepository,
   CookieJar,
@@ -8,6 +8,7 @@ import {
   type Container,
   type SessionHandler,
 } from '@orieljs/contracts'
+import { importOptional } from '@orieljs/support'
 import { ArraySessionHandler } from './handlers/ArraySessionHandler'
 import { CookieSessionHandler } from './handlers/CookieSessionHandler'
 import { DatabaseSessionHandler } from './handlers/DatabaseSessionHandler'
@@ -49,8 +50,13 @@ export interface RedisConnectionConfig {
   lazyConnect?: boolean
 }
 
-/** An ioredis client from a `database.redis.<name>` entry: its url, else host/port/password/db, else localhost. */
-export function makeRedisClient(config: RedisConnectionConfig = {}): Redis {
+/**
+ * An ioredis client from a `database.redis.<name>` entry: its url, else host/port/password/db, else localhost. ioredis
+ * is an optional package, imported here, when the redis driver first reads a session: without it, this throws
+ * MissingPackageError.
+ */
+export async function makeRedisClient(config: RedisConnectionConfig = {}): Promise<Redis> {
+  const { Redis } = await importOptional('ioredis', 'The redis session driver', () => import('ioredis'))
   const options: Record<string, unknown> = {}
   for (const key of ['host', 'port', 'password', 'username', 'db', 'lazyConnect'] as const) if (config[key] !== undefined) options[key] = config[key]
   return typeof config.url === 'string' && config.url !== '' ? new Redis(config.url, options) : new Redis(options)
@@ -63,7 +69,7 @@ export function makeRedisClient(config: RedisConnectionConfig = {}): Redis {
 export class SessionManager {
   readonly #custom = new Map<string, SessionHandlerFactory>()
   readonly #shared = new Map<string, SessionHandler>()
-  #redis: Redis | undefined
+  #redis: Promise<Redis> | undefined
 
   constructor(private readonly app: Container) {}
 
@@ -100,7 +106,7 @@ export class SessionManager {
       case 'file':
         return this.#share('file', () => new FileSessionHandler(config.files ?? 'storage/framework/sessions', lifetime))
       case 'redis':
-        return this.#share('redis', () => new RedisSessionHandler(this.redis(), lifetime))
+        return this.#share('redis', () => new RedisSessionHandler(() => this.redis(), lifetime))
       case 'database':
         return new DatabaseSessionHandler(
           () => container.make(DatabaseManager).connection(config.connection ?? undefined),
@@ -122,8 +128,11 @@ export class SessionManager {
     }
   }
 
-  /** The redis client for config('session.connection') (an entry of config('database.redis'), default 'default'). */
-  redis(): Redis {
+  /**
+   * The redis client for config('session.connection') (an entry of config('database.redis'), default 'default'), made
+   * the first time it's asked for.
+   */
+  redis(): Promise<Redis> {
     if (this.#redis === undefined) {
       const name = this.getSessionConfig().connection ?? 'default'
       this.#redis = makeRedisClient(this.app.make(ConfigRepository).get<RedisConnectionConfig>(`database.redis.${name}`, {}))
@@ -133,8 +142,9 @@ export class SessionManager {
 
   /** Closes the redis connection, if one was opened. */
   async disconnect(): Promise<void> {
-    await this.#redis?.quit()
+    const pending = this.#redis
     this.#redis = undefined
+    await (await pending?.catch(() => undefined))?.quit()
   }
 
   #share(driver: string, make: () => SessionHandler): SessionHandler {

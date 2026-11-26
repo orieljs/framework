@@ -111,11 +111,14 @@ export async function writeResponse(res: ServerResponse, response: Response): Pr
 /**
  * A node:http request listener for the app: a public file when one matches, else the app's answer, then the
  * terminable middleware. `serve` uses it, and so does any host that hands Oriel Node's request and response (Vercel's
- * functions). `fallbackHost` is the Host used when a request has none.
+ * functions). `fallbackHost` is the Host used when a request has none. `waitUntil` gives, per request, a host's way
+ * to keep work alive after the response (Vercel's `waitUntil()`): the terminate work (terminable middleware,
+ * `dispatchAfterResponse()` jobs) goes to it, and the handler resolves once the response is written. Without one,
+ * the handler waits for that work.
  */
 export function nodeRequestHandler(
   app: Application,
-  options: { publicPath?: string; fallbackHost: string },
+  options: { publicPath?: string; fallbackHost: string; waitUntil?: () => ((work: Promise<unknown>) => void) | undefined },
 ): (req: IncomingMessage, res: ServerResponse) => Promise<void> {
   return async (req, res) => {
     let request: Request
@@ -134,8 +137,22 @@ export function nodeRequestHandler(
       // The client went away mid-response.
       res.destroy()
     }
-    await terminateRequest(app, request, response)
+    const waitUntil = options.waitUntil?.()
+    // terminateRequest() logs what fails in it, so the work handed over never rejects.
+    if (waitUntil !== undefined) waitUntil(terminateRequest(app, request, response))
+    else await terminateRequest(app, request, response)
   }
+}
+
+/**
+ * node:http's timeouts in ms: keep-alive as given, the headers one second past it (so a reused connection's next
+ * request isn't cut while its headers arrive), never past a non-zero request timeout.
+ */
+export function nodeTimeouts(options: ResolvedServeOptions): { keepAliveTimeout: number; headersTimeout: number; requestTimeout: number } {
+  const keepAliveTimeout = options.keepAliveTimeout * 1000
+  const requestTimeout = options.requestTimeout * 1000
+  const headersTimeout = requestTimeout > 0 ? Math.min(keepAliveTimeout + 1000, requestTimeout) : keepAliveTimeout + 1000
+  return { keepAliveTimeout, headersTimeout, requestTimeout }
 }
 
 export async function serveNode(app: Application, options: ResolvedServeOptions): Promise<RunningServer> {
@@ -143,7 +160,7 @@ export async function serveNode(app: Application, options: ResolvedServeOptions)
     ...(options.publicPath !== undefined && { publicPath: options.publicPath }),
     fallbackHost: `${displayHost(options.hostname)}:${options.port}`,
   })
-  const server = createServer((req, res) => void handle(req, res))
+  const server = createServer(nodeTimeouts(options), (req, res) => void handle(req, res))
 
   await new Promise<void>((resolve, reject) => {
     server.once('error', reject)

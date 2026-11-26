@@ -400,7 +400,21 @@ with `EncryptCookies.except('appearance')` in `bootstrap/app.ts` to read it as i
 Two global middleware tidy the input of every request before your code sees it, as in Laravel: `TrimStrings` trims
 every text value, except the `password`, `password_confirmation` and `current_password` fields, and
 `ConvertEmptyStringsToNull` turns empty text into `null`. They apply to the query string and to the body, JSON
-included. They always run: Laravel's switches to turn them off, for every request or some, aren't in Oriel.
+included.
+
+To leave some fields as sent, or some requests, list them in `bootstrap/app.ts`. A string is a field (dotted for nested
+input) and a callback leaves the whole request untouched when it returns `true`:
+
+```ts
+Application.configure({ basePath: '.' }).withMiddleware((middleware) => {
+  middleware.trimStrings({ except: ['secret', (request) => request.is('admin/*')] })
+  middleware.convertEmptyStringsToNull({ except: [(request) => request.is('admin/*')] })
+})
+```
+
+`TrimStrings.skipWhen(callback)` and `ConvertEmptyStringsToNull.skipWhen(callback)` do the same for every app in the
+process, until `flushState()`. To turn one off for every request, take it out of the global list:
+`middleware.remove(TrimStrings)`.
 
 ## Files
 
@@ -487,7 +501,9 @@ Oriel reads a JSON, URL-encoded or multipart body into memory before your code r
 `Content-Length` header gives the size, the body isn't read at all. The limit is the same for every route.
 
 A JSON body can also nest objects and arrays only so deep: past `http.max_json_depth`, 512 levels unless you change
-it, the request gets a 400 ("The request body is nested too deeply.").
+it, the request gets a 400 ("The request body is nested too deeply."). A form field or query key may have 64 levels
+of brackets, as in PHP: `a[b][c]` has two. One with more gets a 400 ("The request input is nested too deeply."), which
+no setting changes.
 
 Raise them in `config/http.ts`, where `max_body_size` is a number of bytes, and `null` turns either limit off:
 
@@ -530,4 +546,27 @@ browser asked for. The list may also be a comma-separated string, so it can come
 When you can't know your load balancers' addresses, as with many cloud providers, trust them all with `'*'`. Do it
 only when nothing can reach your app except through them: any client could then set the `X-Forwarded-*` headers.
 
-Laravel's trusted hosts (`trustHosts()`) aren't in Oriel: let your web server or load balancer refuse unknown hosts.
+## Configuring trusted hosts
+
+Your app answers a request whatever its `Host` header says, so links it builds from the request, such as a password
+reset link, could point to another site. To answer only your own hosts, turn on `TrustHosts` in `bootstrap/app.ts`, as
+in Laravel:
+
+```ts
+Application.configure({ basePath: '.' }).withMiddleware((middleware) => {
+  middleware.trustHosts()
+})
+```
+
+It then answers only `APP_URL`'s host and its subdomains; another host gets a 404, "Bad hostname provided.". List
+more hosts, or patterns, with `at`, and leave `APP_URL`'s out with `subdomains: false`:
+
+```ts
+Application.configure({ basePath: '.' }).withMiddleware((middleware) => {
+  middleware.trustHosts({ at: ['shop.example.com', /^preview-\d+\.example\.net$/], subdomains: false })
+})
+```
+
+A host name in `at` matches as a whole, in any case, and `at` may be a function that returns the list. The host checked
+is the one from `X-Forwarded-Host` when a [trusted proxy](#configuring-trusted-proxies) sends it. It checks nothing in
+the `local` environment or while your tests run.

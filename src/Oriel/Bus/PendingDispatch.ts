@@ -41,6 +41,19 @@ export class PendingDispatch implements PromiseLike<unknown> {
     return this.set(() => (this.chained = [...this.chained, ...jobs]))
   }
 
+  /**
+   * Inside a database transaction, push it only once the transaction commits (dropped if it rolls back), whatever the
+   * connection's `after_commit` says.
+   */
+  afterCommit(): this {
+    return this.set(() => this.job && (this.job.afterCommit = true))
+  }
+
+  /** Push it at once, even inside a transaction on an `after_commit` connection. */
+  beforeCommit(): this {
+    return this.set(() => this.job && (this.job.afterCommit = false))
+  }
+
   /** Run it after the response is sent instead (sync). */
   afterResponse(): this {
     return this.set(() => (this.deferred = true))

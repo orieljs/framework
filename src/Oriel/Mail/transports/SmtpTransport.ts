@@ -1,5 +1,5 @@
-import nodemailer from 'nodemailer'
 import type { MailTransport, OutgoingMessage, SentMessage } from '@orieljs/contracts'
+import { importOptional } from '@orieljs/support'
 import { formatAddress } from '../address'
 
 export interface SmtpConfig {
@@ -15,7 +15,7 @@ export interface MailTransporter {
   sendMail(options: Record<string, unknown>): Promise<{ messageId: string }>
 }
 
-export type TransporterFactory = (config: SmtpConfig) => MailTransporter
+export type TransporterFactory = (config: SmtpConfig) => MailTransporter | Promise<MailTransporter>
 
 /** @internal What the default factory gives nodemailer.createTransport for `config`. */
 export function smtpOptions(config: SmtpConfig): Record<string, unknown> {
@@ -30,17 +30,27 @@ export function smtpOptions(config: SmtpConfig): Record<string, unknown> {
   }
 }
 
-const defaultFactory: TransporterFactory = (config) => nodemailer.createTransport(smtpOptions(config))
+/** nodemailer's SMTP transporter. nodemailer is an optional package: without it, this throws MissingPackageError. */
+const defaultFactory: TransporterFactory = async (config) => {
+  const { default: nodemailer } = await importOptional('nodemailer', 'The smtp mailer', () => import('nodemailer'))
+  return nodemailer.createTransport(smtpOptions(config))
+}
 
+/** Sends through SMTP. The transporter is made at the first send(), so nodemailer is only imported when mail goes out. */
 export class SmtpTransport implements MailTransport {
-  private readonly transporter: MailTransporter
+  #transporter: Promise<MailTransporter> | undefined
 
-  constructor(config: SmtpConfig, factory: TransporterFactory = defaultFactory) {
-    this.transporter = factory(config)
+  constructor(
+    private readonly config: SmtpConfig,
+    private readonly factory: TransporterFactory = defaultFactory,
+  ) {}
+
+  private transporter(): Promise<MailTransporter> {
+    return (this.#transporter ??= Promise.resolve().then(() => this.factory(this.config)))
   }
 
   async send(message: OutgoingMessage): Promise<SentMessage> {
-    const info = await this.transporter.sendMail({
+    const info = await (await this.transporter()).sendMail({
       from: formatAddress(message.from),
       to: message.to.map(formatAddress),
       cc: message.cc.length > 0 ? message.cc.map(formatAddress) : undefined,

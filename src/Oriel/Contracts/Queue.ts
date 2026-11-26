@@ -17,6 +17,11 @@ export interface ShouldQueue {
   /** Seconds. */
   timeout?: number
   /**
+   * Dispatched inside a database transaction, it's pushed only once the transaction commits, and dropped if it rolls
+   * back; false pushes it at once. Unset, the connection's `after_commit` decides.
+   */
+  afterCommit?: boolean
+  /**
    * Laravel's ShouldBeUnique: while a job with this id is pending, another one is dropped. A queued listener's
    * receives the event (Laravel 13); a number is used as its string.
    */
@@ -71,9 +76,26 @@ export interface Queue {
   clear(queue?: string): Promise<number>
 }
 
+/** What Queue.before() and after() callbacks receive: Laravel's JobProcessing and JobProcessed events. */
+export interface QueueJobEvent {
+  readonly connectionName: string
+  readonly job: QueueJob
+}
+
+/** What Queue.failing() callbacks receive: Laravel's JobFailed event. */
+export interface QueueJobFailedEvent extends QueueJobEvent {
+  readonly exception: unknown
+}
+
 export interface QueueManager extends Queue {
   connection(name?: string): Queue
   extend(driver: string, factory: (config: Record<string, unknown>) => Queue): void
+  /** Laravel's Queue::before(): listens for JobProcessing, before each job runs. */
+  before(callback: (event: QueueJobEvent) => unknown): void
+  /** Laravel's Queue::after(): listens for JobProcessed, after each job that ran. */
+  after(callback: (event: QueueJobEvent) => unknown): void
+  /** Laravel's Queue::failing(): listens for JobFailed, when a job has failed for good. */
+  failing(callback: (event: QueueJobFailedEvent) => unknown): void
 }
 export const QueueManager = token<QueueManager>('Queue.Manager')
 

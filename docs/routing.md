@@ -707,10 +707,62 @@ a 404.
 
 ## Rate limiting
 
+### Defining rate limiters
+
+A named rate limiter says how often a request may reach the routes that use it. Define one with `RateLimiter.for()`,
+in a service provider's `boot()`, as in Laravel. Its function gets the request and returns a `Limit`:
+
+```ts title="app/Providers/AppServiceProvider.ts"
+import { Limit, RateLimiter, ServiceProvider } from '@orieljs/framework'
+import type { User } from '../Models/User'
+
+export class AppServiceProvider extends ServiceProvider {
+  override boot(): void {
+    RateLimiter.for('api', async (request) => {
+      const user = await request.user<User>()
+
+      return Limit.perMinute(60).by(user?.id ?? request.ip())
+    })
+  }
+}
+```
+
+`Limit.perSecond()`, `perMinute()`, `perHour()` and `perDay()` take the number of requests, and a number of seconds,
+minutes, hours or days for the window (1 unless you give it); `Limit.perMinutes(5, 100)` allows 100 every five
+minutes. `by()` names what is counted, such as the user or the IP address. A limit without `by()` is one count for
+every client. `Limit.none()` doesn't limit at all, for a user who shouldn't be:
+
+```ts
+declare const isVip: (request: unknown) => Promise<boolean>
+// ---cut---
+RateLimiter.for('uploads', async (request) =>
+  (await isVip(request)) ? Limit.none() : Limit.perMinute(100).by(request.ip()),
+)
+```
+
+The function may return several limits, each counted on its own: past any of them, the request is refused.
+
+```ts
+RateLimiter.for('login', (request) => [Limit.perMinute(500), Limit.perMinute(3).by(String(request.input('email')))])
+```
+
+Oriel defines no limiter of its own, not even `api`: `throttle:<name>` with a name nothing defined is an error,
+"Rate limiter [api] is not defined.".
+
 ### Attaching rate limiters to routes
 
-The `throttle` middleware limits how often a client may call a route. Its parameters are the number of requests and
-the window in minutes:
+Attach a named limiter with `throttle:<name>`:
+
+```ts
+declare const handler: () => string
+// ---cut---
+Route.middleware('throttle:uploads').group(() => {
+  Route.post('/audio', handler)
+  Route.post('/video', handler)
+})
+```
+
+Or give `throttle` its numbers, the number of requests and the window in minutes:
 
 ```ts
 declare const handler: () => string
@@ -726,11 +778,9 @@ cache's default store, or in the store that a `limiter` key in `config/cache.ts`
 `X-RateLimit-Limit` and `X-RateLimit-Remaining` headers. Past the limit, the route answers 429 ("Too Many Attempts.")
 with `Retry-After`, the seconds to wait, and `X-RateLimit-Reset`, the Unix time the window ends.
 
-Every route behind `throttle` adds to the same count for a client, whatever its numbers. To count a group of routes
-on its own, give `throttle` a third parameter, a prefix for its key: `throttle:10,1,uploads`.
-
-> [!WARNING]
-> Laravel's named rate limiters (`RateLimiter::for()`) aren't in Oriel: give `throttle` its numbers directly.
+Every route behind `throttle` with numbers adds to the same count for a client, whatever its numbers. To count a
+group of routes on its own, give `throttle` a third parameter, a prefix for its key: `throttle:10,1,uploads`. A named
+limiter's counts are its own: two limiters never share one, even with the same `by()`.
 
 ## Form method spoofing
 
@@ -769,3 +819,31 @@ const parameters = request().route() // every parameter, by name
 
 `Route.has('login')` tells you whether a route of that name exists, as a new app's welcome page does to show its login
 link.
+
+## Cross-origin resource sharing (CORS)
+
+Oriel answers CORS `OPTIONS` requests with the values you configure, as Laravel does. The `HandleCors` middleware,
+in the global list, answers a browser's preflight request at once, and adds the CORS headers to every other response
+on the paths it covers, errors included.
+
+By default it covers `api/*`: any origin may call your API routes, with any method and header, but without cookies or
+other credentials. To change that, publish the configuration with `node oriel install:api`, which writes
+`config/cors.ts` (or create the file yourself):
+
+```ts title="config/cors.ts"
+export default {
+  paths: ['api/*'],
+  allowed_methods: ['*'],
+  allowed_origins: ['https://app.example.com', '*.example.org'],
+  allowed_origins_patterns: [],
+  allowed_headers: ['*'],
+  exposed_headers: [],
+  max_age: 0,
+  supports_credentials: false,
+}
+```
+
+`paths` are patterns as `request().is()` takes them. A `*` in an origin is a wildcard, and
+`allowed_origins_patterns` takes regular expressions. With `supports_credentials`, the response names the caller's
+origin instead of `*` and allows credentials, so list your origins. `paths: []`, or
+`middleware.remove(HandleCors)` in `bootstrap/app.ts`, turns it off.

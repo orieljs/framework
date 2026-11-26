@@ -2,7 +2,7 @@ import { CurrentRoute, type Container, type HttpRequest, type Middleware, type M
 import { LiveError } from './errors'
 
 /** The route middleware an update re-applies by default (config live.persistent_middleware), by alias. */
-export const PERSISTENT_MIDDLEWARE = ['auth', 'verified', 'guest', 'can']
+export const PERSISTENT_MIDDLEWARE = ['auth', 'verified', 'guest', 'can', 'password.confirm']
 
 /** A route middleware after alias and group expansion: 'auth:web' → { cls: Authenticate, parameters: ['web'] }. */
 export interface PersistentMiddleware {

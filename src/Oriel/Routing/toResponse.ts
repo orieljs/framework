@@ -1,9 +1,19 @@
+import { ViewFactory } from '@orieljs/contracts'
+import { currentContainer } from '@orieljs/container'
+import { RoutingError } from './errors'
+
+/** The marker View's elements carry (Symbol.for, so Routing needn't import View). */
+const ELEMENT = Symbol.for('oriel:view.element')
+
 /** Laravel's Router::toResponse: turns whatever an action returned into a Response. */
 export async function toResponse(request: unknown, value: unknown): Promise<Response> {
   if (value instanceof Response) return value
   if (value === null || value === undefined) return new Response(null, { status: 204 })
   if (typeof value === 'string') return html(value)
   if (typeof value !== 'object') return html(String(value))
+
+  // A TSX element: rendered as a view is (an <html> root gets its doctype)
+  if ((value as Record<symbol, unknown>)[ELEMENT] === true) return html(await renderElement(value))
 
   const candidate = value as Record<string, unknown>
   // Responsable (redirects, Inertia responses, …)
@@ -21,6 +31,14 @@ export async function toResponse(request: unknown, value: unknown): Promise<Resp
   }
   // Plain objects, arrays, models and collections (via toJSON)
   return json(JSON.stringify(value))
+}
+
+async function renderElement(element: unknown): Promise<string> {
+  const container = currentContainer()
+  if (container === undefined || !container.bound(ViewFactory)) {
+    throw new RoutingError('Returning a TSX element needs the View service provider.')
+  }
+  return container.make(ViewFactory).renderToString(element)
 }
 
 function html(body: string): Response {

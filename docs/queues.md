@@ -24,8 +24,11 @@ export default {
 ```
 
 The `sync` driver runs each job straight away, in the same process, which is handy in tests; `redis` reads its server
-from `database.redis` in `config/database.ts`. Within a connection, jobs go onto named **queues**, so a worker can run
-the urgent ones first. Without a name, a job goes onto the connection's `queue`, here `default`.
+from `database.redis` in `config/database.ts`, and needs Oriel's Redis client, `ioredis`, which you install yourself
+(`npm install ioredis`). Within a connection, jobs go onto named **queues**, so a worker can run
+the urgent ones first. Without a name, a job goes onto the connection's `queue`, here `default`. `after_commit` holds
+jobs dispatched inside a database transaction until it commits (see
+[Jobs and database transactions](#jobs-and-database-transactions)).
 
 ## Creating jobs
 
@@ -125,6 +128,39 @@ declare const podcast: Podcast
 await ProcessPodcast.dispatchSync(podcast)
 ProcessPodcast.dispatchAfterResponse(podcast)
 ```
+
+### Jobs and database transactions
+
+A job dispatched inside a database transaction can reach the worker before the transaction commits, and the worker
+then can't find the rows the job is about, or reads them as they were. With `after_commit: true` on the connection in
+`config/queue.ts`, a job dispatched inside a transaction is pushed only once the transaction commits, the outermost one
+when they're nested, and is dropped if it rolls back: a `DB.transaction()`, or one `DB.beginTransaction()` opened,
+until `DB.commit()` or `DB.rollBack()`. Outside a transaction, it's pushed at once, and so it is inside the transaction
+`RefreshDatabase` opens around a test. A new app has it off:
+
+```ts
+declare const podcast: Podcast
+// ---cut---
+await DB.transaction(async () => {
+  await podcast.update({ title: 'Episode 1, remastered' })
+
+  await ProcessPodcast.dispatch(podcast)
+})
+```
+
+`afterCommit()` and `beforeCommit()` decide for one dispatch, whatever the connection says, and a job class decides
+for itself with an `afterCommit` field set to `true` or `false`:
+
+```ts
+declare const podcast: Podcast
+// ---cut---
+await ProcessPodcast.dispatch(podcast).afterCommit()
+await ProcessPodcast.dispatch(podcast).beforeCommit()
+```
+
+Queued listeners, mail and notifications wait in the same way, with the field on the listener, the mailable or the
+notification. Inside the transaction, the dispatch resolves with an empty job ID, since nothing is queued yet, and a
+unique job that's dropped frees its lock. The waiting is [`DB.afterCommit()`](database.md#running-code-after-the-commit)'s.
 
 ### Choosing the queue and the connection
 
@@ -334,3 +370,29 @@ node oriel queue:flush
 ```
 
 `queue:clear` deletes the jobs still waiting on a queue: `node oriel queue:clear redis --queue=emails`.
+
+## Job events
+
+The queue dispatches Laravel's job events through the [event dispatcher](events.md):
+
+- `JobQueued` once a job is on a queue, with its `connectionName`, `queue`, `id`, `job`, `payload` and `delay`;
+- `JobProcessing` before a worker runs a job, and `JobProcessed` after one that ran without failing, each with the
+  `connectionName` and the `job`;
+- `JobFailed` when a job has failed for good, with the `exception` too. An attempt that's released for a retry
+  dispatches none.
+
+The `sync` queue runs a job at once, so it dispatches `JobProcessing`, `JobProcessed` and `JobFailed`, and no
+`JobQueued`. `Queue.before()`, `Queue.after()` and `Queue.failing()` listen for the last three, in a service
+provider's `boot()`:
+
+```ts title="app/Providers/AppServiceProvider.ts"
+import { Log, Queue, ServiceProvider } from '@orieljs/framework'
+
+export class AppServiceProvider extends ServiceProvider {
+  override boot(): void {
+    Queue.failing((event) => {
+      void Log.error(`${event.job.payload().displayName} failed on ${event.connectionName}`, { error: String(event.exception) })
+    })
+  }
+}
+```

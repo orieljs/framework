@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import {
   BusDispatcher as BusDispatcherToken,
+  EventDispatcher,
   type Container,
   type Notifiable,
   type Notification,
@@ -9,6 +10,7 @@ import {
 } from '@orieljs/contracts'
 import { AnonymousNotifiable } from './AnonymousNotifiable'
 import { NotificationQueueUnavailableError, UnknownNotificationChannelError } from './errors'
+import { NotificationFailed, NotificationSending, NotificationSent } from './events'
 import { SendQueuedNotifications } from './Jobs/SendQueuedNotifications'
 import { SHOULD_QUEUE } from './symbols'
 
@@ -108,9 +110,26 @@ export class Dispatcher implements NotificationDispatcherContract {
       for (const name of names) {
         // An on-demand notifiable has no model to store a row against, so it skips 'database' as in Laravel.
         if (name === 'database' && notifiable instanceof AnonymousNotifiable) continue
-        await this.resolve(name).send(notifiable, own)
+        await this.sendToNotifiable(notifiable, own, name)
       }
     }
+  }
+
+  /**
+   * Laravel's sendToNotifiable(): NotificationSending first (a listener's false skips this channel), then the channel,
+   * then NotificationSent with what it returned; NotificationFailed if it throws, and the error goes on.
+   */
+  private async sendToNotifiable(notifiable: Notifiable, notification: Notification, channel: string): Promise<void> {
+    const events = this.container.bound(EventDispatcher) ? this.container.make(EventDispatcher) : undefined
+    if (events !== undefined && (await events.until(new NotificationSending(notifiable, notification, channel))) === false) return
+    let response: unknown
+    try {
+      response = await this.resolve(channel).send(notifiable, notification)
+    } catch (exception) {
+      await events?.dispatch(new NotificationFailed(notifiable, notification, channel, { exception }))
+      throw exception
+    }
+    await events?.dispatch(new NotificationSent(notifiable, notification, channel, response))
   }
 
   /** On-demand: an AnonymousNotifiable, whose notify() goes through the bound NotificationDispatcher. */

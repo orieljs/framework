@@ -6,8 +6,8 @@ import { afterAll, afterEach, beforeAll, describe, expect, test } from 'vitest'
 // describe.skipIf block (the skip only applies at runtime). Go through Cache's own exported `makeRedisClient`
 // instead, exactly like real callers (CacheServiceProvider) do.
 describe('makeRedisClient (no server needed: lazyConnect)', () => {
-  test('a url keeps the other connection options, such as db', () => {
-    const client = makeRedisClient({ url: 'redis://127.0.0.1:6399', db: 3, lazyConnect: true, driver: 'redis', prefix: 'p:' })
+  test('a url keeps the other connection options, such as db', async () => {
+    const client = await makeRedisClient({ url: 'redis://127.0.0.1:6399', db: 3, lazyConnect: true, driver: 'redis', prefix: 'p:' })
     try {
       expect(client.options.db).toBe(3)
       expect(client.options.port).toBe(6399)
@@ -17,8 +17,8 @@ describe('makeRedisClient (no server needed: lazyConnect)', () => {
     }
   })
 
-  test('a string client (a driver name such as "ioredis") is not treated as a client instance', () => {
-    const client = makeRedisClient({ client: 'ioredis', host: '127.0.0.1', port: 6398, lazyConnect: true })
+  test('a string client (a driver name such as "ioredis") is not treated as a client instance', async () => {
+    const client = await makeRedisClient({ client: 'ioredis', host: '127.0.0.1', port: 6398, lazyConnect: true })
     try {
       expect(typeof client.get).toBe('function')
       expect(client.options.port).toBe(6398)
@@ -27,10 +27,10 @@ describe('makeRedisClient (no server needed: lazyConnect)', () => {
     }
   })
 
-  test('a prebuilt client instance is returned as is', () => {
-    const prebuilt = makeRedisClient({ port: 6397, lazyConnect: true })
+  test('a prebuilt client instance is returned as is', async () => {
+    const prebuilt = await makeRedisClient({ port: 6397, lazyConnect: true })
     try {
-      expect(makeRedisClient({ client: prebuilt })).toBe(prebuilt)
+      expect(await makeRedisClient({ client: prebuilt })).toBe(prebuilt)
     } finally {
       prebuilt.disconnect()
     }
@@ -38,10 +38,10 @@ describe('makeRedisClient (no server needed: lazyConnect)', () => {
 })
 
 describe.skipIf(!process.env.REDIS_URL)('RedisStore + RedisLock + tags (needs REDIS_URL)', () => {
-  let redis: ReturnType<typeof makeRedisClient>
+  let redis: Awaited<ReturnType<typeof makeRedisClient>>
 
-  beforeAll(() => {
-    redis = makeRedisClient({ url: process.env.REDIS_URL! })
+  beforeAll(async () => {
+    redis = await makeRedisClient({ url: process.env.REDIS_URL! })
   })
 
   afterAll(async () => {
@@ -53,7 +53,7 @@ describe.skipIf(!process.env.REDIS_URL)('RedisStore + RedisLock + tags (needs RE
     if (keys.length > 0) await redis.unlink(...keys)
   })
 
-  const makeRepo = () => new RedisRepository(new RedisStore(redis, 'oriel_cache_test:'), redis)
+  const makeRepo = () => new RedisRepository(new RedisStore(redis, 'oriel_cache_test:'))
 
   test('get/put/has/forget round-trip through real redis', async () => {
     const repo = makeRepo()
@@ -144,8 +144,8 @@ describe.skipIf(!process.env.REDIS_URL)('RedisStore + RedisLock + tags (needs RE
 
   describe('lock names use the cache prefix', () => {
     test('the lock key is prefixed, and two prefixes never collide', async () => {
-      const a = new RedisRepository(new RedisStore(redis, 'oriel_cache_test:a:'), redis)
-      const b = new RedisRepository(new RedisStore(redis, 'oriel_cache_test:b:'), redis)
+      const a = new RedisRepository(new RedisStore(redis, 'oriel_cache_test:a:'))
+      const b = new RedisRepository(new RedisStore(redis, 'oriel_cache_test:b:'))
       const lockA = a.lock('deploy', 10, 'owner-a')
       const lockB = b.lock('deploy', 10, 'owner-b')
       expect(await lockA.get()).toBe(true)

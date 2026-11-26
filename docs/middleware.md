@@ -36,7 +36,8 @@ To let the request pass, call `next(request)` and return what it returns. Think 
 passes through on its way to your route: each layer can examine the request and turn it away.
 
 `handle()` returns a `Response`, so turn a redirect into one with its `toResponse(request)`, or throw: `abort(403)`
-ends the request with a 403.
+ends the request with a 403. A middleware that returns nothing is an error, a 500 "Middleware must return a Response.":
+return what `next(request)` gives.
 
 #### Middleware and responses
 
@@ -112,9 +113,12 @@ Application.configure({ basePath: '.' }).withMiddleware((middleware) => {
 })
 ```
 
-`append()` adds it at the end of the global list, and `prepend()` at the start. The list starts with `TrimStrings`,
-which trims every text input except `password`, `password_confirmation` and `current_password`, and
-`ConvertEmptyStringsToNull`, which turns empty inputs into `null`.
+`append()` adds it at the end of the global list, and `prepend()` at the start. The list starts with `HandleCors`, which
+answers [CORS](routing.md#cross-origin-resource-sharing-cors) on `api/*`, then `TrimStrings`, which trims every text
+input except `password`, `password_confirmation` and `current_password`, and `ConvertEmptyStringsToNull`, which turns
+empty inputs into `null`. `remove()` takes a middleware out of the list, and `trimStrings()` and
+`convertEmptyStringsToNull()` give those two their exceptions, as
+[Requests](requests.md#input-trimming-and-normalization) shows.
 
 Laravel's global list also checks trusted proxies and the size of the body. In Oriel these aren't middleware: the
 request applies them from `config/http.ts`, as [Requests](requests.md) explains.
@@ -231,13 +235,16 @@ they own.
 | Alias | Middleware | What it does |
 | --- | --- | --- |
 | `auth` | `Authenticate` | Lets signed-in users through. A guest gets a 401 for JSON, or a redirect to the login page. `auth:token` names the guard; with several, the first that has a user wins |
+| `auth.session` | `AuthenticateSession` | Signs a session out once the user's password changed elsewhere, on every session driver (see [invalidating sessions on other devices](authentication.md#invalidating-sessions-on-other-devices)) |
 | `cache.headers` | `SetCacheHeaders` | Sets `Cache-Control` on GET and HEAD responses, as `cache.headers:public;max_age=3600;s_maxage=86400;etag` (`etag` adds an ETag and answers 304 when it matches); a response that sets a cookie is left alone, so a CDN never stores one visitor's page |
 | `can` | `Authorize` | Checks an ability with the gate, as `can:update,post`; a parameter that names a route parameter passes the bound model. A denial is a 403 |
 | `guest` | `RedirectIfAuthenticated` | Lets guests through, and redirects signed-in users |
 | `inertia.encrypt` | `EncryptHistory` | Encrypts the browser history state of the Inertia pages behind it |
+| `password.confirm` | `RequirePassword` | Wants the password confirmed within `auth.password_timeout` seconds: JSON gets a 423, a page a redirect to the `password.confirm` route (see [password confirmation](authentication.md#password-confirmation)) |
 | `precognitive` | `HandlePrecognitiveRequests` | Answers a precognitive request once its data is validated (see [precognitive requests](#precognitive-requests)) |
 | `signed` | `ValidateSignature` | Wants a valid, unexpired signed URL, else a 403; `signed:relative` checks a URL signed without its host |
-| `throttle` | `ThrottleRequests` | Limits a client's requests in a window of minutes, as `throttle:60,1` for 60 a minute (see [rate limiting](routing.md#rate-limiting)) |
+| `throttle` | `ThrottleRequests` | Limits a client's requests in a window of minutes, as `throttle:60,1` for 60 a minute, or by a limiter `RateLimiter.for()` names, as `throttle:api` (see [rate limiting](routing.md#rate-limiting)) |
+| `two-factor.challenge` | `TwoFactorChallenge` | Lets only a login waiting for its second factor through; anyone else is sent to log in (see [two-factor login](two-factor.md#the-challenge-page)) |
 | `verified` | `EnsureEmailIsVerified` | Wants a verified email address: JSON gets a 403, a page a redirect to the `verification.notice` route, or the route you name, as `verified:profile.edit` |
 
 #### Redirecting guests and signed-in users
@@ -263,15 +270,14 @@ group first, then its own. Among a route's middleware, the same middleware with 
 it first appears.
 
 Within a route's middleware, the `web` and `api` groups' middleware and `auth` and `guest` run first, keeping their
-order. Then route model binding runs, then everything else. So `can:update,post` sees the bound `Post`, and a guest
-is redirected before any database lookup. `throttle` is among everything else, so it runs after binding: a throttled
-route with a model parameter looks the model up before it counts the request, and a missing model is a 404 that isn't
-counted.
+order, then `throttle`. Then route model binding runs, then everything else. So `can:update,post` sees the bound
+`Post`, a guest is redirected before any database lookup, and a throttled request is refused before its model is looked
+up: a request for a missing model counts toward the limit, as in Laravel.
 
 > [!NOTE]
 > Laravel sorts route middleware by a priority list, which `priority()` changes. Oriel keeps only the part of it that
-> route model binding needs, the session and the signed-in user before the lookup, and has no `priority()`: when two
-> of your middleware depend on each other, list them in that order.
+> route model binding needs, the session, the signed-in user and `throttle` before the lookup, and has no
+> `priority()`: when two of your middleware depend on each other, list them in that order.
 
 ## Middleware parameters
 
@@ -360,7 +366,9 @@ Angular forms don't offer it.
 - When the data passes, the request ends there: a 204 with a `Precognition-Success: true` header.
 - When it fails, the usual 422 with the errors.
 
-A `Precognition-Validate-Only: name,email` header limits the check to those fields. Every response of the route varies
+A `Precognition-Validate-Only: name,email` header limits the check to those fields. A `*` in one stands for one segment,
+as in Laravel 12: `items.*.name` checks the rules for `items.0.name`, `items.1.name` and `items.*.name`, while
+`items.0.name` doesn't check a rule written `items.*.name`. Every response of the route varies
 on `Precognition`, and a precognitive one carries a `Precognition: true` header.
 
 ```ts

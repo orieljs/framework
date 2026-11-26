@@ -57,8 +57,8 @@ export class PostController extends Controller {
 [`decrypt()`](#decrypt), [`dispatch()`](#dispatch), [`dispatchSync()`](#dispatchsync), [`encrypt()`](#encrypt),
 [`env()`](#env), [`errors()`](#errors), [`event()`](#event), [`fake()`](#fake), [`inertia()`](#inertia),
 [`inject()`](#inject), [`live()`](#live), [`logger()`](#logger), [`methodField()`](#methodfield), [`now()`](#now),
-[`old()`](#old), [`raw()`](#raw), [`redirect()`](#redirect), [`request()`](#request), [`response()`](#response),
-[`retry()`](#retry), [`session()`](#session), [`tap()`](#tap), [`value()`](#value), [`view()`](#view),
+[`old()`](#old), [`raw()`](#raw), [`redirect()`](#redirect), [`report()`](#report), [`request()`](#request),
+[`rescue()`](#rescue), [`response()`](#response), [`retry()`](#retry), [`session()`](#session), [`tap()`](#tap), [`value()`](#value), [`view()`](#view),
 [`vite()`](#vite)
 
 **Other utilities:** [Pipeline](#pipeline)
@@ -1097,6 +1097,17 @@ const toRoute = redirect().route('dashboard')
 
 [Responses](responses.md) covers redirects.
 
+#### `report()`
+
+`report()` hands an error to your [exception handler](errors.md), which logs it unless it is one the handler doesn't
+report, and your code carries on:
+
+```ts
+declare const error: unknown
+// ---cut---
+await report(error)
+```
+
 #### `request()`
 
 `request()` returns the current request. With a key, it returns that input, or the default:
@@ -1108,6 +1119,26 @@ const name = request('name', 'Guest')
 ```
 
 [Requests](requests.md) covers the request.
+
+#### `rescue()`
+
+`rescue()` runs a function and returns what it returns. If the function throws, the error is reported and `rescue()`
+returns the second argument instead, `undefined` without one:
+
+```ts
+declare const fetchRates: () => Promise<number[]>
+// ---cut---
+const rates = await rescue(() => fetchRates(), [])
+```
+
+The second argument may be a function of the error, which `rescue()` calls for the value. The third, `false`, reports
+nothing, or a function of the error decides:
+
+```ts
+declare const fetchRates: () => Promise<number[]>
+// ---cut---
+const rates = await rescue(() => fetchRates(), (error) => [], (error) => !(error instanceof TypeError))
+```
 
 #### `response()`
 

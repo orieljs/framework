@@ -165,6 +165,7 @@ values.
 > [!WARNING]
 > Shared data belongs to the app, not to a request: every request's views see the same values. Share what doesn't
 > change from one user to the next, and give a view the current user's data with a [view composer](#view-composers).
+> In the `local` environment, `View.share()` inside a request logs a warning that says so.
 
 ## View composers
 

@@ -1,6 +1,6 @@
 import { join } from 'node:path'
 import { Collection } from '@orieljs/collections'
-import { DatabaseError, discoverFactories, fake, Faker, FakerOverflowError, LogicError, Model } from '@orieljs/database'
+import { DatabaseError, discoverFactories, EloquentCollection, Factory, fake, Faker, FakerOverflowError, LogicError, Model } from '@orieljs/database'
 import { afterAll, beforeAll, beforeEach, describe, expect, expectTypeOf, test } from 'vitest'
 import { Post } from './fixtures/app/app/Models/Post'
 import { Role } from './fixtures/app/app/Models/Role'
@@ -98,8 +98,35 @@ describe('factories', () => {
     expect(new Set(many.all().map((user) => user.email)).size).toBe(3)
     expect(await User.count()).toBe(4)
     expectTypeOf(created).toEqualTypeOf<User>()
-    expectTypeOf(many).toEqualTypeOf<Collection<User>>()
-    expectTypeOf(await UserFactory.new().count(2).admin().make()).toEqualTypeOf<Collection<User>>()
+    expectTypeOf(many).toEqualTypeOf<EloquentCollection<User>>()
+    expectTypeOf(await UserFactory.new().count(2).admin().make()).toEqualTypeOf<EloquentCollection<User>>()
+  })
+
+  test("create() and make() with a count, and createMany(), return the model's Eloquent collection", async () => {
+    const users = await UserFactory.new().count(3).create()
+    expect(users).toBeInstanceOf(EloquentCollection)
+    expect(users.modelKeys()).toHaveLength(3)
+    await users.load('posts')
+    expect(await users.toQuery().count()).toBe(3)
+    expect(await UserFactory.new().count(2).make()).toBeInstanceOf(EloquentCollection)
+    expect(await UserFactory.new().createMany(2)).toBeInstanceOf(EloquentCollection)
+    expect(await User.factory().createMany([{ name: 'X' }])).toBeInstanceOf(EloquentCollection)
+  })
+
+  test("a model's own newCollection() class is used", async () => {
+    class BadgeCollection<M extends Model = Model> extends EloquentCollection<M> {}
+    class Badge extends Model {
+      override newCollection<T extends Model>(this: T, models: T[] = []): EloquentCollection<T> {
+        return new BadgeCollection(models)
+      }
+    }
+    class BadgeFactory extends Factory<Badge> {
+      model = Badge
+      definition() {
+        return { name: 'Gold' }
+      }
+    }
+    expect(await BadgeFactory.new().count(2).make()).toBeInstanceOf(BadgeCollection)
   })
 
   test('raw(), state(), sequence() and custom state methods', async () => {

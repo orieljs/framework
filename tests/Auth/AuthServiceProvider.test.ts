@@ -31,6 +31,7 @@ import {
   AuthenticationError,
   Authorize,
   EnsureEmailIsVerified,
+  RequirePassword,
   Gate,
   HasApiTokens,
   Password,
@@ -137,7 +138,7 @@ describe('AuthServiceProvider', () => {
     expect(app.make(TokenRepository)).toBe(app.make(TokenRepository))
   })
 
-  test('boot() aliases auth, auth.session, guest, can, verified and two-factor.challenge when a Router is bound', async () => {
+  test('boot() aliases auth, auth.session, guest, can, verified, password.confirm and two-factor.challenge when a Router is bound', async () => {
     const { router, aliases, groups } = fakeRouter()
     await boot({ router })
     expect(aliases).toEqual({
@@ -146,6 +147,7 @@ describe('AuthServiceProvider', () => {
       guest: RedirectIfAuthenticated,
       can: Authorize,
       verified: EnsureEmailIsVerified,
+      'password.confirm': RequirePassword,
       'two-factor.challenge': TwoFactorChallenge,
     })
     expect(groups.web).toHaveLength(4) // the cookie and session middleware, not Auth's

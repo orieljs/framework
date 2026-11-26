@@ -86,7 +86,7 @@ export class MailManager implements MailManagerContract {
   }
 
   /** Sends through the default mailer at once, even when the mailable is queueable (Laravel's Mail::sendNow()). */
-  async sendNow(mailable: Mailable): Promise<SentMessage> {
+  async sendNow(mailable: Mailable): Promise<SentMessage | undefined> {
     return this.mailer().sendNow(mailable)
   }
 

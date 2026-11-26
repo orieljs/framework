@@ -1,5 +1,6 @@
 import {
   BusDispatcher as BusDispatcherToken,
+  EventDispatcher,
   type Address,
   type Job,
   type Mailable,
@@ -13,6 +14,7 @@ import {
 import { currentContainer } from '@orieljs/container'
 import { normalizeAddress, normalizeAddresses } from './address'
 import { MailQueueUnavailableError, MissingRecipientError } from './errors'
+import { MessageSending, MessageSent } from './events'
 import { renderContent } from './render'
 import { SHOULD_QUEUE } from './symbols'
 
@@ -88,8 +90,9 @@ export class MailerImpl implements MailerContract {
   }
 
   /** Renders and delivers immediately, bypassing the queueable check. Used by send() and by the queued job's
-   * handle(), once it's already running on the worker. */
-  async sendNow(mailable: Mailable, overrides?: RecipientOverrides): Promise<SentMessage> {
+   * handle(), once it's already running on the worker. Dispatches MessageSending, whose listener may stop the message
+   * by returning false (then this resolves undefined), and MessageSent. */
+  async sendNow(mailable: Mailable, overrides?: RecipientOverrides): Promise<SentMessage | undefined> {
     const envelope = await mailable.envelope()
     const to = overrides?.to && overrides.to.length > 0 ? overrides.to : normalizeAddresses(envelope.to)
     if (to.length === 0) throw new MissingRecipientError()
@@ -113,7 +116,14 @@ export class MailerImpl implements MailerContract {
       attachments,
       headers: {},
     }
-    return this.transport.send(message)
+    const container = currentContainer()
+    const events = container?.bound(EventDispatcher) ? container.make(EventDispatcher) : undefined
+    const data = { mailable }
+    // Laravel's shouldSendMessage(): only a listener's false stops it.
+    if (events !== undefined && (await events.until(new MessageSending(message, data))) === false) return undefined
+    const sent = await this.transport.send(message)
+    await events?.dispatch(new MessageSent(message, sent, data))
+    return sent
   }
 }
 
@@ -144,7 +154,7 @@ class PendingMail implements PendingMailContract {
     return this.mailer.send(mailable, this.overrides())
   }
 
-  async sendNow(mailable: Mailable): Promise<SentMessage> {
+  async sendNow(mailable: Mailable): Promise<SentMessage | undefined> {
     return this.mailer.sendNow(mailable, this.overrides())
   }
 

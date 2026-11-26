@@ -95,10 +95,23 @@ export async function renderError(container: Container, request: HttpRequest, er
   return handler.render(request, error)
 }
 
-async function guard(container: Container, request: HttpRequest, run: () => Promise<unknown>): Promise<Response> {
+/**
+ * Converts a stage's result, and renders a thrown error at this stage. A middleware stage must return something
+ * (Laravel's "Middleware must return a Response."); only the action's nothing becomes a 204.
+ */
+async function guard(
+  container: Container,
+  request: HttpRequest,
+  run: () => Promise<unknown>,
+  stage: 'middleware' | 'action' = 'middleware',
+): Promise<Response> {
   try {
     const result = await run()
-    return result instanceof Response ? result : await toResponse(request, result)
+    if (result instanceof Response) return result
+    if (stage === 'middleware' && (result === undefined || result === null)) {
+      throw new RoutingError('Middleware must return a Response.')
+    }
+    return await toResponse(request, result)
   } catch (error) {
     return renderError(container, request, error)
   }
@@ -144,5 +157,5 @@ export async function runMiddleware(
     .make<HttpRequest>()
     .send(request)
     .through(pipes)
-    .then((passable) => guard(container, passable, () => destination(passable)))
+    .then((passable) => guard(container, passable, () => destination(passable), 'action'))
 }

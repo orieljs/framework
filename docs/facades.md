@@ -243,6 +243,7 @@ and `app().make()` also take:
 | `Schema` | The default database connection's schema builder | `SchemaBuilderToken`, from `@orieljs/framework` |
 | `Session` | The current request's session; `Session.extend()` | `Session` (scoped) |
 | `Storage` | The filesystem manager: `disk()`, and the default disk's methods | `FilesystemManager` |
+| `TwoFactor` | Two-factor login: `attempt()`, `verify()`, and setting up an authenticator app ([Two-factor login](two-factor.md)) | `TwoFactorManager`, from `@orieljs/framework` |
 | `Validator` | The validation factory: `make()`, `extend()` | `ValidationFactory` |
 | `View` | The view factory: `make()`, `share()`, `composer()` | `ViewFactory` |
 

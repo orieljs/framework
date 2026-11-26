@@ -25,12 +25,29 @@ export interface MessageBag {
   toObject(): Record<string, string[]>
 }
 
+/** Laravel's ValidatedInput: what `safe()` gives, the validated data with helpers to pick from it. */
+export interface ValidatedInput<T extends object = Record<string, unknown>> {
+  all(): T
+  only<K extends keyof T & string>(...keys: Array<K | readonly K[]>): Pick<T, K>
+  except<K extends keyof T & string>(...keys: Array<K | readonly K[]>): Omit<T, K>
+  merge<U extends Record<string, unknown>>(values: U): ValidatedInput<T & U>
+  /** A list: the values, or those of the list at `key`. */
+  collect(key?: string): unknown[]
+  /** Whether every key given is there. */
+  has(...keys: Array<string | readonly string[]>): boolean
+  input(key?: string, defaultValue?: unknown): unknown
+}
+
 /** `R` is the rules' type: `validated()` is typed from them, as `request().validate()` is. */
 export interface Validator<R extends Rules = Rules> {
   passes(): Promise<boolean>
   fails(): Promise<boolean>
   /** Only the keys that have rules. Throws ValidationError (Exceptions.ts) on failure. */
   validated<T = InferValidatedType<R>>(): Promise<T>
+  /** validated() as a ValidatedInput, for `only()`, `except()` and `merge()`. */
+  safe(): Promise<ValidatedInput<InferValidatedType<R>>>
+  /** Laravel's stopOnFirstFailure(): no field is validated once one has failed (after() callbacks still run). */
+  stopOnFirstFailure(stop?: boolean): this
   /** Valid only after passes()/fails()/validated() has run. */
   errors(): MessageBag
   after(callback: (validator: Validator) => void | Promise<void>): this

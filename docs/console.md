@@ -30,6 +30,28 @@ node oriel migrate --help
 A name `oriel` doesn't know is an error, with the names closest to it: "Command "migrat" is not defined.", then "Did
 you mean one of these?" and up to three names.
 
+### Global options
+
+Every command takes these options, as in Laravel, before its name or after it:
+
+| Option | What it does |
+| --- | --- |
+| `-h`, `--help` | Shows the command's help screen |
+| `-q`, `--quiet` | Prints nothing but errors |
+| `-V`, `--version` | Prints Oriel's version, "Oriel Framework 0.1.0-alpha.16", and runs nothing |
+| `-n`, `--no-interaction` | Asks no questions: `ask()`, `confirm()` and `choice()` take their defaults, and a `secret()`, or a `choice()` without a default, fails the command |
+| `--env=<environment>` | Runs the command under that environment: sets `APP_ENV` and loads `.env.<environment>` (see [Additional environment files](configuration.md#additional-environment-files)) |
+| `-v`, `-vv`, `-vvv`, `--verbose` | Sets the command's `verbosity()` to 1, 2 or 3 |
+| `--ansi`, `--no-ansi` | Accepted for scripts written for Laravel; Oriel's output has no colours either way |
+
+```sh
+node oriel migrate --force --no-interaction
+node oriel -n db:seed
+```
+
+A command that declares one of these names itself, such as a `{--env=}` option, keeps it. After `--`, they reach the
+command as arguments.
+
 On Node, the script loads your TypeScript with `tsx`, which a new app has among its dependencies; Bun runs it as it
 is. Either way, it creates your app from `bootstrap/app.ts`, boots it, runs the command, and shuts the app down,
 closing its database connections and writing out its logs, before it exits with the command's exit code.
@@ -55,12 +77,16 @@ These are the commands every app has. A new app adds one of its own, `inspire`, 
 | Command | What it does |
 | --- | --- |
 | `about` | Shows your app's name, the Oriel and Node versions, the environment, debug mode and URL |
+| `down` | Puts your app in [maintenance mode](configuration.md#maintenance-mode) |
 | `export` | Saves your app's pages as files any static host serves ([Static export](export.md)) |
 | `help` | Shows a command's help screen |
 | `list` | Lists the commands, all of them or one group's |
 | `serve` | Serves your app on Oriel's server; `--watch` restarts it when your code changes |
 | `test` | Runs your tests with Vitest |
 | `tinker` | Opens Node's REPL with your app in it |
+| `up` | Brings your app out of maintenance mode |
+| `cache:clear` | Flushes the default cache store, or the one you name |
+| `cache:forget` | Removes a key from the cache |
 | `db:seed` | Seeds the database, with `DatabaseSeeder` or the seeder you name |
 | `event:list` | Lists your events and their listeners |
 | `ide:info` | Prints your app's routes, commands, config keys, `.env` names, views, Live components, rules and Inertia pages as JSON, for editors (the OrielJS extension for VS Code reads it); secret values are left out |
@@ -88,7 +114,7 @@ These are the commands every app has. A new app adds one of its own, `inspire`, 
 | `make:policy` | Writes a policy in `app/Policies`; `--model` names its model |
 | `make:provider` | Writes a service provider in `app/Providers` |
 | `make:request` | Writes a form request in `app/Http/Requests` |
-| `make:resource` | Writes a resource class, whose `toArray()` shapes a model for JSON, in `app/Http/Resources`; `--collection` writes one for a list |
+| `make:resource` | Writes an [API resource](eloquent-resources.md), whose `toArray()` shapes a model's JSON, in `app/Http/Resources`; a name ending in `Collection`, or `--collection`, writes a resource collection |
 | `make:rule` | Writes a validation rule object in `app/Rules` |
 | `make:seeder` | Writes a seeder in `database/seeders` |
 | `make:test` | Writes a test in `tests/Feature`, or in `tests/Unit` with `--unit` |
@@ -116,6 +142,7 @@ These are the commands every app has. A new app adds one of its own, `inspire`, 
 | `schedule:run` | Runs the scheduled tasks that are due |
 | `schedule:work` | Runs the tasks that are due, every minute, until you stop it |
 | `storage:link` | Links `public/storage` to `storage/app/public` |
+| `two-factor:install` | Writes the migration that adds [two-factor login](two-factor.md#turning-it-on)'s columns to `users` |
 | `vercel:build` | Writes your app's build for Vercel into `.vercel/output` ([Deploying to Vercel](deployment.md#deploying-to-vercel)); `--cron=` sets when Vercel calls the scheduler ([Scheduled tasks](deployment.md#scheduled-tasks)) |
 
 `node oriel help <command>` lists a command's options. A few that are worth knowing up front:
@@ -185,7 +212,7 @@ export class SendEmails extends Command {
   override description = 'Send a marketing email to a user'
 
   async handle(): Promise<void> {
-    const user = await User.findOrFail(this.argument('user'))
+    const user = await User.findOrFail(String(this.argument('user')))
 
     await inject(DripEmailer).send(user)
   }
@@ -417,6 +444,9 @@ for an option array. An argument or an option that the signature doesn't declare
 
 ### Prompting for input
 
+With `-n` or `--no-interaction`, no question is asked: each method below returns its default, and `secret()` fails the
+command with "The "…" question needs an answer, which --no-interaction can't give.".
+
 `ask()` asks a question and returns the answer. A second argument is the default, shown in parentheses and returned
 when the answer is empty:
 
@@ -495,6 +525,15 @@ command.line('Display this on the screen')
 
 command.newLine()
 command.newLine(3)
+```
+
+With `-q`, only `error()` prints. `verbosity()` returns -1 then, 1, 2 or 3 with `-v`, `-vv` or `-vvv`, and 0 otherwise,
+so a command can print more when asked to:
+
+```ts
+declare const command: Command
+// ---cut---
+if (command.verbosity() >= 2) command.line('Connected to the queue.')
 ```
 
 > [!NOTE]

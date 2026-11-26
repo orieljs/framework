@@ -299,9 +299,6 @@ export class LogoutController extends Controller {
 }
 ```
 
-> [!NOTE]
-> Laravel's password confirmation pages (`password.confirm`) aren't in Oriel.
-
 ### Invalidating sessions on other devices
 
 A new password usually means someone else may have the old one, so it should end the user's other sessions. The
@@ -338,6 +335,51 @@ await Auth.logoutOtherDevices(String(request().input('password')))
 
 It works by rehashing the password, so it needs the middleware to take effect. `Auth.logoutCurrentDevice()` signs out here
 only: unlike `logout()`, it leaves the remember token alone, so the user's other remembered devices keep working.
+
+## Password confirmation
+
+Some pages ask a signed-in user for their password again before they open, such as the two-factor settings: the
+`password.confirm` middleware sends the user to confirm it, then back to the page. A confirmation lasts
+`auth.password_timeout` seconds, three hours by default.
+
+### Routing
+
+Two routes do it: one shows a form with a password field, the other checks the password, records the time in the
+session (`auth.password_confirmed_at`, in Unix seconds) and goes back to the page that asked:
+
+```ts title="routes/web.ts"
+import { __, back, Hash, redirect, request, Route, view } from '@orieljs/framework'
+
+Route.get('/confirm-password', () => view('auth.confirm-password')).middleware('auth').name('password.confirm')
+
+Route.post('/confirm-password', async () => {
+  const user = await request().user<{ password: string }>()
+
+  if (!(await Hash.check(String(request().input('password')), user!.password))) {
+    return back().withErrors({ password: __('auth.password') })
+  }
+
+  request().session().put('auth.password_confirmed_at', Math.floor(Date.now() / 1000))
+
+  return redirect().intended()
+}).middleware('auth', 'throttle:6,1')
+```
+
+The browser starter kits have these routes and their page.
+
+### Protecting routes
+
+Give a route the `password.confirm` middleware, after `auth`:
+
+```ts title="routes/web.ts"
+import { Route } from '@orieljs/framework'
+
+Route.get('/settings/security', () => 'Security').middleware('auth', 'password.confirm')
+```
+
+`password.confirm:route.name` sends the user to another route, and `password.confirm:,600` confirms for ten minutes. A
+JSON request that needs a confirmation gets `423 Locked`, as Laravel's does. On a [Live](live.md) page, an update past
+the timeout gets the same 423, and the page reloads into the confirmation.
 
 ## API tokens
 

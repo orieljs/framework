@@ -42,11 +42,9 @@ export class RiakServiceProvider extends ServiceProvider {
 }
 ```
 
-`make:provider` doesn't register the provider: add it to `bootstrap/providers.ts` yourself, as [Registering
-providers](#registering-providers) shows. `--force` overwrites a provider that exists.
-
-> [!NOTE]
-> Laravel's `make:provider` adds the new provider to `bootstrap/providers.php` for you. Oriel's writes the class only.
+`make:provider` also registers the provider: it imports it in `bootstrap/providers.ts` and adds it at the end of the
+list, as Laravel's does with `bootstrap/providers.php` (see [Registering providers](#registering-providers)). When it
+can't find the list there, it says what to add. `--force` overwrites a provider that exists, without listing it twice.
 
 ### The register method
 

@@ -7,7 +7,6 @@ import {
   type Filesystem,
   type Rules,
   type UploadedFile,
-  type Validator,
 } from '@orieljs/contracts'
 import { Container } from '@orieljs/container'
 import { FormUploadedFile, IncomingRequest, ipMatches, setClientAddress } from '@orieljs/http'
@@ -99,7 +98,7 @@ describe('route, session, user and validate', () => {
     root.instance(ValidationFactory, {
       make: (data: Record<string, unknown>, rules: Rules, messages?: Record<string, string>, attributes?: Record<string, string>) => {
         seen.push([data, rules, messages, attributes])
-        return { validated: async () => ({ title: data.title }) } as unknown as Validator
+        return { validated: async () => ({ title: data.title }) } as never
       },
       extend: () => undefined,
     })

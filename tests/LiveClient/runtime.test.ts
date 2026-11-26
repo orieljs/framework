@@ -154,6 +154,17 @@ describe('failures', () => {
     vi.restoreAllMocks()
   })
 
+  test('a 423 (the password confirmation ran out) reloads the page once, as a 401 does', async () => {
+    window.sessionStorage.clear()
+    await open('/counter')
+    const reload = vi.spyOn(window.location, 'reload').mockImplementation(() => undefined)
+    vi.spyOn(window, 'fetch').mockResolvedValueOnce(new Response('{"message":"Password confirmation required."}', { status: 423 }) as never)
+    await click('#inc')
+    expect(reload).toHaveBeenCalledOnce()
+    expect(text('#count')).toBe('0')
+    vi.restoreAllMocks()
+  })
+
   test('a poll answered 401 reloads the page once, then stops instead of reloading in a loop', async () => {
     window.sessionStorage.clear()
     await open('/poll')

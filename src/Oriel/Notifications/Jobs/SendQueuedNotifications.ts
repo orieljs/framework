@@ -13,6 +13,7 @@ const QUEUE_OPTIONS = [
   'timeout',
   'failOnTimeout',
   'deleteWhenMissingModels',
+  'afterCommit',
 ] as const
 
 /** The job hooks Queue reads off a job instance, when the wrapped notification defines them. */
@@ -66,6 +67,7 @@ export class SendQueuedNotifications implements Job {
   declare timeout?: number
   declare failOnTimeout?: boolean
   declare deleteWhenMissingModels?: boolean
+  declare afterCommit?: boolean
 
   constructor(
     readonly notifiables: Notifiable[],

@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { QueueManager, type Job, type Queue, type QueueJob, type QueuePayload } from '@orieljs/contracts'
+import { QueueManager, type Job, type Queue, type QueueJob, type QueueJobEvent, type QueueJobFailedEvent, type QueuePayload } from '@orieljs/contracts'
 import { assert, fail } from '../assert'
 import { bound, install, matchesAny, nameOf, sameJob, type CountOrFilter, type Target } from './support'
 
@@ -92,6 +92,19 @@ export class QueueFake implements QueueManager {
   }
 
   extend(_driver: string, _factory: (config: Record<string, unknown>) => Queue): void {}
+
+  /** The real manager's, so a job pushed past the fake still reaches the callback. */
+  before(callback: (event: QueueJobEvent) => unknown): void {
+    this.manager?.before(callback)
+  }
+
+  after(callback: (event: QueueJobEvent) => unknown): void {
+    this.manager?.after(callback)
+  }
+
+  failing(callback: (event: QueueJobFailedEvent) => unknown): void {
+    this.manager?.failing(callback)
+  }
 
   // Assertions ---------------------------------------------------------------------------------------------
 

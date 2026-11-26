@@ -1,4 +1,4 @@
-import { __, Auth, event, FormRequest, Lockout, RateLimiter, request, ValidationException } from '@orieljs/framework'
+import { __, event, FormRequest, Lockout, RateLimiter, request, TwoFactor, ValidationException } from '@orieljs/framework'
 
 export class LoginRequest extends FormRequest {
   /** Determine if the user is authorized to make this request. */
@@ -14,11 +14,16 @@ export class LoginRequest extends FormRequest {
     } as const
   }
 
-  /** Attempt to authenticate the request's credentials. */
-  async authenticate(): Promise<void> {
+  /**
+   * Attempt to authenticate the request's credentials: 'authenticated' when the user is signed in, 'challenge' when
+   * their authenticator app is asked for a code first.
+   */
+  async authenticate(): Promise<'authenticated' | 'challenge'> {
     await this.ensureIsNotRateLimited()
 
-    if (!(await Auth.attempt(request().only('email', 'password'), request().boolean('remember')))) {
+    const result = await TwoFactor.attempt(request().only('email', 'password'), request().boolean('remember'))
+
+    if (result === false) {
       await RateLimiter.hit(this.throttleKey())
 
       throw ValidationException.withMessages({
@@ -27,6 +32,13 @@ export class LoginRequest extends FormRequest {
     }
 
     await RateLimiter.clear(this.throttleKey())
+
+    if (result === 'challenge') {
+      // The challenge's limiter (routes/auth.ts) counts codes for this account, wherever they come from.
+      request().session().put('login.email', String(request().input('email')).toLowerCase())
+    }
+
+    return result
   }
 
   /** Ensure the login request is not rate limited. */

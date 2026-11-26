@@ -3,7 +3,8 @@ import { chmod, copyFile, mkdir, readFile, readdir, rename, rm, stat, writeFile 
 import { dirname, extname, resolve } from 'node:path'
 import { Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
-import type { Filesystem, PutOptions, UploadedFile } from '@orieljs/contracts'
+import { UrlGenerator, type Filesystem, type PutOptions, type UploadedFile } from '@orieljs/contracts'
+import { app } from '@orieljs/support'
 import { FileNotFoundError, UnsupportedOperationError } from './errors'
 import { mimeFromExtension } from './mime'
 import { joinDiskPath, resolveDiskPath, uniqueFileName } from './paths'
@@ -15,6 +16,11 @@ export interface LocalDiskConfig {
   url?: string
   /** Default visibility for files/directories written without an explicit `options.visibility`. */
   visibility?: 'public' | 'private'
+  /**
+   * Laravel 11's `serve`: a route under the disk's URL path (else `/storage`) serves its files, and `temporaryUrl()`
+   * signs links to it. A private disk's links need their signature; a public disk's files are served to anyone.
+   */
+  serve?: boolean
 }
 
 const FILE_MODE = { public: 0o644, private: 0o600 } as const
@@ -24,7 +30,11 @@ const DIR_MODE = { public: 0o755, private: 0o700 } as const
 export class LocalFilesystem implements Filesystem {
   private readonly root: string
 
-  constructor(private readonly config: LocalDiskConfig) {
+  /** `disk` is the disk's name in config('filesystems.disks'), which names its `storage.<disk>` route. */
+  constructor(
+    private readonly config: LocalDiskConfig,
+    private readonly disk?: string,
+  ) {
     this.root = resolve(config.root)
   }
 
@@ -52,6 +62,16 @@ export class LocalFilesystem implements Filesystem {
 
   async missing(path: string): Promise<boolean> {
     return !(await this.exists(path))
+  }
+
+  /** Whether a file (not a directory) is at the path. */
+  async fileExists(path: string): Promise<boolean> {
+    const full = this.resolve(path)
+    try {
+      return (await stat(full)).isFile()
+    } catch {
+      return false
+    }
   }
 
   async get(path: string): Promise<string> {
@@ -147,8 +167,13 @@ export class LocalFilesystem implements Filesystem {
     return `${this.config.url.replace(/\/+$/, '')}/${path.replace(/^\/+/, '')}`
   }
 
-  async temporaryUrl(_path: string, _expiresAt: Date): Promise<string> {
-    throw new UnsupportedOperationError('temporaryUrl', 'local disks cannot generate signed URLs; configure the s3 disk')
+  /** A link to the disk's `storage.<disk>` route, signed over its path and query, that works until `expiresAt`. */
+  async temporaryUrl(path: string, expiresAt: Date): Promise<string> {
+    if (this.config.serve !== true || this.disk === undefined) {
+      throw new UnsupportedOperationError('temporaryUrl', 'this local disk is not served: set serve: true on it in config/filesystems.ts')
+    }
+    const urls = app(UrlGenerator)
+    return urls.to(urls.temporarySignedRoute(`storage.${this.disk}`, expiresAt, { path }, false))
   }
 
   async files(directory = '', recursive = false): Promise<string[]> {

@@ -59,8 +59,8 @@ A form that should reach a `PUT`, `PATCH` or `DELETE` route posts with a hidden 
 
 A single-page app served from your app's own domain sends the token in the `X-XSRF-TOKEN` header, as Inertia does. A
 frontend on another domain, or a mobile app, uses your API routes instead, which have no session and no CSRF check, and
-signs in with [personal access tokens](authentication.md#api-tokens). Oriel sends no CORS headers, so a browser frontend
-on another domain needs a middleware of your own that adds them.
+signs in with [personal access tokens](authentication.md#api-tokens). Your API routes send
+[CORS headers](routing.md#cross-origin-resource-sharing-cors), so a browser frontend on another domain can call them.
 
 ### Excluding URIs from CSRF protection
 

@@ -3,9 +3,11 @@ import { currentContainer } from '@orieljs/container'
 import { ResetPassword } from './notifications/ResetPassword'
 import { VerifyEmail } from './notifications/VerifyEmail'
 
-/** The part of a model (Contracts/Database ModelInstance) the mixin needs. */
+/**
+ * The part of a model (Contracts/Database ModelInstance) the mixin needs. getKey() is left out: declared here, its
+ * `unknown` would cover the model's own key type (a string, a number or a bigint) on every user model.
+ */
 export interface AuthModelBase {
-  getKey(): unknown
   getKeyName(): string
   getAttribute<T = unknown>(key: string): T
   setAttribute(key: string, value: unknown): unknown
@@ -44,8 +46,9 @@ export function AuthenticatableModel<TBase extends AuthModelConstructor>(Base: T
       return this.getKeyName()
     }
 
-    getAuthIdentifier(): unknown {
-      return this.getKey()
+    /** The model's key, typed as the model's getKey() is. */
+    getAuthIdentifier(): InstanceType<TBase> extends { getKey(): infer K } ? K : unknown {
+      return (this as unknown as { getKey(): never }).getKey()
     }
 
     getAuthPasswordName(): string {

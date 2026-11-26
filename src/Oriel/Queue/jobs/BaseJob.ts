@@ -1,6 +1,7 @@
 import { FailedJobProvider, type Container, type QueueJob } from '@orieljs/contracts'
 import type { CallQueuedHandler } from '../CallQueuedHandler'
 import { ManuallyFailedError } from '../errors'
+import { dispatchQueueEvent, JobFailed } from '../events'
 import type { QueueJobPayload } from '../payload'
 
 /** What every queue job needs from its driver. */
@@ -101,7 +102,8 @@ export abstract class BaseJob implements QueueJob {
 
   /**
    * Marks the job as failed, deletes it, runs the handler's failure bookkeeping (unique lock, batch, chain catch,
-   * the job's failed() hook) and stores it with the FailedJobProvider. A job that was already deleted is ignored.
+   * the job's failed() hook), stores it with the FailedJobProvider and dispatches JobFailed. A job that was already
+   * deleted is ignored.
    */
   async fail(error?: unknown): Promise<void> {
     this.markAsFailed()
@@ -112,8 +114,12 @@ export abstract class BaseJob implements QueueJob {
       await this.context.handler.failed(this, reason)
     } finally {
       const { container } = this.context
-      if (container.bound(FailedJobProvider)) {
-        await container.make(FailedJobProvider).log(this.getConnectionName(), this.getQueue(), this.payload(), reason)
+      try {
+        if (container.bound(FailedJobProvider)) {
+          await container.make(FailedJobProvider).log(this.getConnectionName(), this.getQueue(), this.payload(), reason)
+        }
+      } finally {
+        await dispatchQueueEvent(container, new JobFailed(this.getConnectionName(), this, reason))
       }
     }
   }

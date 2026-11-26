@@ -1,5 +1,5 @@
 import type { ConfigRepository } from '@orieljs/contracts'
-import { Arr } from '@orieljs/support'
+import { Arr, warnProcessWide } from '@orieljs/support'
 
 export class Repository implements ConfigRepository {
   constructor(private readonly items: Record<string, unknown> = {}) {}
@@ -15,6 +15,7 @@ export class Repository implements ConfigRepository {
   set(key: string, value: unknown): void
   set(values: Record<string, unknown>): void
   set(keyOrValues: string | Record<string, unknown>, value?: unknown): void {
+    warnProcessWide('config()', "set it in a service provider's boot()")
     const entries = typeof keyOrValues === 'string' ? [[keyOrValues, value] as const] : Object.entries(keyOrValues)
     for (const [k, v] of entries) Arr.set(this.items, k, v)
   }

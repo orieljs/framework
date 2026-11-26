@@ -3,7 +3,7 @@ import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { dirname, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { afterEach, expect, test, vi } from 'vitest'
+import { afterEach, describe, expect, test, vi } from 'vitest'
 import { LAUNCHER } from '../../src/Oriel/Vercel/launcher'
 
 const dirs: string[] = []
@@ -94,4 +94,59 @@ test("trusts Vercel's proxy, so URLs keep the browser's https and ip() is the vi
   // An app that lists its own proxies keeps its list.
   const own = await serve(writeFunction(BOOTSTRAP, { 'routes/web.ts': route, 'config/http.ts': `export default { trusted_proxies: ['10.9.9.9'] }\n` }))
   expect(await (await fetch(`${own}/where`, { headers: forwarded })).text()).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/where /)
+})
+
+describe("Vercel's waitUntil", () => {
+  const context = Symbol.for('@vercel/request-context')
+  type Marked = typeof globalThis & { afterMarker?: string; [context]?: unknown }
+  const later = {
+    'routes/web.ts': `import { Bus, Route } from '@orieljs/framework'
+Route.get('/later', () => {
+  Bus.dispatchAfterResponse({
+    handle: async () => {
+      await new Promise((resolve) => setTimeout(resolve, 30))
+      ;(globalThis as { afterMarker?: string }).afterMarker = 'ran'
+    },
+  })
+  return 'answered'
+})
+`,
+  }
+
+  afterEach(() => {
+    delete (globalThis as Marked)[context]
+    delete (globalThis as Marked).afterMarker
+  })
+
+  /** Serves the function, noting what afterMarker was when each call of the handler resolved. */
+  async function serveNoting(base: string) {
+    const { default: handler } = (await import(pathToFileURL(join(base, 'index.mjs')).href)) as { default: (req: unknown, res: unknown) => Promise<void> }
+    const atResolve: Array<string | undefined> = []
+    const server = createServer((req, res) => void handler(req, res).then(() => void atResolve.push((globalThis as Marked).afterMarker)))
+    servers.push(server)
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+    return { url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, atResolve }
+  }
+
+  const until = async (check: () => boolean) => {
+    for (let i = 0; i < 200 && !check(); i++) await new Promise((resolve) => setTimeout(resolve, 5))
+  }
+
+  test('hands a dispatchAfterResponse() job to waitUntil', async () => {
+    const handed: Array<Promise<unknown>> = []
+    ;(globalThis as Marked)[context] = { get: () => ({ waitUntil: (work: Promise<unknown>) => void handed.push(work) }) }
+    const { url, atResolve } = await serveNoting(writeFunction(BOOTSTRAP, later))
+    expect(await (await fetch(`${url}/later`)).text()).toBe('answered')
+    await until(() => atResolve.length === 1)
+    expect([atResolve, handed.length]).toEqual([[undefined], 1])
+    await handed[0]
+    expect((globalThis as Marked).afterMarker).toBe('ran')
+  })
+
+  test('with no request context it waits as before', async () => {
+    const { url, atResolve } = await serveNoting(writeFunction(BOOTSTRAP, later))
+    expect(await (await fetch(`${url}/later`)).text()).toBe('answered')
+    await until(() => atResolve.length === 1)
+    expect(atResolve).toEqual(['ran'])
+  })
 })

@@ -502,6 +502,18 @@
     width: 15px;
     height: 15px;
   }
+  /* On a phone the four settings tabs fit 390 px; a narrower screen scrolls them rather than the page. */
+  @media (max-width: 30rem) {
+    .seg {
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+    .seg > a {
+      padding-inline: 10px;
+      font-size: 13px;
+      white-space: nowrap;
+    }
+  }
 
   /* The sidebar's links: the current page (aria-current="page") or section ("true") is raised. */
   .nav-link {
@@ -1037,5 +1049,46 @@
   .preview-system {
     background: linear-gradient(to right, #ffffff 50%, #22222a 50%);
     border: 1px solid #cccccc;
+  }
+
+  /* Settings → Two-factor: the QR code on white in both themes (scanners want dark on light), the setup key with its
+   * Copy button, and the recovery codes shown once. */
+  .qr-code {
+    display: block;
+    width: 192px;
+    height: 192px;
+    border-radius: var(--radius-control);
+    border: 1px solid var(--surface-border);
+    background: #ffffff;
+    padding: 12px;
+  }
+  .setup-key {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .setup-key .input {
+    min-width: 0;
+    font-family: var(--font-mono);
+    letter-spacing: 0.04em;
+  }
+  .recovery-codes {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px 16px;
+    margin: 0;
+    border-radius: var(--radius-control);
+    border: 1px solid var(--well-border);
+    background: var(--well);
+    padding: 14px 16px;
+    list-style: none;
+    color: var(--ink);
+    font: 14px/1.5 var(--font-mono);
+  }
+  .actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px;
   }
 }

@@ -3,6 +3,7 @@ import { Str } from '@orieljs/support'
 import { RelationNotFoundError } from '../../errors'
 import type { ColumnRef } from '../../Query/Builder'
 import type { Builder } from '../Builder'
+import type { EloquentCollection } from '../Collection'
 import type { Model } from '../Model'
 import type { Column } from '../types'
 import { Relation } from './Relation'
@@ -175,10 +176,11 @@ export abstract class HasOneOrMany<R extends Model, P extends Model, Result> ext
     return saved
   }
 
-  async createMany(records: Row[]): Promise<R[]> {
+  /** One related model per record, in the related model's Eloquent collection. */
+  async createMany(records: Row[]): Promise<EloquentCollection<R>> {
     const created: R[] = []
     for (const record of records) created.push(await this.create(record))
-    return created
+    return this.getRelated().newCollection(created)
   }
 
   protected override eagerPartitionColumn(): string {

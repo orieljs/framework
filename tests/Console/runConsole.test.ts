@@ -1,7 +1,10 @@
+import { join } from 'node:path'
 import type { Application } from '@orieljs/contracts'
 import { ConsoleKernel } from '@orieljs/contracts'
-import { runConsole, runConsoleAndExit } from '@orieljs/console'
-import { describe, expect, test } from 'vitest'
+import { Container } from '@orieljs/container'
+import { Application as RealApplication } from '@orieljs/foundation'
+import { ConsoleServiceProvider, runConsole, runConsoleAndExit } from '@orieljs/console'
+import { afterEach, describe, expect, test } from 'vitest'
 
 function fakeApp(handle: (argv: string[]) => Promise<number>) {
   const events: string[] = []
@@ -76,5 +79,55 @@ describe('runConsoleAndExit()', () => {
     })
     await expect(runConsoleAndExit(app, [], (code) => void events.push(`exit:${code}`))).rejects.toThrow('boom')
     expect(events.slice(-2)).toEqual(['terminate', 'shutdown'])
+  })
+})
+
+describe('serve', () => {
+  afterEach(() => {
+    Container.setInstance(undefined)
+    for (const key of ['APP_NAME', 'APP_ENV', 'APP_KEY']) delete process.env[key]
+  })
+
+  test('serve boots the app as not running in the console', async () => {
+    const { app, events } = fakeApp(async () => 0)
+    expect(await runConsole(app, ['serve', '--port=8080'])).toBe(0)
+    expect(events).toEqual(['console:false', 'boot', 'handle', 'terminate'])
+  })
+
+  test('--env=local serve is serve too', async () => {
+    for (const argv of [['--env=local', 'serve'], ['-n', 'serve'], ['--env', 'local', 'serve', '--watch']]) {
+      const { app, events } = fakeApp(async () => 0)
+      await runConsole(app, argv)
+      expect([argv, events[0]]).toEqual([argv, 'console:false'])
+    }
+  })
+
+  test('every other command boots in the console', async () => {
+    for (const argv of [['migrate'], ['tinker'], ['queue:work'], ['schedule:work'], ['-n', 'migrate'], [], ['help', 'serve']]) {
+      const { app, events } = fakeApp(async () => 0)
+      await runConsole(app, argv)
+      expect([argv, events[0]]).toEqual([argv, 'console:true'])
+    }
+  })
+
+  test('a real app serving skips app/Console/Commands and routes/console.ts', async () => {
+    const app = await RealApplication.configure({ basePath: join(import.meta.dirname, 'fixtures/app') })
+      .withProviders([ConsoleServiceProvider])
+      .withRouting({ console: 'routes/console.ts' })
+      .create()
+    let served = false
+    let commands: string[] = []
+    app.booting(() => {
+      app.make(ConsoleKernel).command('serve', () => {
+        served = true
+        commands = Object.keys(app.make(ConsoleKernel).all())
+      })
+    })
+    expect(await runConsole(app, ['serve'])).toBe(0)
+    expect(served).toBe(true)
+    expect(app.runningInConsole()).toBe(false)
+    expect(commands).toContain('serve')
+    expect(commands).not.toContain('app:ping')
+    expect(commands).not.toContain('greet')
   })
 })

@@ -1,4 +1,4 @@
-import { __, Auth, Component, event, Lockout, RateLimiter, request, Route, route, ValidationException } from '@orieljs/framework'
+import { __, Component, event, Lockout, RateLimiter, request, Route, route, TwoFactor, ValidationException } from '@orieljs/framework'
 import AuthPage from '../../../resources/views/components/auth-page'
 import Field from '../../../resources/views/components/field'
 import TextLink from '../../../resources/views/components/text-link'
@@ -20,7 +20,9 @@ export default class Login extends Component {
 
     await this.#ensureIsNotRateLimited()
 
-    if (!(await Auth.attempt({ email: this.email, password: this.password }, this.remember))) {
+    const result = await TwoFactor.attempt({ email: this.email, password: this.password }, this.remember)
+
+    if (result === false) {
       await RateLimiter.hit(this.#throttleKey())
 
       throw ValidationException.withMessages({
@@ -29,6 +31,15 @@ export default class Login extends Component {
     }
 
     await RateLimiter.clear(this.#throttleKey())
+
+    if (result === 'challenge') {
+      // The challenge's limiter counts codes for this account, wherever they come from.
+      request().session().put('login.email', this.email.toLowerCase())
+      this.redirect(route('two-factor.login', undefined, false), { navigate: true })
+
+      return
+    }
+
     await request().session().regenerate()
 
     // The page the guest asked for (stored as a path), else the dashboard.

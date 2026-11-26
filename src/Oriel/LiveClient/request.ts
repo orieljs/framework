@@ -153,8 +153,9 @@ async function send(commits: Commit[]): Promise<void> {
       throw new Error('Live request was redirected.')
     }
     if (!response.ok) {
-      // Signed out (in another tab, or the session expired): reloading lets the page's auth middleware send the browser to log in.
-      const reloading = response.status === 401 && reloadForSignIn()
+      // Signed out (in another tab, or the session expired), or the password confirmation ran out (423): reloading lets
+      // the page's middleware send the browser to log in, or to confirm the password.
+      const reloading = (response.status === 401 || response.status === 423) && reloadForSignIn()
       if (response.status === 419 && window.confirm('This page has expired.\nWould you like to refresh the page?')) window.location.reload()
       window.dispatchEvent(new window.CustomEvent('live:request-failed', { detail: { status: response.status } }))
       throw new LiveRequestError(response.status, reloading)

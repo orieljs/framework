@@ -1,7 +1,7 @@
 {
   "name": "@orieljs/testing",
   "version": "0.1.0-alpha.15",
-  "description": "The Oriel Testing component.",
+  "description": "Testing for Oriel on Vitest, as Laravel's: a fresh app for each test, HTTP requests against it, database helpers, fakes.",
   "type": "module",
   "license": "Apache-2.0",
   "homepage": "https://orieljs.vercel.app",

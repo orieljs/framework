@@ -99,9 +99,9 @@ describe('database queue', () => {
 })
 
 describe.skipIf(!process.env.REDIS_URL)('redis queue', () => {
-  let redis: ReturnType<typeof makeRedisClient>
-  beforeAll(() => {
-    redis = makeRedisClient({ url: process.env.REDIS_URL })
+  let redis: Awaited<ReturnType<typeof makeRedisClient>>
+  beforeAll(async () => {
+    redis = await makeRedisClient({ url: process.env.REDIS_URL })
   })
   afterAll(async () => {
     await redis.quit()
@@ -118,16 +118,16 @@ describe.skipIf(!process.env.REDIS_URL)('redis queue', () => {
   })
 
   test('an undecodable entry is moved to failed_jobs and the next job is popped', async () => {
-    await queue.redis().rpush(queue.key(), '{not json')
+    await (await queue.redis()).rpush(queue.key(), '{not json')
     await queue.push(new Greet('ok'))
     const job = await queue.pop()
     expect(job?.payload().displayName).toBe('Greet')
-    expect(await queue.redis().zcard(`${queue.key()}:reserved`)).toBe(1)
+    expect(await (await queue.redis()).zcard(`${queue.key()}:reserved`)).toBe(1)
     await expectFailedOnce()
   })
 
   test('consecutive corrupt entries are all failed, then the good job is popped', async () => {
-    await queue.redis().rpush(queue.key(), '{not json', '{not json')
+    await (await queue.redis()).rpush(queue.key(), '{not json', '{not json')
     await queue.push(new Greet('ok'))
     expect((await queue.pop())?.payload().displayName).toBe('Greet')
     expect(await failed.all()).toHaveLength(2)
@@ -135,9 +135,9 @@ describe.skipIf(!process.env.REDIS_URL)('redis queue', () => {
 
   test('when the failed-job provider throws, pop() throws and the entry stays reserved', async () => {
     throwingProvider()
-    await queue.redis().rpush(queue.key(), '{not json')
+    await (await queue.redis()).rpush(queue.key(), '{not json')
     await expect(queue.pop()).rejects.toThrow('failed_jobs unavailable')
-    expect(await queue.redis().zcard(`${queue.key()}:reserved`)).toBe(1)
+    expect(await (await queue.redis()).zcard(`${queue.key()}:reserved`)).toBe(1)
     expect(reported).toHaveLength(1)
   })
 
@@ -145,9 +145,9 @@ describe.skipIf(!process.env.REDIS_URL)('redis queue', () => {
     const bare = makeContainer().container
     bare.instance(ExceptionHandler, { report: async (error: unknown) => void reported.push(error) } as unknown as ExceptionHandler)
     const bareQueue = new RedisQueue(bare, () => redis, { queue: name }).setConnectionName('redis')
-    await bareQueue.redis().rpush(bareQueue.key(), '{not json')
+    await (await bareQueue.redis()).rpush(bareQueue.key(), '{not json')
     expect(await bareQueue.pop()).toBeUndefined()
-    expect(await bareQueue.redis().zcard(`${bareQueue.key()}:reserved`)).toBe(0)
+    expect(await (await bareQueue.redis()).zcard(`${bareQueue.key()}:reserved`)).toBe(0)
     expect(reported).toHaveLength(1)
   })
 })

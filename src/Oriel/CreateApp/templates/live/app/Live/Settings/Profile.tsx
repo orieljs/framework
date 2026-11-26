@@ -1,5 +1,6 @@
 import { Component, Live, request, route, Rule } from '@orieljs/framework'
 import type { User } from '../../Models/User'
+import { throttle } from '../../Support/throttle'
 import Field from '../../../resources/views/components/field'
 import SettingsLayout from '../../../resources/views/components/settings/layout'
 import Status from '../../../resources/views/components/status'
@@ -40,12 +41,15 @@ export default class Profile extends Component {
     await user.save()
 
     this.#saved = true
-    this.dispatch('profile-updated', { name: user.name })
+    this.dispatch('profile-updated', { name: user.name, email: user.email })
   }
 
   /** Send an email verification notification to the current user. */
   async resendVerificationNotification(): Promise<void> {
     const user = (await request().user<User>())!
+
+    // Six links a minute, counted with the Verify email page's.
+    await throttle(`verification-notification|${user.id}`)
 
     if (user.hasVerifiedEmail()) {
       this.redirect(request().session().pull('url.intended', route('dashboard', undefined, false)), { navigate: true })

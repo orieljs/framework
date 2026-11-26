@@ -1,7 +1,7 @@
 {
   "name": "orieljs",
   "displayName": "OrielJS",
-  "description": "Completions, hovers, go-to-definition and warnings for the strings Oriel reads, fresh route and page types, and the oriel CLI in the command palette.",
+  "description": "Completions, hovers, go-to-definition and warnings for Oriel's strings, fresh route and page types, and the oriel CLI.",
   "version": "1.0.0",
   "publisher": "orieljs",
   "private": true,

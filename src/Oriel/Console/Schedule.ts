@@ -6,10 +6,20 @@ import type {
   ScheduledEvent as ScheduledEventContract,
   ScheduleHook,
 } from '@orieljs/contracts'
-import { BusDispatcher, CacheManager, ConfigRepository, ConsoleKernel } from '@orieljs/contracts'
+import { BusDispatcher, CacheManager, ConfigRepository, ConsoleKernel, EventDispatcher } from '@orieljs/contracts'
 import { currentContainer, inject } from '@orieljs/container'
 import { CronExpressionParser } from 'cron-parser'
 import { ScheduleNameRequiredError } from './errors'
+import { ScheduledTaskFailed, ScheduledTaskFinished, ScheduledTaskSkipped, ScheduledTaskStarting } from './events'
+
+/** A command that exited non-zero: it ran to the end, so its ScheduledTaskFinished comes before the Failed. */
+class ScheduledExitError extends Error {}
+
+/** Dispatches a scheduler event through the current container's EventDispatcher; nothing without one. */
+async function dispatchScheduleEvent(event: object): Promise<void> {
+  const container = currentContainer()
+  if (container?.bound(EventDispatcher)) await container.make(EventDispatcher).dispatch(event)
+}
 
 type Filter = () => boolean | Promise<boolean>
 
@@ -410,11 +420,18 @@ export class ScheduledEventImpl implements ScheduledEventContract {
    * servers that start the event a little late still compete for the same slot, and the server that wins keeps the
    * slot for the event's every-N-seconds repetitions in that minute. `checkedAt` is when this run starts (a
    * repetition's own moment), from which the next repetition counts.
+   *
+   * Dispatches Laravel's scheduler events, so schedule:run, schedule:work and the Vercel cron all do: Skipped when a
+   * filter holds it back; Starting, then Finished (with the runtime) and, if it failed, Failed. A task that throws
+   * dispatches only Failed; one that exits non-zero, or returns false, Finished then Failed, as Laravel's runEvent().
+   * A lock that holds it back dispatches nothing.
    */
   async run(startedAt: Date = new Date(), checkedAt: Date = startedAt): Promise<void> {
     this.lastChecked = checkedAt.getTime()
-    for (const filter of this.filters) if (!(await filter())) return
-    for (const reject of this.rejects) if (await reject()) return
+    if (!(await this.filtersPass())) {
+      await dispatchScheduleEvent(new ScheduledTaskSkipped(this))
+      return
+    }
 
     // Laravel's order: the server lock (Schedule::serverShouldRun()) before the overlap lock (Event::run()), so the
     // overlap lock is only taken by the server that runs the event, and is released whatever the event does.
@@ -435,10 +452,23 @@ export class ScheduledEventImpl implements ScheduledEventContract {
     }
 
     try {
-      for (const callback of this.beforeCallbacks) await callback()
-      const failure = await this.execute()
-      for (const callback of this.afterCallbacks) await callback(failure === undefined)
-      if (failure !== undefined) throw failure.error
+      await dispatchScheduleEvent(new ScheduledTaskStarting(this))
+      const start = performance.now()
+      let failure: { error: unknown; exited: boolean } | undefined
+      try {
+        for (const callback of this.beforeCallbacks) await callback()
+        failure = await this.execute()
+        for (const callback of this.afterCallbacks) await callback(failure === undefined)
+      } catch (error) {
+        failure = { error, exited: false }
+      }
+      if (failure === undefined || failure.exited) {
+        await dispatchScheduleEvent(new ScheduledTaskFinished(this, Math.round((performance.now() - start) / 10) / 100))
+      }
+      if (failure !== undefined) {
+        await dispatchScheduleEvent(new ScheduledTaskFailed(this, failure.error))
+        throw failure.error
+      }
     } finally {
       if (overlapLock && this.heldOverlapLock === overlapLock) {
         this.heldOverlapLock = undefined
@@ -462,13 +492,20 @@ export class ScheduledEventImpl implements ScheduledEventContract {
    * returns false, as Laravel's CallbackEvent does. A job whose handler returns false failing is Oriel's own choice:
    * Laravel's Schedule::job() wraps the dispatch in a closure that returns nothing.
    */
-  private async execute(): Promise<{ error: unknown } | undefined> {
+  private async execute(): Promise<{ error: unknown; exited: boolean } | undefined> {
     try {
-      if ((await this.executor()) === false) return { error: new Error(`${this.getSummaryForDisplay()} returned false.`) }
+      if ((await this.executor()) === false) return { error: new Error(`${this.getSummaryForDisplay()} returned false.`), exited: true }
       return undefined
     } catch (error) {
-      return { error }
+      return { error, exited: error instanceof ScheduledExitError }
     }
+  }
+
+  /** Laravel's filtersPass(): every when() is true and no skip() is. */
+  private async filtersPass(): Promise<boolean> {
+    for (const filter of this.filters) if (!(await filter())) return false
+    for (const reject of this.rejects) if (await reject()) return false
+    return true
   }
 
   /**
@@ -510,7 +547,7 @@ export class ScheduleImpl implements ScheduleContract {
     const commandString = argv.join(' ')
     const execute = async () => {
       const code = await inject(ConsoleKernel).handle(argv)
-      if (code !== 0) throw new Error(`"${commandString}" exited with code ${code}.`)
+      if (code !== 0) throw new ScheduledExitError(`"${commandString}" exited with code ${code}.`)
     }
     return this.push(new ScheduledEventImpl(execute, commandString).description(command))
   }

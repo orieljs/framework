@@ -1,7 +1,7 @@
-import { Application, ConfigRepository, token } from '@orieljs/contracts'
+import { Application, ConfigRepository, ExceptionHandler, token } from '@orieljs/contracts'
 import { Container } from '@orieljs/container'
 import { Application as App } from '@orieljs/foundation'
-import { app, collect, config, now, retry, tap, value } from '@orieljs/support'
+import { app, collect, config, now, report, rescue, retry, tap, value } from '@orieljs/support'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 
 afterEach(() => Container.setInstance(undefined))
@@ -107,5 +107,65 @@ describe('app() inside a request scope', () => {
     expect(scope.run(() => app().version)).toBe(application.version)
     expect(scope.run(() => app().isBooted())).toBe(false)
     expect(scope.run(() => app())).toBe(scope.run(() => app()))
+  })
+})
+
+describe('report() and rescue()', () => {
+  class Ignored extends Error {}
+
+  /** A handler that reports what shouldReport() lets through, as the Http one does with its dontReport list. */
+  function withHandler() {
+    const c = boot()
+    const reported: unknown[] = []
+    c.instance(ExceptionHandler, {
+      shouldReport: (error: unknown) => !(error instanceof Ignored),
+      report: async (error: unknown) => {
+        if (!(error instanceof Ignored)) reported.push(error)
+      },
+      render: async () => new Response(null, { status: 500 }),
+    } as ExceptionHandler)
+    return reported
+  }
+
+  test('report() hands the error to the handler, which skips what dontReport lists', async () => {
+    const reported = withHandler()
+    const failure = new Error('disk full')
+    await report(failure)
+    await report(new Ignored('expected'))
+    expect(reported).toEqual([failure])
+  })
+
+  test('report() without a handler writes to the console', async () => {
+    boot()
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    const failure = new Error('no handler')
+    await report(failure)
+    expect(error).toHaveBeenCalledWith(failure)
+    error.mockRestore()
+  })
+
+  test("rescue() returns the callback's value, sync or async", async () => {
+    withHandler()
+    expect(await rescue(() => 1)).toBe(1)
+    expect(await rescue(async () => 'later')).toBe('later')
+  })
+
+  test('rescue() reports a failure and returns the fallback, a value or what a function of the error returns', async () => {
+    const reported = withHandler()
+    const failure = new Error('boom')
+    expect(await rescue(() => { throw failure })).toBeUndefined()
+    expect(await rescue(async () => { throw failure }, 'fallback')).toBe('fallback')
+    expect(await rescue(() => { throw failure }, (error) => `caught ${(error as Error).message}`)).toBe('caught boom')
+    expect(reported).toEqual([failure, failure, failure])
+  })
+
+  test('rescue(fn, fallback, false) reports nothing; a report callback decides per error', async () => {
+    const reported = withHandler()
+    const quiet = new Error('quiet')
+    const loud = new Error('loud')
+    expect(await rescue(() => { throw quiet }, 0, false)).toBe(0)
+    await rescue(() => { throw quiet }, 0, (error) => error === loud)
+    await rescue(() => { throw loud }, 0, (error) => error === loud)
+    expect(reported).toEqual([loud])
   })
 })

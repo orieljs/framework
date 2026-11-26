@@ -5,8 +5,8 @@ it to the log, or queues it for a worker.
 
 ## Introduction
 
-Oriel sends mail with [Nodemailer](https://nodemailer.com), which comes with the framework. A new app writes every
-mail to its log instead of sending it, so you can work on your mail before you set up a mail server.
+Oriel sends mail over SMTP with [Nodemailer](https://nodemailer.com), which a new app lists in its dependencies. A new
+app writes every mail to its log instead of sending it, so you can work on your mail before you set up a mail server.
 
 ### Configuration
 
@@ -45,7 +45,10 @@ Oriel has four transports:
 - `array` keeps the mails in memory, in the app's process, and sends nothing.
 - `failover` tries the mailers of its `mailers` list in turn (see [Failover configuration](#failover-configuration)).
 
-To send real mail, set `MAIL_MAILER=smtp` and the `MAIL_*` variables of your mail server in `.env`.
+To send real mail, set `MAIL_MAILER=smtp` and the `MAIL_*` variables of your mail server in `.env`. The `smtp`
+transport sends through `nodemailer`, which a new app lists in its dependencies; an app made before 0.1.0-alpha.16
+installs it with `npm install nodemailer`. It's loaded when the first mail goes out, so an app that only logs its mail
+never needs it.
 
 > [!NOTE]
 > Laravel also has transports for Mailgun, Postmark, Resend, Amazon SES and `sendmail`, and a `roundrobin` mailer.
@@ -533,6 +536,28 @@ Route.get('/mailable', async () => {
 > [!NOTE]
 > Laravel renders a mailable you return from a route. Oriel sends a returned mailable as JSON, like any other object,
 > so render it first, as above.
+
+## Mail events
+
+Each message dispatches two [events](events.md), as in Laravel: `MessageSending` before it goes, and `MessageSent`
+once the transport has taken it. Each has the `message` (its addresses, subject, HTML and text, which a
+`MessageSending` listener may change) and `data.mailable`; `MessageSent` has what the transport returned, `sent`. A
+`MessageSending` listener that returns `false` stops the message, and `sendNow()` then resolves `undefined`:
+
+```ts title="app/Providers/AppServiceProvider.ts"
+import { Event, MessageSending, ServiceProvider } from '@orieljs/framework'
+
+export class AppServiceProvider extends ServiceProvider {
+  override boot(): void {
+    Event.listen(MessageSending, (event: MessageSending) => {
+      if (event.message.to.some((address) => address.address.endsWith('@example.test'))) return false
+      return undefined
+    })
+  }
+}
+```
+
+A queued mailable dispatches them on the worker, when it's sent. `Mail.fake()` sends nothing, so it dispatches neither.
 
 ## Testing
 

@@ -1,7 +1,7 @@
 {
   "name": "@orieljs/auth",
   "version": "0.1.0-alpha.15",
-  "description": "The Oriel Auth component.",
+  "description": "Authentication for Oriel, as Laravel's: session and token guards, gates, policies, password resets, email verification.",
   "type": "module",
   "license": "Apache-2.0",
   "homepage": "https://orieljs.vercel.app",

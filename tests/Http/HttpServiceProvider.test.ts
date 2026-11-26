@@ -13,7 +13,8 @@ import {
 } from '@orieljs/contracts'
 import { Container, inject } from '@orieljs/container'
 import { Repository } from '@orieljs/config'
-import { Application, ClosureKernel } from '@orieljs/foundation'
+import { Application } from '@orieljs/foundation'
+import { ClosureKernel } from '../fixtures/ClosureKernel'
 import {
   ErrorHandler,
   HttpRedirector,

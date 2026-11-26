@@ -224,6 +224,28 @@ try {
 Prefer `transaction()`: a manual transaction takes in the queries of every request until it ends, which suits a
 script or a test, not a request.
 
+### Running code after the commit
+
+`DB.afterCommit()` runs a function once the transaction it's called in commits, the outermost one when transactions
+are nested, and never when it rolls back, as in Laravel. Called outside a transaction, it runs the function at once:
+
+```ts
+declare const sendWelcomeMail: () => Promise<void>
+// ---cut---
+await DB.transaction(async () => {
+  await DB.table('users').insert({ name: 'Taylor', email: 'taylor@example.com', password: '' })
+
+  await DB.afterCommit(() => sendWelcomeMail())
+})
+```
+
+The function runs on the connection, outside the ended transaction, and an error it throws makes `transaction()`
+reject, after the commit. An inner transaction that rolls back drops only the functions given inside it. A
+transaction opened with `beginTransaction()` holds them too, until `commit()`, and `rollBack()` drops them. The one
+`RefreshDatabase` and `DatabaseTransactions` open around each test holds none, as Laravel's: inside it, a test's own
+transaction runs its functions when it commits. Queued jobs can wait for the commit in the same way (see
+[Jobs and database transactions](queues.md#jobs-and-database-transactions)).
+
 ## Logging queries
 
 `DB.enableQueryLog()` records each query the default connection runs, with its bindings and how many milliseconds it

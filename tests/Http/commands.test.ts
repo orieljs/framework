@@ -21,6 +21,7 @@ import { Application } from '@orieljs/foundation'
 import {
   addApiRouting,
   API_ROUTES_STUB,
+  CORS_CONFIG_STUB,
   filterRouteList,
   formatRouteList,
   HttpServiceProvider,
@@ -30,7 +31,7 @@ import {
   type ServeOptions,
 } from '@orieljs/http'
 import { BaseRouter } from '@orieljs/routing'
-import { afterEach, describe, expect, test } from 'vitest'
+import { afterEach, describe, expect, test, vi } from 'vitest'
 import type { WatchedServerOptions } from '../../src/Oriel/Http/watch/WatchedServer'
 
 const dirs: string[] = []
@@ -107,17 +108,19 @@ function appWithRoutes(base = '/tmp/oriel-http-commands') {
 }
 
 describe('registration', () => {
-  test('HttpServiceProvider registers serve, route:list, export and install:api when a ConsoleKernel is bound', async () => {
+  test('HttpServiceProvider registers serve, route:list, export, install:api, down and up when a ConsoleKernel is bound', async () => {
     const app = new Application('/tmp/oriel-http-commands')
     app.instance(ConfigRepository, new Repository({}))
     const cli = new FakeConsole()
     app.instance(ConsoleKernel, cli)
     await app.register(HttpServiceProvider)
     await app.boot()
-    expect([...cli.commands.keys()]).toEqual(['serve', 'route:list', 'export', 'install:api'])
+    expect([...cli.commands.keys()]).toEqual(['serve', 'route:list', 'export', 'install:api', 'down', 'up'])
+    expect(cli.commands.get('down')!.purpose).toBe('Put the application into maintenance / demo mode')
+    expect(cli.commands.get('up')!.purpose).toBe('Bring the application out of maintenance mode')
     expect(cli.commands.get('export')!.purpose).toBe("Export the application's pages as static files")
     expect(cli.commands.get('route:list')!.purpose).toBe('List all registered routes')
-    expect(cli.commands.get('serve')!.signature).toContain('{--host=127.0.0.1 : The host address to serve the application on}')
+    expect(cli.commands.get('serve')!.signature).toContain('{--host= : The host address to serve the application on}')
   })
 
   // Without a ConsoleKernel bound, the provider's own bindings still land and nothing command-related happens.
@@ -160,6 +163,19 @@ describe('serve', () => {
 
     await cli.run('serve', { host: '127.0.0.1', port: null })
     expect(calls[1]!.port).toBeUndefined()
+  })
+
+  test('serve without --host passes no hostname, so serve() resolves it', async () => {
+    const { app, cli } = appWithRoutes()
+    const calls: ServeOptions[] = []
+    registerHttpCommands(cli, app, {
+      serve: async (_app: AppContract, options: ServeOptions) => {
+        calls.push(options)
+        return { runtime: 'node', hostname: 'h', port: 1, url: 'http://h:1', close: async () => undefined, closed: Promise.resolve() }
+      },
+    })
+    await cli.run('serve', { host: null, port: '8080' })
+    expect(calls[0]!.hostname).toBeUndefined()
   })
 
   test('rejects a port that is not a number', async () => {
@@ -217,6 +233,17 @@ describe('serve --watch', () => {
     expect(run!.command).toEqual([process.execPath, ...process.execArgv, process.argv[1], 'serve', '--host=0.0.0.0', `--port=${port}`])
     expect(run!.cwd).toBe(process.cwd())
     expect(run!.env.PATH).toBe(process.env.PATH)
+  })
+
+  test('serve --watch gives its child the resolved host', async () => {
+    const { cli, runs } = watching()
+    vi.stubEnv('HOST', '0.0.0.0')
+    try {
+      await cli.run('serve', { host: null, port: '0', watch: true })
+    } finally {
+      vi.unstubAllEnvs()
+    }
+    expect(runs[0]!.command.at(-2)).toBe('--host=0.0.0.0')
   })
 
   test('without --port it takes PORT (then SERVER_PORT, then 8000), resolved once so every restart uses it', async () => {
@@ -361,8 +388,19 @@ export default app
     )
     expect(lines).toEqual([
       'info: Published API routes file.',
+      'info: Published CORS config file.',
       'info: API scaffolding installed.',
     ])
+  })
+
+  test("install:api writes config/cors.ts when it's missing and leaves one that exists", async () => {
+    const { base, cli } = project(BOOTSTRAP)
+    await cli.run('install:api')
+    expect(readFileSync(join(base, 'config/cors.ts'), 'utf8')).toBe(CORS_CONFIG_STUB)
+    writeFileSync(join(base, 'config/cors.ts'), '// mine\n')
+    const again = await cli.run('install:api', { force: true })
+    expect(readFileSync(join(base, 'config/cors.ts'), 'utf8')).toBe('// mine\n')
+    expect(again.lines).not.toContain('info: Published CORS config file.')
   })
 
   test('keeps an existing routes/api.ts unless --force, and never adds api twice', async () => {
@@ -380,7 +418,7 @@ export default app
   test('warns when there is no bootstrap/app.ts to update', async () => {
     const { cli } = project(undefined)
     const { lines } = await cli.run('install:api')
-    expect(lines[1]).toMatch(/^warn: Unable to automatically add API route definition to bootstrap file\./)
+    expect(lines[2]).toMatch(/^warn: Unable to automatically add API route definition to bootstrap file\./)
   })
 
   test('addApiRouting handles the usual bootstrap shapes', () => {

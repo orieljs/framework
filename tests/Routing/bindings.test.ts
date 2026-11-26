@@ -2,17 +2,20 @@ import {
   CurrentRoute,
   ExceptionHandler,
   HttpKernel,
+  HttpRequest as HttpRequestToken,
+  RateLimiter as RateLimiterToken,
   RouteModelResolver,
   type Class,
   type HttpRequest,
   type Middleware,
   type Next,
 } from '@orieljs/contracts'
+import { CacheRateLimiter, MemoryStore, Repository } from '@orieljs/cache'
 import { BindingResolutionError, Container, inject } from '@orieljs/container'
 import { Kernel } from '@orieljs/http'
-import { RouteModelNotFoundError } from '@orieljs/routing'
+import { RouteModelNotFoundError, ThrottleRequests, type BaseRouter } from '@orieljs/routing'
 import { afterEach, describe, expect, test } from 'vitest'
-import { makeRouterApp, recordingHandler, send } from './support'
+import { fakeRequest, makeRouterApp, recordingHandler, send } from './support'
 
 afterEach(() => Container.setInstance(undefined))
 
@@ -206,6 +209,64 @@ describe('binding order (Laravel middleware priority)', () => {
     const response = await send(app, router, 'GET', '/posts/999', { 'x-user': '7' })
     expect(response.status).toBe(404)
     expect(log).toEqual(['session:start', 'auth', 'render', 'session:save:404'])
+  })
+})
+
+describe('throttle and binding', () => {
+  /** Dispatches like the kernel, from one client IP (what ThrottleRequests keys a guest by). */
+  function fromIp(app: Container, router: BaseRouter, path: string): Promise<Response> {
+    const scope = app.createScope()
+    const request = Object.assign(fakeRequest('GET', `http://localhost${path}`), { ip: () => '10.0.0.1', user: async () => undefined })
+    scope.instance(HttpRequestToken, request)
+    return scope.run(() => router.dispatch(request))
+  }
+
+  async function throttled(limit: string) {
+    const { app, router } = await makeRouterApp()
+    const calls: unknown[] = []
+    const store = new Repository(new MemoryStore())
+    app.instance(ExceptionHandler, recordingHandler())
+    app.instance(RateLimiterToken, new CacheRateLimiter(() => store))
+    app.instance(RouteModelResolver, fakeResolver(calls))
+    router.aliasMiddleware('throttle', ThrottleRequests)
+    router.get('/posts/{post}', (post: Post) => post.slug).middleware(`throttle:${limit}`)
+    return { app, router, calls }
+  }
+
+  test('a throttled request with a model parameter answers 429 without a lookup', async () => {
+    const { app, router, calls } = await throttled('1,1')
+    expect((await fromIp(app, router, '/posts/1')).status).toBe(200)
+    expect((await fromIp(app, router, '/posts/1')).status).toBe(429)
+    expect(calls).toHaveLength(1)
+  })
+
+  test("a missing model's 404 counts toward the limit", async () => {
+    const { app, router } = await throttled('2,1')
+    expect((await fromIp(app, router, '/posts/999')).status).toBe(404)
+    expect((await fromIp(app, router, '/posts/999')).status).toBe(404)
+    expect((await fromIp(app, router, '/posts/999')).status).toBe(429)
+  })
+
+  test('throttle runs after the web group and auth, and before binding and can:', async () => {
+    const log: string[] = []
+    const record = (name: string) =>
+      class implements Middleware {
+        async handle(request: HttpRequest, next: Next, ability = '', parameter = '') {
+          const model = parameter === '' ? undefined : inject(CurrentRoute).parameters[parameter]
+          log.push(model instanceof Post ? `${name}:${ability}:Post ${model.id}` : name)
+          return next(request)
+        }
+      }
+    const { app, router } = await makeRouterApp()
+    const resolver = fakeResolver()
+    app.instance(RouteModelResolver, { ...resolver, resolve: async (...args: Parameters<RouteModelResolver['resolve']>) => (log.push('bind'), resolver.resolve(...args)) })
+    router.aliasMiddleware('auth', record('auth')).aliasMiddleware('can', record('can')).aliasMiddleware('throttle', record('throttle'))
+    router.middlewareGroup('web', [record('session:start')])
+    await router.middleware('web').group(() => {
+      router.get('/posts/{post}', (post: Post) => post.slug).middleware('throttle', 'can:update,post', 'auth')
+    })
+    expect(await (await send(app, router, 'GET', '/posts/2')).text()).toBe('world')
+    expect(log).toEqual(['session:start', 'auth', 'throttle', 'bind', 'can:update:Post 2'])
   })
 })
 

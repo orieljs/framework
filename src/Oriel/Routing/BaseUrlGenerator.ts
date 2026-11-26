@@ -30,6 +30,16 @@ export function buildQuery(values: Record<string, unknown>): string {
   return pairs.join('&')
 }
 
+/** Whether a where() pattern matches a value with a slash in it. */
+function acceptsSlash(pattern: string | undefined): boolean {
+  if (pattern === undefined) return false
+  try {
+    return new RegExp(`^(?:${pattern})$`).test('a/b')
+  } catch {
+    return false
+  }
+}
+
 /** A model's URL value: the {post:slug} field when given, else getRouteKey(), else the value itself. */
 function routeKey(value: unknown, field: string | undefined): unknown {
   if (typeof value !== 'object' || value === null) return value
@@ -93,6 +103,7 @@ export class BaseUrlGenerator implements UrlGenerator {
         : [parameters]
 
     const values = new Map<string, string | undefined>()
+    const wheres = route.wheres()
     const missing: string[] = []
     for (const parameter of route.parameters) {
       let value: unknown
@@ -121,7 +132,9 @@ export class BaseUrlGenerator implements UrlGenerator {
             .map((segment) =>
               segment.replace(PARAMETER, (_match, parameter: string) => {
                 const value = values.get(parameter)
-                return value === undefined ? '' : encodeURIComponent(value)
+                if (value === undefined) return ''
+                // A parameter whose where() pattern takes slashes ({path} with '.*') keeps them, as Laravel's URLs do.
+                return acceptsSlash(wheres[parameter]) ? value.split('/').map(encodeURIComponent).join('/') : encodeURIComponent(value)
               }),
             )
             .join('/')
@@ -131,7 +144,9 @@ export class BaseUrlGenerator implements UrlGenerator {
 
   asset(path: string): string {
     if (VALID_URL.test(path)) return path
-    const base = this.#config<string | undefined>('app.asset_url', undefined)?.replace(/\/+$/, '') ?? this.root()
+    // An empty ASSET_URL= in .env is no asset URL, as Laravel's `?:`.
+    const assetUrl = this.#config<string | undefined>('app.asset_url', undefined)?.replace(/\/+$/, '')
+    const base = assetUrl === undefined || assetUrl === '' ? this.root() : assetUrl
     const trimmed = path.replace(/^\/+/, '')
     return trimmed === '' ? base : `${base}/${trimmed}`
   }

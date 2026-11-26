@@ -8,7 +8,8 @@ import type {
 } from '@orieljs/contracts'
 import { BusDispatcher, ConsoleKernel as ConsoleKernelToken } from '@orieljs/contracts'
 import { ClosureCommand } from './ClosureCommand'
-import { CommandNotFoundError, InvalidSignatureError } from './errors'
+import { CommandNotFoundError, InputRequiredError, InvalidSignatureError } from './errors'
+import { commandIndex, splitGlobalOptions, splitGlobalParameters } from './globalOptions'
 import {
   BufferedConsoleOutput,
   NodeConsoleInput,
@@ -34,8 +35,8 @@ interface BindableCommand {
   bind(args: Record<string, string | string[]>, options: Record<string, OptionValue>, io: ConsoleIo): void
 }
 
-/** Everything the kernel needs from the application: a fresh scope per command run. */
-export type KernelApp = Pick<Application, 'createScope'>
+/** Everything the kernel needs from the application: a fresh scope per command run, and the version `-V` prints. */
+export type KernelApp = Pick<Application, 'createScope'> & { readonly version?: string }
 
 /**
  * Laravel's Artisan::call() parameters: `--name` keys are options, the rest are arguments. Each value is coerced to
@@ -134,24 +135,46 @@ export class Kernel implements ConsoleKernelContract {
   async callWithIo(command: string, parameters: Record<string, unknown>, io: ConsoleIo): Promise<number> {
     const instance = this.findOrThrow(command)
     const signature = parseSignature(instance.signature)
-    return this.execute(instance, signature, parametersToInput(parameters, signature), io)
+    const global = splitGlobalParameters(parameters, signature)
+    const runIo: ConsoleIo = {
+      ...io,
+      ...(global.interactive !== undefined && { interactive: global.interactive }),
+      ...(global.verbosity !== undefined && { verbosity: global.verbosity }),
+    }
+    return this.execute(instance, signature, parametersToInput(global.parameters, signature), runIo)
   }
 
   async handle(argv: string[]): Promise<number> {
     const io = { input: this.defaultInput, output: this.defaultOutput }
     this.running++
     try {
-      const [name, ...rest] = this.normalizeTopLevel(argv)
+      // Global options may come before the command's name (`oriel -n migrate`) as well as after it.
+      const at = commandIndex(argv)
+      const leading = splitGlobalOptions(at === -1 ? argv.filter((token) => token !== '--') : argv.slice(0, at)).options
+      if (leading.version) return this.printVersion(io.output)
+      const [name, ...rest] = this.normalizeTopLevel(at === -1 ? [] : argv.slice(at))
       const instance = this.findOrThrow(name!)
       const signature = parseSignature(instance.signature)
-      const input = parseArgv(rest, signature)
-      return await this.execute(instance, signature, input, io)
+      const split = splitGlobalOptions(rest, signature)
+      if (split.options.version) return this.printVersion(io.output)
+      const lenient = (instance as { ignoresValidationErrors?: boolean }).ignoresValidationErrors === true
+      const input = parseArgv(split.argv, signature, { unknownAsArguments: lenient })
+      return await this.execute(instance, signature, input, {
+        ...io,
+        interactive: leading.interactive && split.options.interactive,
+        verbosity: leading.verbosity === -1 || split.options.verbosity === -1 ? -1 : Math.max(leading.verbosity, split.options.verbosity),
+      })
     } catch (error) {
       return this.reportTopLevelError(error, io.output)
     } finally {
       // Nested and background handle() calls share the default input; only the outermost run releases it.
       if (--this.running === 0) this.defaultInput.close?.()
     }
+  }
+
+  private printVersion(output: ConsoleOutput): number {
+    output.write(`Oriel Framework${this.app.version === undefined ? '' : ` ${this.app.version}`}\n`)
+    return 0
   }
 
   private reportTopLevelError(error: unknown, output: ConsoleOutput): number {
@@ -167,7 +190,7 @@ export class Kernel implements ConsoleKernelContract {
       }
       return 1
     }
-    if (error instanceof InvalidSignatureError) {
+    if (error instanceof InvalidSignatureError || error instanceof InputRequiredError) {
       output.writeError(`${error.message}\n`)
       return 1
     }

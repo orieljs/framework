@@ -41,3 +41,23 @@ test("the base template depends on better-sqlite3 at the repository's version", 
   expect(base.dependencies['better-sqlite3']).toBe('catalog:')
   expect(root.devDependencies['better-sqlite3']).toBe('13.0.3')
 })
+
+test("the API kit's config/cors.ts is the file install:api writes", async () => {
+  const { CORS_CONFIG_STUB } = await import('@orieljs/http')
+  expect(readFileSync(join(templates, 'api/config/cors.ts'), 'utf8')).toBe(CORS_CONFIG_STUB)
+})
+
+test("the base app's config/app.ts sets asset_url from ASSET_URL", () => {
+  expect(readFileSync(base('config/app.ts'), 'utf8')).toContain("  url: env('APP_URL', 'http://localhost'),\n  asset_url: env('ASSET_URL'),\n")
+})
+
+test("the base app's local disk is served, so its files have temporaryUrl()", () => {
+  expect(readFileSync(base('config/filesystems.ts'), 'utf8')).toContain("local: { driver: 'local', root: join(basePath, 'storage/app/private'), serve: true },")
+})
+
+test('the base template depends on nodemailer at the repository\'s version: its mailer is smtp', () => {
+  const base = JSON.parse(readFileSync(join(templates, 'base/package.json'), 'utf8')) as { dependencies: Record<string, string> }
+  const root = JSON.parse(readFileSync(join(templates, '../../../../package.json'), 'utf8')) as { devDependencies: Record<string, string> }
+  expect(base.dependencies.nodemailer).toBe('catalog:')
+  expect(root.devDependencies.nodemailer).toBe('10.3.1')
+})

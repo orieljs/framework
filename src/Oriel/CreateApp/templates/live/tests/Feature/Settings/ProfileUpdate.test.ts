@@ -39,6 +39,17 @@ test('/settings goes to the profile page', async () => {
   ;(await t.actingAs(user).get('/settings')).assertRedirect('/settings/profile')
 })
 
+test('profile-updated carries the new name and email', async () => {
+  const user = await User.factory().create()
+
+  t.actingAs(user)
+  const component = await Live.test(Profile)
+  await component.set({ name: 'Grace Example', email: 'grace@example.com' })
+  await component.call('updateProfileInformation')
+
+  component.assertDispatched('profile-updated', { name: 'Grace Example', email: 'grace@example.com' })
+})
+
 test('profile information can be updated', async () => {
   const user = await User.factory().create()
 
@@ -48,7 +59,7 @@ test('profile information can be updated', async () => {
   await component.set({ name: 'Test User', email: 'test@example.com' })
   await component.call('updateProfileInformation')
 
-  component.assertHasNoErrors().assertSee('Saved').assertDispatched('profile-updated', { name: 'Test User' })
+  component.assertHasNoErrors().assertSee('Saved').assertDispatched('profile-updated', { name: 'Test User', email: 'test@example.com' })
 
   await user.refresh()
 

@@ -1,5 +1,5 @@
 import { Collection } from '@orieljs/collections'
-import { loadRelations, Model, RelationNotFoundError, RelationNotLoadedError, type Builder, type EloquentCollection } from '@orieljs/database'
+import { EloquentCollection as EloquentCollectionClass, loadRelations, Model, RelationNotFoundError, RelationNotLoadedError, type Builder, type EloquentCollection } from '@orieljs/database'
 import { afterAll, beforeAll, beforeEach, expect, expectTypeOf, test } from 'vitest'
 import { describeEachDriver } from './support/drivers'
 import { useDatabase, type TestDatabase } from './support/models'
@@ -192,6 +192,13 @@ describeEachDriver('relations', (driver, config) => {
     expect(await abigail.posts().count()).toBe(4)
     // firstOrCreate through a relation looks only at the parent's rows.
     expect((await abigail.posts().firstOrCreate({ title: 'First' })).id).not.toBe(first.id)
+  })
+
+  test("a relation's createMany() returns an Eloquent collection", async () => {
+    const created = await abigail.posts().createMany([{ title: 'C' }, { title: 'D' }])
+    expect(created).toBeInstanceOf(EloquentCollectionClass)
+    expect(created.map((post) => post.title).all()).toEqual(['C', 'D'])
+    expectTypeOf(created).toEqualTypeOf<EloquentCollection<Post>>()
   })
 
   test('associate() and dissociate() set the foreign key and the loaded relation', async () => {

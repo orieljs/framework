@@ -330,7 +330,8 @@ URLs inside your scripts and styles start with it:
 ASSET_URL=https://cdn.example.com
 ```
 
-The tags `vite()` writes, and `asset()`, use `app.asset_url`. A new app's `config/app.ts` doesn't have it, so add it:
+The tags `vite()` writes, and `asset()`, use `app.asset_url`, which a new app's `config/app.ts` reads from `ASSET_URL`.
+An app made before 0.1.0-alpha.16 adds the line:
 
 ```ts title="config/app.ts"
 import { env } from '@orieljs/framework'

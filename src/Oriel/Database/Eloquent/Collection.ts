@@ -3,7 +3,7 @@ import { LogicError, ModelNotFoundError } from '../errors'
 import type { Expression } from '../Query/Expression'
 import type { Builder, EagerLoadSpec } from './Builder'
 import type { Model } from './Model'
-import type { Column } from './types'
+import type { Aggregates, AggregateSpecs, Column, EagerLoads, LoadedTree, LooseSpec, ModelKey, UntypedModel, WithLoaded } from './types'
 
 /** Laravel's getDictionaryKey(): keys compare as text, so 1 and '1' are the same model. */
 const dictionaryKey = (key: unknown): string => String(key)
@@ -35,8 +35,11 @@ function relatedModels(value: unknown): Model[] {
 export class EloquentCollection<M extends Model = Model> extends Collection<M> {
   /** The model with this key (or this model's key), else the default; with several keys, those models. */
   find(key: readonly unknown[] | Collection<unknown>): this
-  find(key: unknown): M | undefined
-  find<D>(key: unknown, defaultValue: D): M | D
+  find(key: ModelKey | Model | null | undefined): M | undefined
+  find<D>(key: ModelKey | Model | null | undefined, defaultValue: D): M | D
+  /** A key typed `unknown` may be a list at run time: a model or this collection's kind. */
+  find(key: unknown): M | this | undefined
+  find<D>(key: unknown, defaultValue: D): M | this | D
   find(key: unknown, defaultValue?: unknown): unknown {
     const value = isModel(key) ? key.getKey() : key instanceof Collection ? key.all() : key
     if (Array.isArray(value)) {
@@ -48,7 +51,8 @@ export class EloquentCollection<M extends Model = Model> extends Collection<M> {
 
   /** find(), or ModelNotFoundError naming the missing keys. */
   findOrFail(keys: readonly unknown[] | Collection<unknown>): this
-  findOrFail(key: unknown): M
+  findOrFail(key: ModelKey | Model | null | undefined): M
+  findOrFail(key: unknown): M | this
   findOrFail(key: unknown): M | this {
     const value = key instanceof Collection ? key.all() : key
     if (Array.isArray(value)) {
@@ -109,29 +113,37 @@ export class EloquentCollection<M extends Model = Model> extends Collection<M> {
   }
 
   /** Eager loads relations onto every model, one query per relation: await posts.load('author', 'comments.author'). */
-  async load(...relations: EagerLoadSpec[]): Promise<this> {
+  load<const S extends readonly LooseSpec[]>(...relations: EagerLoads<M, S>): Promise<EloquentCollection<WithLoaded<M, LoadedTree<S>>> & this>
+  load(this: EloquentCollection<UntypedModel>, ...relations: LooseSpec[]): Promise<this>
+  async load(...relations: LooseSpec[]): Promise<this> {
     const first = this.first()
-    if (!first || !relations.length) return this
-    await first.newQueryWithoutRelationships().with(...relations).eagerLoadRelations(this.items)
-    return this
+    if (!first || !relations.length) return this as never
+    await first.newQueryWithoutRelationships().with(...(relations as readonly LooseSpec[] as never[])).eagerLoadRelations(this.items)
+    return this as never
   }
 
   /** Loads only the relations that aren't loaded yet; nested paths are followed into the loaded relations. */
+  loadMissing<const S extends readonly string[]>(...relations: EagerLoads<M, S>): Promise<EloquentCollection<WithLoaded<M, LoadedTree<S>>> & this>
+  loadMissing(this: EloquentCollection<UntypedModel>, ...relations: string[]): Promise<this>
   async loadMissing(...relations: string[]): Promise<this> {
-    await loadMissingOn(this.items, relations)
-    return this
+    await loadMissingOn(this.items, [...(relations as readonly string[])])
+    return this as never
   }
 
   /** Adds <relation>_count attributes to every model with one query: await posts.loadCount('comments'). */
-  loadCount(...relations: EagerLoadSpec[]): Promise<this> {
-    return this.loadAggregate(relations, '*', 'count')
+  loadCount<const S extends readonly LooseSpec[]>(...relations: Aggregates<M, S>): Promise<this>
+  loadCount(this: EloquentCollection<UntypedModel>, ...relations: LooseSpec[]): Promise<this>
+  loadCount(...relations: LooseSpec[]): Promise<this> {
+    return this.loadAggregate(relations as never, '*', 'count')
   }
 
   /**
    * Laravel's loadAggregate(): withAggregate() for models already loaded, with one query for the whole collection.
    * The values become clean attributes (with their casts: loadExists() gives booleans).
    */
-  async loadAggregate(relations: EagerLoadSpec | EagerLoadSpec[], column: string | Expression, fn?: string): Promise<this> {
+  loadAggregate<const S extends LooseSpec | readonly LooseSpec[]>(relations: AggregateSpecs<M, S>, column: string | Expression, fn?: string): Promise<this>
+  loadAggregate(this: EloquentCollection<UntypedModel>, relations: LooseSpec | readonly LooseSpec[], column: string | Expression, fn?: string): Promise<this>
+  async loadAggregate(relations: LooseSpec | readonly LooseSpec[], column: string | Expression, fn?: string): Promise<this> {
     const first = this.first()
     if (!first || ![relations].flat().length) return this
     const keyName = first.getKeyName()
@@ -148,25 +160,35 @@ export class EloquentCollection<M extends Model = Model> extends Collection<M> {
   }
 
   /** Adds <relation>_sum_<column> to every model: await users.loadSum('orders', 'price'). */
-  loadSum(relations: EagerLoadSpec | EagerLoadSpec[], column: string | Expression): Promise<this> {
-    return this.loadAggregate(relations, column, 'sum')
+  loadSum<const S extends LooseSpec | readonly LooseSpec[]>(relations: AggregateSpecs<M, S>, column: string | Expression): Promise<this>
+  loadSum(this: EloquentCollection<UntypedModel>, relations: LooseSpec | readonly LooseSpec[], column: string | Expression): Promise<this>
+  loadSum(relations: LooseSpec | readonly LooseSpec[], column: string | Expression): Promise<this> {
+    return this.loadAggregate(relations as never, column, 'sum')
   }
 
-  loadAvg(relations: EagerLoadSpec | EagerLoadSpec[], column: string | Expression): Promise<this> {
-    return this.loadAggregate(relations, column, 'avg')
+  loadAvg<const S extends LooseSpec | readonly LooseSpec[]>(relations: AggregateSpecs<M, S>, column: string | Expression): Promise<this>
+  loadAvg(this: EloquentCollection<UntypedModel>, relations: LooseSpec | readonly LooseSpec[], column: string | Expression): Promise<this>
+  loadAvg(relations: LooseSpec | readonly LooseSpec[], column: string | Expression): Promise<this> {
+    return this.loadAggregate(relations as never, column, 'avg')
   }
 
-  loadMin(relations: EagerLoadSpec | EagerLoadSpec[], column: string | Expression): Promise<this> {
-    return this.loadAggregate(relations, column, 'min')
+  loadMin<const S extends LooseSpec | readonly LooseSpec[]>(relations: AggregateSpecs<M, S>, column: string | Expression): Promise<this>
+  loadMin(this: EloquentCollection<UntypedModel>, relations: LooseSpec | readonly LooseSpec[], column: string | Expression): Promise<this>
+  loadMin(relations: LooseSpec | readonly LooseSpec[], column: string | Expression): Promise<this> {
+    return this.loadAggregate(relations as never, column, 'min')
   }
 
-  loadMax(relations: EagerLoadSpec | EagerLoadSpec[], column: string | Expression): Promise<this> {
-    return this.loadAggregate(relations, column, 'max')
+  loadMax<const S extends LooseSpec | readonly LooseSpec[]>(relations: AggregateSpecs<M, S>, column: string | Expression): Promise<this>
+  loadMax(this: EloquentCollection<UntypedModel>, relations: LooseSpec | readonly LooseSpec[], column: string | Expression): Promise<this>
+  loadMax(relations: LooseSpec | readonly LooseSpec[], column: string | Expression): Promise<this> {
+    return this.loadAggregate(relations as never, column, 'max')
   }
 
   /** Adds a boolean <relation>_exists to every model. */
-  loadExists(...relations: EagerLoadSpec[]): Promise<this> {
-    return this.loadAggregate(relations, '*', 'exists')
+  loadExists<const S extends readonly LooseSpec[]>(...relations: Aggregates<M, S>): Promise<this>
+  loadExists(this: EloquentCollection<UntypedModel>, ...relations: LooseSpec[]): Promise<this>
+  loadExists(...relations: LooseSpec[]): Promise<this> {
+    return this.loadAggregate(relations as never, '*', 'exists')
   }
 
   /** The models as they are in the database now (without global scopes), with relations loaded; deleted ones drop out. */

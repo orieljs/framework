@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Application } from '@orieljs/contracts'
@@ -24,6 +24,7 @@ import {
   MakeSeederCommand,
   QueuedConsoleInput,
 } from '@orieljs/console'
+import { AccessGate } from '@orieljs/auth'
 import { afterEach, beforeEach, describe, expect, test } from 'vitest'
 
 let base: string
@@ -34,6 +35,7 @@ beforeEach(() => {
   app = new Container()
   app.instance(Application, {
     appPath: (p = '') => join(base, 'app', p),
+    bootstrapPath: (p = '') => join(base, 'bootstrap', p),
     databasePath: (p = '') => join(base, 'database', p),
     resourcePath: (p = '') => join(base, 'resources', p),
   } as unknown as Application)
@@ -263,5 +265,101 @@ describe('generator messages', () => {
       `Policy [${join(base, 'app/Policies/PostPolicy.ts')}] created successfully.\n` +
         `Factory [${join(base, 'database/factories/PostFactory.ts')}] created successfully.\n`,
     )
+  })
+})
+
+describe('make:provider', () => {
+  const providers = () => readFileSync(join(base, 'bootstrap/providers.ts'), 'utf8')
+  function withProviders(source: string) {
+    mkdirSync(join(base, 'bootstrap'), { recursive: true })
+    writeFileSync(join(base, 'bootstrap/providers.ts'), source)
+  }
+  async function make(...argv: string[]) {
+    const output = new BufferedConsoleOutput()
+    const kernel = new Kernel(app, { output, input: new QueuedConsoleInput() })
+    kernel.register(MakeProviderCommand)
+    const code = await kernel.handle(['make:provider', ...argv])
+    return { code, output }
+  }
+  const SKELETON = "import { AppServiceProvider } from '../app/Providers/AppServiceProvider'\n\nexport default [AppServiceProvider]\n"
+
+  test('make:provider Riak writes the class and adds it to bootstrap/providers.ts', async () => {
+    withProviders(SKELETON)
+    expect((await make('Riak')).code).toBe(0)
+    expect(existsSync(join(base, 'app/Providers/RiakServiceProvider.ts'))).toBe(true)
+    expect(providers()).toBe(
+      "import { AppServiceProvider } from '../app/Providers/AppServiceProvider'\n" +
+        "import { RiakServiceProvider } from '../app/Providers/RiakServiceProvider'\n\n" +
+        'export default [AppServiceProvider, RiakServiceProvider]\n',
+    )
+  })
+
+  test('a nested name imports from its folder', async () => {
+    withProviders(SKELETON)
+    await make('Billing/Stripe')
+    expect(providers()).toContain("import { StripeServiceProvider } from '../app/Providers/Billing/StripeServiceProvider'\n")
+    expect(providers()).toContain('export default [AppServiceProvider, StripeServiceProvider]')
+  })
+
+  test("--force over an existing provider doesn't list it twice", async () => {
+    withProviders(SKELETON)
+    await make('Riak')
+    await make('Riak', '--force')
+    expect(providers().match(/RiakServiceProvider/g)).toHaveLength(3)
+  })
+
+  test('a list over several lines keeps its layout', async () => {
+    withProviders(
+      "import { AppServiceProvider } from '../app/Providers/AppServiceProvider'\nimport { AuthServiceProvider } from '../app/Providers/AuthServiceProvider'\n\nexport default [\n  AppServiceProvider,\n  AuthServiceProvider\n]\n",
+    )
+    await make('Riak')
+    expect(providers()).toBe(
+      "import { AppServiceProvider } from '../app/Providers/AppServiceProvider'\nimport { AuthServiceProvider } from '../app/Providers/AuthServiceProvider'\n" +
+        "import { RiakServiceProvider } from '../app/Providers/RiakServiceProvider'\n\n" +
+        'export default [\n  AppServiceProvider,\n  AuthServiceProvider,\n  RiakServiceProvider,\n]\n',
+    )
+  })
+
+  test("without bootstrap/providers.ts, or with a shape it can't edit, it writes the class and warns with the line to add", async () => {
+    const missing = await make('Riak')
+    expect(missing.code).toBe(0)
+    expect(existsSync(join(base, 'app/Providers/RiakServiceProvider.ts'))).toBe(true)
+    const warning =
+      "Unable to automatically add the provider to bootstrap/providers.ts. Import RiakServiceProvider from '../app/Providers/RiakServiceProvider' there and add it to the list.\n"
+    expect(missing.output.stderr).toBe(warning)
+    withProviders('export default loadProviders()\n')
+    const odd = await make('Riak', '--force')
+    expect([odd.code, odd.output.stderr]).toEqual([0, warning])
+    expect(providers()).toBe('export default loadProviders()\n')
+  })
+})
+
+describe('make:policy', () => {
+  async function make(...argv: string[]) {
+    const kernel = new Kernel(app, { output: new BufferedConsoleOutput(), input: new QueuedConsoleInput() })
+    kernel.register(MakePolicyCommand)
+    expect(await kernel.handle(['make:policy', ...argv])).toBe(0)
+  }
+
+  test('make:policy Post writes a class with no methods', async () => {
+    await make('Post')
+    const content = readFileSync(join(base, 'app/Policies/PostPolicy.ts'), 'utf8')
+    expect(content).toBe('export class PostPolicy {\n  //\n}\n')
+    expect(content).not.toContain('return true')
+  })
+
+  test('a discovered policy with no methods allows nothing', async () => {
+    class Post {}
+    class PostPolicy {}
+    const gate = new AccessGate(async () => ({ getAuthIdentifier: () => 1 }) as never).policy(Post, PostPolicy)
+    expect(await gate.allows('update', new Post())).toBe(false)
+    expect(await gate.allows('view', new Post())).toBe(false)
+  })
+
+  test('with --model every method returns false', async () => {
+    await make('Post', '--model=Post')
+    const content = readFileSync(join(base, 'app/Policies/PostPolicy.ts'), 'utf8')
+    expect(content.match(/return false/g)?.length).toBe(7)
+    expect(content).not.toContain('return true')
   })
 })

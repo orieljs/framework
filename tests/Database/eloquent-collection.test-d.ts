@@ -1,5 +1,5 @@
 import type { Collection } from '@orieljs/collections'
-import { Model, type EloquentCollection } from '@orieljs/database'
+import { Model, type EloquentCollection, type LoadedLeaf, type WithLoaded } from '@orieljs/database'
 import { expectTypeOf, test } from 'vitest'
 
 class TypedComment extends Model {
@@ -26,7 +26,8 @@ test('queries, relations and the collection methods are typed with the Eloquent 
   expectTypeOf(posts.filter((post) => post.id > 1)).toEqualTypeOf<EloquentCollection<TypedPost>>()
   expectTypeOf(posts.find(1)).toEqualTypeOf<TypedPost | undefined>()
   expectTypeOf(posts.find([1, 2])).toEqualTypeOf<EloquentCollection<TypedPost>>()
-  expectTypeOf(await posts.load('comments')).toEqualTypeOf<EloquentCollection<TypedPost>>()
+  // load() types what it loads: the collection's models carry `comments` (see loaded-relations.test-d.ts).
+  expectTypeOf((await posts.load('comments')).first()).toEqualTypeOf<WithLoaded<TypedPost, { comments: LoadedLeaf }> | undefined>()
   expectTypeOf(await posts.fresh()).toEqualTypeOf<EloquentCollection<TypedPost>>()
   expectTypeOf(posts.modelKeys()).toEqualTypeOf<unknown[]>()
   expectTypeOf(posts.map((post) => post.title)).toEqualTypeOf<Collection<string>>()

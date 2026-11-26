@@ -117,15 +117,23 @@ export class TypeGenerator {
     const members = attributes.filter(([column]) => !(column in instance))
     const extra = accessors(model).filter(([attribute]) => !columns.some((column) => column.name === attribute) && !(attribute in instance))
     const statics = scopes(model).filter(([method]) => !(method in Model))
-    // The columns toJSON() leaves out: page prop types (Inertia) don't offer them.
-    const hidden = instance.getHidden().filter((column) => columns.some(({ name: columnName }) => columnName === column))
+    // What toJSON() leaves out, keeps, and adds (columns, appends and relations alike): page prop types follow them.
+    const names = (list: string[]) => list.map((item) => `'${item}'`).join(' | ')
+    const hidden = instance.getHidden()
+    const visible = instance.getVisible()
+    const appends = instance.getAppends()
     const lines = [
       'declare module ' + `'${this.modulePath(file!)}' {`,
       `  interface ${name} {`,
       '    $attributes?: {',
       ...attributes.map(([column, type]) => `      ${this.key(column)}: ${type}`),
       '    }',
-      ...(hidden.length ? [`    $hidden?: ${hidden.map((column) => `'${column}'`).join(' | ')}`] : []),
+      // The model itself, for its own methods: inside them `this` is a type parameter, and their writes and loads read
+      // the attributes and relations they check from here.
+      `    $self?: ${name}`,
+      ...(hidden.length ? [`    $hidden?: ${names(hidden)}`] : []),
+      ...(visible.length ? [`    $visible?: ${names(visible)}`] : []),
+      ...(appends.length ? [`    $appends?: ${names(appends)}`] : []),
       ...members.map(([column, type]) => `    ${this.key(column)}: ${type}`),
       ...extra.map(([attribute, method]) => `    ${this.key(attribute)}: ReturnType<${name}['${method}']>`),
       '  }',

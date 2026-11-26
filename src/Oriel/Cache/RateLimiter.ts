@@ -1,4 +1,4 @@
-import type { CacheRepository, RateLimiter } from '@orieljs/contracts'
+import type { CacheRepository, RateLimiter, RateLimiterCallback } from '@orieljs/contracts'
 
 const now = (): number => Math.floor(Date.now() / 1000)
 
@@ -8,7 +8,26 @@ const now = (): number => Math.floor(Date.now() / 1000)
  * a test (or config changed at run time) is the one used.
  */
 export class CacheRateLimiter implements RateLimiter {
+  readonly #limiters = new Map<string, RateLimiterCallback>()
+
   constructor(private readonly store: () => CacheRepository) {}
+
+  /** Laravel's RateLimiter::for(): names a limiter that `throttle:<name>` uses. */
+  for(name: string, callback: RateLimiterCallback): void {
+    this.#limiters.set(name, callback)
+  }
+
+  limiter(name: string): RateLimiterCallback | undefined {
+    return this.#limiters.get(name)
+  }
+
+  /** Laravel's attempt(): false when `key` is out of attempts; else the callback's result (true for nothing), and a hit. */
+  async attempt<T>(key: string, maxAttempts: number, callback: () => T | Promise<T>, decaySeconds = 60): Promise<T | boolean> {
+    if (await this.tooManyAttempts(key, maxAttempts)) return false
+    const result = await callback()
+    await this.hit(key, decaySeconds)
+    return result === undefined || result === null ? true : result
+  }
 
   async tooManyAttempts(key: string, maxAttempts: number): Promise<boolean> {
     const clean = this.cleanKey(key)

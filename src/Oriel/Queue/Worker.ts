@@ -8,6 +8,7 @@ import {
   type QueueManager,
 } from '@orieljs/contracts'
 import { MaxAttemptsExceededError, TimeoutExceededError } from './errors'
+import { dispatchQueueEvent, JobProcessed, JobProcessing } from './events'
 import type { BaseJob } from './jobs/BaseJob'
 import { normalizeBackoff } from './payload'
 
@@ -169,12 +170,16 @@ export class Worker {
     return () => process.off('unhandledRejection', onUnhandledRejection)
   }
 
-  /** Processes one job: max-attempts check, fire (with timeout), and failure handling. `_connectionName` is unused (kept for Laravel's signature). */
-  async process(_connectionName: string, job: QueueJob, options: WorkerOptions): Promise<void> {
+  /**
+   * Processes one job: max-attempts check, fire (with timeout), and failure handling. Dispatches JobProcessing first
+   * and JobProcessed once the job has run without failing (BaseJob.fail() dispatches JobFailed).
+   */
+  async process(connectionName: string, job: QueueJob, options: WorkerOptions): Promise<void> {
     const workable = job as WorkableJob
     const started = Date.now()
     try {
       this.listener.processing?.(job)
+      await dispatchQueueEvent(this.container, new JobProcessing(connectionName, job))
       await this.markJobAsFailedIfAlreadyExceedsMaxAttempts(workable, options.maxTries)
       if (job.isDeleted()) return
       await this.fireWithTimeout(workable, options)
@@ -185,7 +190,10 @@ export class Worker {
         this.pendingRejection = undefined
         await pending
       }
-      if (!workable.hasFailed()) this.listener.processed?.(job, Date.now() - started)
+      if (!workable.hasFailed()) {
+        this.listener.processed?.(job, Date.now() - started)
+        await dispatchQueueEvent(this.container, new JobProcessed(connectionName, job))
+      }
     } catch (error) {
       await this.handleJobException(workable, options, error)
     }

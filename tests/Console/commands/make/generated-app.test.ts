@@ -102,3 +102,11 @@ test('make:mail writes a mailable and its view that compile and send', async () 
   expect(sent?.subject).toBe('Order Shipped')
   expect(sent?.html).toBe('<div><p>The body of your message.</p></div>')
 }, 60_000)
+
+test('make:resource writes a resource and a collection that compile with the app', async () => {
+  const kernel = t.app.make(ConsoleKernel)
+  expect(await kernel.call('make:resource', { name: 'PostResource' })).toBe(0)
+  expect(await kernel.call('make:resource', { name: 'PostCollection' })).toBe(0)
+  const files = ['app/Http/Resources/PostResource.ts', 'app/Http/Resources/PostCollection.ts'].map((file) => join(app, file))
+  expect(typeErrors(files)).toEqual([])
+}, 60_000)

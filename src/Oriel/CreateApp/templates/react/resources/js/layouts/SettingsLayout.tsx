@@ -2,7 +2,7 @@ import { isCurrentRoute, route } from '@orieljs/inertia-react'
 import type { ReactNode } from 'react'
 import NavLink from '@/components/NavLink'
 
-/** The settings pages, inside AppLayout: the heading, the Profile, Password and Appearance tabs, then the sections. */
+/** The settings pages, inside AppLayout: the heading, the Profile, Password, Two-factor and Appearance tabs, then the sections. */
 export default function SettingsLayout({ children }: { children: ReactNode }) {
   return (
     <>
@@ -16,6 +16,9 @@ export default function SettingsLayout({ children }: { children: ReactNode }) {
         </NavLink>
         <NavLink href={route('password.edit')} current={isCurrentRoute('password.edit') && 'page'}>
           Password
+        </NavLink>
+        <NavLink href={route('two-factor.show')} current={isCurrentRoute('two-factor.show') && 'page'}>
+          Two-factor
         </NavLink>
         <NavLink href={route('appearance.edit')} current={isCurrentRoute('appearance.edit') && 'page'}>
           Appearance

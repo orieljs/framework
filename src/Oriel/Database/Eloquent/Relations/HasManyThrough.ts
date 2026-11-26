@@ -15,6 +15,11 @@ const THROUGH_KEY = 'laravel_through_key'
 export class HasManyThrough<R extends Model, P extends Model = Model, T extends Model = Model> extends Relation<R, P, EloquentCollection<R>> {
   /** The through key of each loaded model (kept off its attributes, so it never reaches toJSON()). */
   private readonly throughKeys = new WeakMap<Model, unknown>()
+  /**
+   * The through table's alias when it is the related table too (a person's grandchildren, through their children):
+   * every query of the relation reads it under this name, its keys and soft deletes included.
+   */
+  private readonly throughAlias: string | undefined
 
   /**
    * @param firstKey on the through table, pointing at the far parent ('users.country_id')
@@ -32,16 +37,27 @@ export class HasManyThrough<R extends Model, P extends Model = Model, T extends 
     readonly secondLocalKey: string,
   ) {
     super(related, farParent)
-    this.join(this.throughParent.getTable(), this.getQualifiedParentKeyName(), '=', this.getQualifiedForeignKeyName())
+    this.throughAlias = throughParent.getTable() === related.getTable() ? HasManyThrough.reserveAlias() : undefined
+    this.join(this.throughTable(this.throughAlias), this.getQualifiedParentKeyName(), '=', this.getQualifiedForeignKeyName())
     if (this.throughParent.usesSoftDeletes()) {
-      this.withGlobalScope('SoftDeletableHasManyThrough', (query) => query.whereNull(this.throughParent.getQualifiedDeletedAtColumn()))
+      this.withGlobalScope('SoftDeletableHasManyThrough', (query) => query.whereNull(this.throughColumn(this.throughParent.getDeletedAtColumn())))
     }
     this.init()
   }
 
+  /** The through table to join: `users`, or `users as <alias>`. */
+  private throughTable(alias: string | undefined): string {
+    return alias === undefined ? this.throughParent.getTable() : `${this.throughParent.getTable()} as ${alias}`
+  }
+
+  /** A through column, qualified by the through table or by its alias. */
+  private throughColumn(column: string, alias = this.throughAlias): string {
+    return alias === undefined ? this.throughParent.qualifyColumn(column) : `${alias}.${column}`
+  }
+
   /** users.country_id */
   getQualifiedFirstKeyName(): string {
-    return this.throughParent.qualifyColumn(this.firstKey)
+    return this.throughColumn(this.firstKey)
   }
 
   /** posts.user_id */
@@ -51,7 +67,7 @@ export class HasManyThrough<R extends Model, P extends Model = Model, T extends 
 
   /** users.id */
   getQualifiedParentKeyName(): string {
-    return this.throughParent.qualifyColumn(this.secondLocalKey)
+    return this.throughColumn(this.secondLocalKey)
   }
 
   /** countries.id */
@@ -81,6 +97,11 @@ export class HasManyThrough<R extends Model, P extends Model = Model, T extends 
     return models
   }
 
+  /** An eager limit() or offset() applies to each far parent, by the through table's key to it (Laravel 11). */
+  protected override eagerPartitionColumn(): string {
+    return this.getQualifiedFirstKeyName()
+  }
+
   async getResults(): Promise<EloquentCollection<R>> {
     const key = this.parent.getAttribute(this.localKey)
     return key === null || key === undefined ? this.getRelated().newCollection<R>() : this.get()
@@ -107,12 +128,18 @@ export class HasManyThrough<R extends Model, P extends Model = Model, T extends 
     return models
   }
 
+  /**
+   * The query of has()/withCount(), as Laravel's ...ForSelfRelation and ...ForThroughSelfRelation: a related table that
+   * is the parent's is read under an alias, and so is a through table that is the parent's (or the related one).
+   */
   getRelationExistenceQuery(query: Builder<R>, _parentQuery: Builder<P>, columns: ColumnRef[] = ['*']): Builder<R> {
+    const related = this.aliasSelfTable(query) ?? query.getModel().getTable()
+    const alias = this.throughAlias ?? (this.throughParent.getTable() === this.parent.getTable() ? HasManyThrough.reserveAlias() : undefined)
     query
       .select(...(columns as Array<Column<R>>))
-      .join(this.throughParent.getTable(), this.getQualifiedParentKeyName(), '=', this.getQualifiedForeignKeyName())
-      .whereColumn(this.getQualifiedLocalKeyName(), '=', this.getQualifiedFirstKeyName())
-    if (this.throughParent.usesSoftDeletes()) query.whereNull(this.throughParent.getQualifiedDeletedAtColumn() as Column<R>)
+      .join(this.throughTable(alias), this.throughColumn(this.secondLocalKey, alias), '=', `${related}.${this.secondKey}`)
+      .whereColumn(this.getQualifiedLocalKeyName(), '=', this.throughColumn(this.firstKey, alias))
+    if (this.throughParent.usesSoftDeletes()) query.whereNull(this.throughColumn(this.throughParent.getDeletedAtColumn(), alias) as Column<R>)
     return query
   }
 }

@@ -1,4 +1,5 @@
 import { token } from './Container'
+import type { HttpRequest } from './Http'
 
 export interface Lock {
   /** Tries once. Returns whether it was acquired. */
@@ -51,5 +52,26 @@ export interface RateLimiter {
   /** Seconds until the key's window resets. */
   availableIn(key: string): Promise<number>
   clear(key: string): Promise<void>
+  /** Laravel's RateLimiter::for(): a named limiter, for `throttle:<name>`. */
+  for(name: string, callback: RateLimiterCallback): void
+  /** The named limiter's callback, or undefined. */
+  limiter(name: string): RateLimiterCallback | undefined
+  /**
+   * Runs the callback unless `key` has had `maxAttempts` hits in its window, and counts the hit: the callback's result
+   * (true when it returns nothing), or false without running it.
+   */
+  attempt<T>(key: string, maxAttempts: number, callback: () => T | Promise<T>, decaySeconds?: number): Promise<T | boolean>
 }
 export const RateLimiter = token<RateLimiter>('Cache.RateLimiter')
+
+/** One limit a named limiter returns (Laravel's Limit): `maxAttempts` hits per `decaySeconds`, counted per `key`. */
+export interface RateLimit {
+  readonly key: string
+  readonly maxAttempts: number
+  readonly decaySeconds: number
+  /** Limit.none(): never limits. */
+  readonly unlimited?: boolean
+}
+
+/** What RateLimiter.for() takes: the limits for a request. */
+export type RateLimiterCallback = (request: HttpRequest) => RateLimit | RateLimit[] | Promise<RateLimit | RateLimit[]>

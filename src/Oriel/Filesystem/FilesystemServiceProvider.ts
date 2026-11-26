@@ -1,9 +1,13 @@
-import { ConsoleKernel, FilesystemManager as FilesystemManagerToken } from '@orieljs/contracts'
+import { ConsoleKernel, FilesystemManager as FilesystemManagerToken, Router } from '@orieljs/contracts'
 import { ServiceProvider } from '@orieljs/support'
 import { FilesystemManager } from './FilesystemManager'
+import { serveFiles } from './ServeFile'
 import { registerStorageLinkCommand } from './StorageLinkCommand'
 
-/** Binds the FilesystemManager, merges Laravel 11's `filesystems` defaults, and registers `storage:link`. */
+/**
+ * Binds the FilesystemManager, merges Laravel 11's `filesystems` defaults, registers `storage:link`, and adds the
+ * route of each local disk with `serve: true`.
+ */
 export class FilesystemServiceProvider extends ServiceProvider {
   override register(): void {
     this.mergeConfigFrom(
@@ -39,5 +43,6 @@ export class FilesystemServiceProvider extends ServiceProvider {
 
   override boot(): void {
     if (this.app.bound(ConsoleKernel)) registerStorageLinkCommand(this.app.make(ConsoleKernel), this.app)
+    if (this.app.bound(Router)) serveFiles(this.app, this.app.make(Router))
   }
 }

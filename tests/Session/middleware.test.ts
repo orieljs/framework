@@ -298,13 +298,13 @@ describe.skipIf(!process.env.REDIS_URL)('redis driver (needs REDIS_URL)', () => 
       await store.start()
       store.put('name', 'Ann')
       await store.save()
-      expect(await manager.redis().ttl(`oriel_session:${store.getId()}`)).toBeGreaterThan(0)
+      expect(await (await manager.redis()).ttl(`oriel_session:${store.getId()}`)).toBeGreaterThan(0)
       const again = manager.build(app.createScope())
       again.setId(store.getId())
       await again.start()
       expect(again.get('name')).toBe('Ann')
       await again.invalidate()
-      expect(await manager.redis().exists(`oriel_session:${store.getId()}`)).toBe(0)
+      expect(await (await manager.redis()).exists(`oriel_session:${store.getId()}`)).toBe(0)
     } finally {
       await manager.disconnect()
     }

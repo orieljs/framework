@@ -1,7 +1,7 @@
 {
   "name": "@orieljs/cache",
   "version": "0.1.0-alpha.15",
-  "description": "The Oriel Cache component.",
+  "description": "The Oriel cache, as Laravel's: array, memory, file, database and Redis stores behind one API, with locks and limits.",
   "type": "module",
   "license": "Apache-2.0",
   "homepage": "https://orieljs.vercel.app",
@@ -43,7 +43,17 @@
   "dependencies": {
     "@orieljs/contracts": "workspace:*",
     "@orieljs/container": "workspace:*",
-    "@orieljs/support": "workspace:*",
+    "@orieljs/support": "workspace:*"
+  },
+  "devDependencies": {
     "ioredis": "6.0.0"
+  },
+  "peerDependencies": {
+    "ioredis": "^6.0.0"
+  },
+  "peerDependenciesMeta": {
+    "ioredis": {
+      "optional": true
+    }
   }
 }

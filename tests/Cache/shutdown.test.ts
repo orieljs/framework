@@ -148,7 +148,7 @@ test.skipIf(!REDIS_URL)('a real redis store\'s connection is quit, and the next 
 })
 
 test.skipIf(!REDIS_URL)('two real redis stores sharing one client: it is quit once, without an error', async () => {
-  const shared = makeRedisClient({ url: REDIS_URL })
+  const shared = await makeRedisClient({ url: REDIS_URL })
   const app = await makeApp({
     one: { driver: 'redis', client: shared, prefix: 'shutdown-probe:one:' },
     two: { driver: 'redis', client: shared, prefix: 'shutdown-probe:two:' },

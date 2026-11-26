@@ -1,7 +1,7 @@
 {
   "name": "@orieljs/notifications",
   "version": "0.1.0-alpha.15",
-  "description": "The Oriel Notifications component.",
+  "description": "Notifications for Oriel, as Laravel's: short messages to your users, sent by mail or stored in the database.",
   "type": "module",
   "license": "Apache-2.0",
   "homepage": "https://orieljs.vercel.app",

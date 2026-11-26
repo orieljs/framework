@@ -1,7 +1,7 @@
 # Oriel with Live
 
 A new [Oriel](https://orieljs.vercel.app) application from the Live starter kit: registration, login, email
-verification, password reset, a dashboard and profile, password and appearance settings, in light and dark. The pages
+verification, password reset, a dashboard and profile, password, two-factor and appearance settings, in light and dark. The pages
 are Live components (Oriel's Livewire): TSX classes rendered on the server, kept interactive in the browser by
 [`@orieljs/live-client`](https://www.npmjs.com/package/@orieljs/live-client), and styled with Tailwind CSS and the
 Oriel theme.
@@ -34,8 +34,8 @@ the password reset link are in there. Set the `MAIL_*` variables in `.env` to se
 
 | Path | What |
 |---|---|
-| `app/Live/Auth/` | the guest pages: `Login`, `Register`, `ForgotPassword`, `ResetPassword`, and `VerifyEmail` |
-| `app/Live/Settings/` | `Profile` (with `DeleteUserForm` embedded) and `Password` |
+| `app/Live/Auth/` | the auth pages: for guests `Login`, `Register`, `ForgotPassword`, `ResetPassword` and `TwoFactorChallenge`; for signed-in users `VerifyEmail` and `ConfirmPassword` |
+| `app/Live/Settings/` | `Profile` (with `DeleteUserForm` embedded), `Password` and `TwoFactor` |
 | `app/Live/Actions/Logout.tsx` | the user menu's Log out button, and the logout the other pages share |
 | `resources/views/dashboard.tsx`, `resources/views/settings/appearance.tsx` | the dashboard and Settings → Appearance, plain views |
 | `resources/views/components/layouts/` | `app` (the sidebar and the top bar) and `auth` (the guest pages), the documents pages render into |

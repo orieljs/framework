@@ -12,7 +12,7 @@ import { NavLink } from '@/components/NavLink.directive'
   template: `
     <nav aria-label="Main" class="side-nav">
       <a navLink class="nav-link" [href]="route('dashboard')" [current]="isCurrent('dashboard') && 'page'"><svg icon="dashboard"></svg>Dashboard</a>
-      <a navLink class="nav-link" [href]="route('profile.edit')" [current]="isCurrent('profile.edit', 'password.edit', 'appearance.edit') && 'true'">
+      <a navLink class="nav-link" [href]="route('profile.edit')" [current]="isCurrent('profile.edit', 'password.edit', 'two-factor.show', 'appearance.edit') && 'true'">
         <svg icon="settings"></svg>Settings
       </a>
     </nav>

@@ -16,6 +16,7 @@ declare module '../app/Models/Article' {
       created_at: Date | null
       updated_at: Date | null
     }
+    $self?: Article
     $hidden?: 'meta'
     id: number
     title: string
@@ -33,5 +34,57 @@ declare module '../app/Models/Article' {
   namespace Article {
     const published: ScopeStatic<typeof Article, 'scopePublished'>
     const ofStatus: ScopeStatic<typeof Article, 'scopeOfStatus'>
+  }
+}
+
+declare module '../app/Models/Author' {
+  interface Author {
+    $attributes?: {
+      id: number
+      name: string
+      email: string
+    }
+    $self?: Author
+    $visible?: 'id' | 'name' | 'books'
+    id: number
+    name: string
+    email: string
+  }
+}
+
+declare module '../app/Models/Book' {
+  interface Book {
+    $attributes?: {
+      id: number
+      author_id: number
+      co_author_id: number | null
+      title: string
+    }
+    $self?: Book
+    $hidden?: 'author_id'
+    $appends?: 'label'
+    id: number
+    author_id: number
+    co_author_id: number | null
+    title: string
+    label: ReturnType<Book['getLabelAttribute']>
+  }
+}
+
+declare module '../app/Models/Comment' {
+  interface Comment {
+    $attributes?: {
+      id: number
+      article_id: number
+      body: string
+      created_at: Date | null
+      updated_at: Date | null
+    }
+    $self?: Comment
+    id: number
+    article_id: number
+    body: string
+    created_at: Date | null
+    updated_at: Date | null
   }
 }

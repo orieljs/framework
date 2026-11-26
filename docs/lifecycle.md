@@ -107,7 +107,8 @@ Application.configure({ basePath: '.' })
 `app.handle()` opens a request scope, and the kernel binds the request in it: everything resolved for this request,
 such as the request, its session and its cookie jar, lives in the scope and is dropped with it. The global middleware
 run first: `RenameClasses`, outermost, which renames the classes of a [scrambled](vite.md#class-name-scrambling) build
-in the pages that leave, then `TrimStrings`, `ConvertEmptyStringsToNull`, and those you add with
+in the pages that leave, then `HandleCors`, which answers [CORS](routing.md#cross-origin-resource-sharing-cors) on the
+API's paths, `TrimStrings`, `ConvertEmptyStringsToNull`, and those you add with
 [`withMiddleware()`](middleware.md#global-middleware).
 
 The router then finds the route. A path no route matches is a 404, and a path whose routes don't take the request's
@@ -142,7 +143,9 @@ The server writes the response, and then the app terminates the request, still i
 2. the `terminating()` callbacks run, in the order they were added. One of them is the framework's: it runs the jobs
    you dispatched with [`dispatchAfterResponse()`](queues.md#running-a-job-now).
 
-On Node, this starts once the response is written; on Bun, right after the response is handed to the server.
+On Node, this starts once the response is written; on Bun, right after the response is handed to the server. On
+Vercel, the function hands this work to Vercel's `waitUntil()` and returns at once, so the visitor's connection is
+free while it runs (see [What changes on Vercel](deployment.md#what-changes-on-vercel)).
 
 Register a terminating callback in a service provider. It receives no arguments:
 

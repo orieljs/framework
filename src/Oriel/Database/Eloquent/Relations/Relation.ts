@@ -54,10 +54,15 @@ export abstract class Relation<R extends Model = Model, P extends Model = Model,
   protected aliasSelfTable(query: Builder<R>): string | undefined {
     const table = query.getModel().getTable()
     if (table !== this.parent.getTable()) return undefined
-    const alias = `oriel_reserved_${selfAliases++}`
+    const alias = Relation.reserveAlias()
     query.from(`${table} as ${alias}`)
     query.getModel().setTable(alias)
     return alias
+  }
+
+  /** A new `oriel_reserved_<n>` alias, for a table a query reads twice. */
+  protected static reserveAlias(): string {
+    return `oriel_reserved_${selfAliases++}`
   }
 
   /**

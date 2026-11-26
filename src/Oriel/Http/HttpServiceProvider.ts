@@ -1,4 +1,4 @@
-import { ConsoleKernel, ExceptionHandler, HttpKernel, Redirector, ResponseFactory, Router } from '@orieljs/contracts'
+import { CacheManager, ConfigRepository, ConsoleKernel, ExceptionHandler, HttpKernel, MaintenanceMode, Redirector, ResponseFactory, Router } from '@orieljs/contracts'
 import { ServiceProvider } from '@orieljs/support'
 import { registerHttpCommands } from './commands'
 import { ErrorHandler } from './ErrorHandler'
@@ -7,9 +7,14 @@ import { HttpRedirector } from './HttpRedirector'
 import { HttpResponseFactory } from './HttpResponseFactory'
 import { Kernel } from './Kernel'
 import { applyMiddlewareCallbacks } from './MiddlewareConfiguration'
+import { CORS_DEFAULTS } from './middleware/HandleCors'
+import { HttpServerError } from './errors'
+import { CacheMaintenanceMode } from './maintenance/CacheMaintenanceMode'
+import { FileMaintenanceMode } from './maintenance/FileMaintenanceMode'
+import { registerMaintenanceCommands } from './maintenance/commands'
 
 /**
- * Binds the HTTP kernel (replacing any kernel bound before, such as Foundation's ClosureKernel), the exception
+ * Binds the HTTP kernel (replacing any kernel bound before), the exception
  * handler, the response factory and the redirector, and merges the `http` config defaults.
  *
  * The HttpRequest is deliberately NOT bound on the application: the kernel creates one per request and puts it in
@@ -29,12 +34,14 @@ export class HttpServiceProvider extends ServiceProvider {
       },
       'http',
     )
+    this.mergeConfigFrom({ ...CORS_DEFAULTS }, 'cors')
     this.app.singleton(HttpKernel, () => new Kernel(this.app))
     this.app.singleton(ExceptionHandler, () => {
       const handler = new ErrorHandler(this.app)
       applyExceptionCallbacks(this.app, handler)
       return handler
     })
+    this.app.singleton(MaintenanceMode, () => this.maintenanceMode())
     this.app.singleton(ResponseFactory, () => new HttpResponseFactory())
     this.app.singleton(Redirector, () => new HttpRedirector())
   }
@@ -45,6 +52,24 @@ export class HttpServiceProvider extends ServiceProvider {
       const kernel = this.app.make(HttpKernel)
       if (kernel instanceof Kernel && this.app.bound(Router)) applyMiddlewareCallbacks(this.app, kernel)
     })
-    if (this.app.bound(ConsoleKernel)) registerHttpCommands(this.app.make(ConsoleKernel), this.app)
+    if (this.app.bound(ConsoleKernel)) {
+      registerHttpCommands(this.app.make(ConsoleKernel), this.app)
+      registerMaintenanceCommands(this.app.make(ConsoleKernel), this.app)
+    }
+  }
+
+  /** config('app.maintenance'): `file` (storage/framework/down, the default) or `cache` (a store every server shares). */
+  protected maintenanceMode(): MaintenanceMode {
+    const config = this.app.bound(ConfigRepository) ? this.app.make(ConfigRepository) : undefined
+    const settings = config?.get<{ driver?: string; store?: string }>('app.maintenance', {}) ?? {}
+    const driver = settings.driver ?? 'file'
+    if (driver === 'file') return new FileMaintenanceMode(this.app.storagePath('framework/down'))
+    if (driver === 'cache') {
+      return new CacheMaintenanceMode(() => {
+        const cache = this.app.make(CacheManager)
+        return settings.store === undefined || settings.store === '' ? cache.store() : cache.store(settings.store)
+      })
+    }
+    throw new HttpServerError(`Unsupported maintenance mode driver [${driver}]: use "file" or "cache".`)
   }
 }

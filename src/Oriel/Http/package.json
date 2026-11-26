@@ -1,7 +1,7 @@
 {
   "name": "@orieljs/http",
   "version": "0.1.0-alpha.15",
-  "description": "The Oriel Http component.",
+  "description": "Oriel's HTTP layer: the request, responses, redirects, the middleware kernel, error pages, and the Node and Bun server.",
   "type": "module",
   "license": "Apache-2.0",
   "homepage": "https://orieljs.vercel.app",
@@ -41,8 +41,9 @@
     "build": "tsup && node ../../../scripts/copy-license.mjs"
   },
   "dependencies": {
-    "@orieljs/contracts": "workspace:*",
+    "@orieljs/collections": "workspace:*",
     "@orieljs/container": "workspace:*",
+    "@orieljs/contracts": "workspace:*",
     "@orieljs/support": "workspace:*"
   }
 }

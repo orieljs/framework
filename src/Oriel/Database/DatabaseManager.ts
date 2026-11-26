@@ -168,6 +168,19 @@ export class DatabaseManagerImpl implements DatabaseManagerContract {
     return this.connection().beginTransaction()
   }
 
+  /**
+   * Laravel's DB::afterCommit(): waits for the transaction(fn) open in this async context, on the default connection
+   * first, then on any other opened one; runs at once outside one. It opens no connection: one with a transaction is
+   * open already.
+   */
+  async afterCommit(callback: () => unknown, onRollBack?: () => unknown): Promise<void> {
+    const preferred = this.connections.get(this.getDefaultConnection())
+    const opened = [...(preferred === undefined ? [] : [preferred]), ...this.connections.values()]
+    const open = opened.find((connection) => connection.inTransactionContext())
+    if (open === undefined) await callback()
+    else await open.afterCommit(callback, onRollBack)
+  }
+
   commit(): Promise<void> {
     return this.connection().commit()
   }

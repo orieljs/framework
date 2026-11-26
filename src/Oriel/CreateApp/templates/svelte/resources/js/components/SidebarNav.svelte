@@ -8,7 +8,7 @@
 
 <nav aria-label="Main" class="side-nav">
   <NavLink class="nav-link" href={route('dashboard')} current={isCurrentRoute('dashboard') && 'page'}><Icon name="dashboard" />Dashboard</NavLink>
-  <NavLink class="nav-link" href={route('profile.edit')} current={isCurrentRoute('profile.edit', 'password.edit', 'appearance.edit') && 'true'}>
+  <NavLink class="nav-link" href={route('profile.edit')} current={isCurrentRoute('profile.edit', 'password.edit', 'two-factor.show', 'appearance.edit') && 'true'}>
     <Icon name="settings" />Settings
   </NavLink>
 </nav>

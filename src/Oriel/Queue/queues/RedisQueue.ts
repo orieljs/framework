@@ -1,5 +1,6 @@
-import { Redis, type RedisOptions } from 'ioredis'
+import type { Redis, RedisOptions } from 'ioredis'
 import type { ConfigRepository, Container, QueueJob, QueuePayload } from '@orieljs/contracts'
+import { importOptional } from '@orieljs/support'
 import { RedisJob } from '../jobs/RedisJob'
 import { encodePayload } from '../payload'
 import { QueueBase } from './QueueBase'
@@ -23,9 +24,14 @@ export interface RedisConnectionConfig {
 
 const QUEUE_KEYS = ['driver', 'connection', 'queue', 'retry_after', 'block_for', 'after_commit', 'client', 'url']
 
-/** An ioredis client. With a URL, the other options (such as `db`) apply where the URL doesn't set them. */
-export function makeRedisClient(config: RedisConnectionConfig): Redis {
+/**
+ * An ioredis client. With a URL, the other options (such as `db`) apply where the URL doesn't set them. ioredis is an
+ * optional package, imported here, when the connection is first used: without it, this throws MissingPackageError.
+ * A prebuilt client imports nothing.
+ */
+export async function makeRedisClient(config: RedisConnectionConfig): Promise<Redis> {
   if (config.client) return config.client
+  const { Redis } = await importOptional('ioredis', 'The redis queue connection', () => import('ioredis'))
   const options = Object.fromEntries(
     Object.entries(config).filter(([key, value]) => value !== undefined && !QUEUE_KEYS.includes(key)),
   ) as RedisOptions
@@ -46,20 +52,21 @@ export function resolveRedisConfig(config: RedisConnectionConfig, appConfig: Con
 
 /** Laravel's RedisQueue: a list per queue plus `:delayed`/`:reserved` sorted sets, moved around with Lua. */
 export class RedisQueue extends QueueBase {
-  private client: Redis | undefined
+  private client: Promise<Redis> | undefined
   private readonly retryAfter: number
 
+  /** `connect` gives the client (or a promise of it), at the queue's first command. */
   constructor(
     container: Container,
-    private readonly connect: () => Redis,
+    private readonly connect: () => Redis | Promise<Redis>,
     options: RedisQueueOptions = {},
   ) {
     super(container, options.queue ?? 'default')
     this.retryAfter = options.retryAfter ?? 90
   }
 
-  redis(): Redis {
-    return (this.client ??= this.connect())
+  redis(): Promise<Redis> {
+    return (this.client ??= Promise.resolve().then(() => this.connect()))
   }
 
   /** The list key for a queue name: `queues:<name>`. */
@@ -70,18 +77,20 @@ export class RedisQueue extends QueueBase {
   async pushRaw(payload: QueuePayload, queue?: string, delaySeconds = 0): Promise<string> {
     const key = this.key(queue)
     const body = encodePayload({ ...payload, attempts: payload.attempts ?? 0 })
-    if (delaySeconds > 0) await this.redis().zadd(`${key}:delayed`, this.now() + delaySeconds, body)
-    else await this.redis().eval(PUSH, 2, key, `${key}:notify`, body)
+    const redis = await this.redis()
+    if (delaySeconds > 0) await redis.zadd(`${key}:delayed`, this.now() + delaySeconds, body)
+    else await redis.eval(PUSH, 2, key, `${key}:notify`, body)
     return payload.uuid
   }
 
   async pop(queue?: string): Promise<QueueJob | undefined> {
     const key = this.key(queue)
     const now = this.now()
-    await this.redis().eval(MIGRATE_EXPIRED_JOBS, 3, `${key}:delayed`, key, `${key}:notify`, now)
-    await this.redis().eval(MIGRATE_EXPIRED_JOBS, 3, `${key}:reserved`, key, `${key}:notify`, now)
+    const redis = await this.redis()
+    await redis.eval(MIGRATE_EXPIRED_JOBS, 3, `${key}:delayed`, key, `${key}:notify`, now)
+    await redis.eval(MIGRATE_EXPIRED_JOBS, 3, `${key}:reserved`, key, `${key}:notify`, now)
     for (;;) {
-      const [job, reserved] = (await this.redis().eval(POP, 3, key, `${key}:reserved`, `${key}:notify`, now + this.retryAfter)) as [
+      const [job, reserved] = (await redis.eval(POP, 3, key, `${key}:reserved`, `${key}:notify`, now + this.retryAfter)) as [
         string | null,
         string | null,
       ]
@@ -90,33 +99,34 @@ export class RedisQueue extends QueueBase {
         return new RedisJob(this.jobContext(), this, job, reserved, this.getQueue(queue))
       } catch (error) {
         await this.failCorrupt(this.getQueue(queue), job, error)
-        await this.redis().zrem(`${key}:reserved`, reserved)
+        await redis.zrem(`${key}:reserved`, reserved)
       }
     }
   }
 
   async size(queue?: string): Promise<number> {
     const key = this.key(queue)
-    return Number(await this.redis().eval(SIZE, 3, key, `${key}:delayed`, `${key}:reserved`))
+    return Number(await (await this.redis()).eval(SIZE, 3, key, `${key}:delayed`, `${key}:reserved`))
   }
 
   async clear(queue?: string): Promise<number> {
     const key = this.key(queue)
-    return Number(await this.redis().eval(CLEAR, 4, key, `${key}:delayed`, `${key}:reserved`, `${key}:notify`))
+    return Number(await (await this.redis()).eval(CLEAR, 4, key, `${key}:delayed`, `${key}:reserved`, `${key}:notify`))
   }
 
   async deleteReserved(queue: string, job: RedisJob): Promise<void> {
-    await this.redis().zrem(`${this.key(queue)}:reserved`, job.getReservedJob())
+    await (await this.redis()).zrem(`${this.key(queue)}:reserved`, job.getReservedJob())
   }
 
   async deleteAndRelease(queue: string, job: RedisJob, delaySeconds: number): Promise<void> {
     const key = this.key(queue)
-    await this.redis().eval(RELEASE, 2, `${key}:delayed`, `${key}:reserved`, job.getReservedJob(), this.now() + Math.max(0, delaySeconds))
+    await (await this.redis()).eval(RELEASE, 2, `${key}:delayed`, `${key}:reserved`, job.getReservedJob(), this.now() + Math.max(0, delaySeconds))
   }
 
   override async disconnect(): Promise<void> {
-    const client = this.client
+    const pending = this.client
     this.client = undefined
+    const client = await pending?.catch(() => undefined)
     if (client && client.status !== 'end') await client.quit()
   }
 

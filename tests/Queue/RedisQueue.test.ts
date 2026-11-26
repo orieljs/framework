@@ -8,7 +8,7 @@ import { makeContainer } from './support/fixtures'
 
 const log: string[] = []
 // Tests can't import ioredis directly (it's a dependency of @orieljs/queue, not of the workspace root).
-type Redis = ReturnType<typeof makeRedisClient>
+type Redis = Awaited<ReturnType<typeof makeRedisClient>>
 
 class Greet {
   constructor(public name: string) {}
@@ -51,8 +51,8 @@ describe.skipIf(!process.env.REDIS_URL)('redis driver', () => {
     now += seconds * 1000
   }
 
-  beforeAll(() => {
-    redis = makeRedisClient({ url: process.env.REDIS_URL })
+  beforeAll(async () => {
+    redis = await makeRedisClient({ url: process.env.REDIS_URL })
   })
   afterAll(async () => {
     await redis.quit()

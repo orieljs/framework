@@ -1,6 +1,6 @@
 import { token } from './Container'
 import type { Session } from './Session'
-import type { Rules } from './Validation'
+import type { Rules, ValidatedInput } from './Validation'
 import type { InferValidatedType } from './ValidationTypes'
 
 /** Web-standard body/headers init types, derived from the runtime's global Response/Headers (no DOM lib needed). */
@@ -79,7 +79,17 @@ export interface HttpRequest {
     messages?: Record<string, string>,
     attributes?: Record<string, string>,
   ): Promise<InferValidatedType<R>>
+  /**
+   * What the last `validate()` (this request's, or a FormRequest's) returned, as a ValidatedInput. Throws before any.
+   * Give the data's type as `T`; a FormRequest's or validate()'s own return value is typed already.
+   */
+  safe<T extends object = Record<string, unknown>>(): ValidatedInput<T>
 }
+/**
+ * Where a request keeps what its last validation returned, for `safe()`: Validation's FormRequest writes it, Http's
+ * request reads it.
+ */
+export const VALIDATED_INPUT: unique symbol = Symbol.for('oriel:http.validatedInput')
 export const HttpRequest = token<HttpRequest>('Http.Request')
 
 export type Next = (request: HttpRequest) => Promise<Response>
@@ -96,6 +106,16 @@ export interface MiddlewareConfigurator {
   prepend(...middleware: MiddlewareClass[]): this
   web(options: { append?: MiddlewareClass[]; prepend?: MiddlewareClass[]; remove?: MiddlewareClass[] }): this
   api(options: { append?: MiddlewareClass[]; prepend?: MiddlewareClass[]; remove?: MiddlewareClass[] }): this
+  /** Takes middleware out of the global list. */
+  remove(...middleware: MiddlewareClass[]): this
+  /** Fields TrimStrings leaves as sent (dotted keys), and callbacks that leave a whole request untouched. */
+  trimStrings(options: { except?: Array<string | ((request: HttpRequest) => boolean)> }): this
+  /** Callbacks that leave a whole request's empty strings as sent. */
+  convertEmptyStringsToNull(options: { except?: Array<(request: HttpRequest) => boolean> }): this
+  /** Answers only APP_URL's host and its subdomains, and the hosts listed; another host is a 404. Off in local and testing. */
+  trustHosts(options?: { at?: Array<string | RegExp> | (() => Array<string | RegExp>); subdomains?: boolean }): this
+  /** Paths that still answer while the app is down for maintenance. */
+  preventRequestsDuringMaintenance(options: { except?: string[] }): this
   alias(aliases: Record<string, MiddlewareClass>): this
   group(name: string, middleware: Array<MiddlewareClass | string>): this
   validateCsrfTokens(options: { except: string[] }): this

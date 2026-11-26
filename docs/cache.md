@@ -77,8 +77,9 @@ A store's `connection` names the database connection to use, the default one whe
 
 The `redis` store talks to the Redis server of `config/database.ts`: `connection` names an entry of `database.redis`.
 A new app's `cache` entry is its own Redis database, number 1 unless you set `REDIS_CACHE_DB`, so that flushing the
-cache leaves your sessions and queued jobs alone. Oriel's Redis client, `ioredis`, comes with the framework, and the
-connection is closed when your app shuts down.
+cache leaves your sessions and queued jobs alone. The store needs Oriel's Redis client, `ioredis`, which you install
+yourself (`npm install ioredis`): it's loaded the first time the store is used, and an app without it gets an error
+saying to install it. The connection is closed when your app shuts down.
 
 ## Cache usage
 
@@ -288,6 +289,18 @@ and `redis` stores. The `file` store deletes its folder, and the `array` store e
 > [!WARNING]
 > A `redis` store with no prefix flushes every key of its Redis database. Give the cache a Redis database of its own,
 > as a new app's `cache` connection does.
+
+`cache:clear` flushes the default store from the command line, or the store you name, and `cache:forget` removes one
+key:
+
+```sh
+node oriel cache:clear
+node oriel cache:clear redis
+node oriel cache:forget users.count
+```
+
+Clearing the store that keeps [maintenance mode](configuration.md#maintenance-mode), when `APP_MAINTENANCE_DRIVER` is
+`cache`, brings the app back up, as in Laravel.
 
 ### The cache helper
 
@@ -524,9 +537,20 @@ Once the window ends, the count starts again from 0. The other methods:
 
 A key's accents don't count: `zoë` and `zoe` share a count.
 
-> [!NOTE]
-> Laravel's `RateLimiter::attempt()`, which runs a function while the count allows it, and `RateLimiter::for()`,
-> which names a limit for routes, aren't in Oriel. Check with `tooManyAttempts()` and count with `hit()`, as above.
+`attempt()` does both in one call: it runs the function and counts it while the key has attempts left, and returns
+`false` without running it when it hasn't. The function's result comes back, or `true` when it returns nothing:
+
+```ts
+const sent = await RateLimiter.attempt('send-message:7', 5, async () => {
+  // Send the message...
+}, 60)
+
+if (!sent) {
+  // Too many messages sent...
+}
+```
+
+`RateLimiter.for()` names a limiter for routes, which [Rate limiting](routing.md#rate-limiting) covers.
 
 ## Adding custom cache drivers
 

@@ -290,6 +290,10 @@ export class FakeConnection implements DatabaseConnection {
   transactionLevel(): number {
     return this.tx ? 1 : 0
   }
+
+  async afterCommit(callback: () => unknown): Promise<void> {
+    await callback()
+  }
 }
 
 /** A minimal in-memory DatabaseManager, local to Cache's own tests (never imports @orieljs/database). */
@@ -342,5 +346,9 @@ export class FakeDatabaseManager implements DatabaseManager {
 
   transactionLevel(): number {
     return this.connection_.transactionLevel()
+  }
+
+  async afterCommit(callback: () => unknown): Promise<void> {
+    await callback()
   }
 }

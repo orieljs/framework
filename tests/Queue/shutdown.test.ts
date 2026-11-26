@@ -41,7 +41,7 @@ test.skipIf(!REDIS_URL)('a redis queue connection is quit', async () => {
   const app = await makeApp()
   const queue = app.make(QueueManagerToken).connection('redis')
   await queue.size('shutdown-probe')
-  const client = (queue as unknown as { client?: { status: string } }).client!
+  const client = await (queue as unknown as { redis(): Promise<{ status: string }> }).redis()
   expect(client.status).toBe('ready')
   await app.shutdown()
   // quit() resolves on the server's reply; the socket closes just after.
