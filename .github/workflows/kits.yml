@@ -26,7 +26,9 @@ jobs:
       - run: pnpm install --frozen-lockfile
         env:
           PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
-      - run: node scripts/pack-local.mjs --out=packs
+      # Two packages at a time, as CI builds them: every package's type build at once outgrows the runner's memory.
+      - run: pnpm build --concurrency=2
+      - run: node scripts/pack-local.mjs --no-build --out=packs
       - uses: actions/upload-artifact@v4
         with:
           name: packs

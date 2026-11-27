@@ -17,3 +17,10 @@ test('CI runs on pushes to main and on pull requests: a release tag starts no se
 test('the starter kits run on release tags and by hand, not on every push', () => {
   expect(triggers('kits.yml')).toBe("on:\n  push:\n    tags: ['@orieljs/framework@*']\n  workflow_dispatch: {}")
 })
+
+test("the kits' pack job builds two packages at a time, as CI does: all the type builds at once outgrow the runner", () => {
+  const workflows = join(import.meta.dirname, '../../.github/workflows')
+  const kits = readFileSync(join(workflows, 'kits.yml'), 'utf8')
+  expect(kits).toContain('      - run: pnpm build --concurrency=2\n      - run: node scripts/pack-local.mjs --no-build --out=packs\n')
+  expect(readFileSync(join(workflows, 'ci.yml'), 'utf8')).toContain('pnpm build --concurrency=2')
+})
