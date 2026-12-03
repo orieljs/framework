@@ -1,6 +1,6 @@
 {
   "name": "@orieljs/hashing",
-  "version": "0.1.0-alpha.16",
+  "version": "0.1.0-beta.0",
   "description": "Password hashing for Oriel, as Laravel's hasher: the Hash facade, with bcrypt, argon2i and argon2id drivers.",
   "type": "module",
   "license": "Apache-2.0",

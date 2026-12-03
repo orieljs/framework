@@ -1,6 +1,6 @@
 {
   "name": "@orieljs/mail",
-  "version": "0.1.0-alpha.16",
+  "version": "0.1.0-beta.0",
   "description": "Mail for Oriel, as Laravel's mailer: mailables with TSX views, the Mail facade, queued mail and SMTP, log and failover.",
   "type": "module",
   "license": "Apache-2.0",

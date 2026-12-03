@@ -1,5 +1,11 @@
 # @orieljs/create
 
+## 0.1.0-beta.0
+
+### Patch Changes
+
+- create-oriel-app@0.1.0-beta.0
+
 ## 0.1.0-alpha.16
 
 ### Patch Changes

@@ -1,6 +1,6 @@
 {
   "name": "@orieljs/events",
-  "version": "0.1.0-alpha.16",
+  "version": "0.1.0-beta.0",
   "description": "Events for Oriel, as Laravel's dispatcher: class events, listeners found in app/Listeners, and queued listeners.",
   "type": "module",
   "license": "Apache-2.0",

@@ -1,5 +1,11 @@
 # @orieljs/inertia-solid
 
+## 0.1.0-beta.0
+
+### Patch Changes
+
+- @orieljs/inertia-client@0.1.0-beta.0
+
 ## 0.1.0-alpha.16
 
 ### Patch Changes

@@ -38,7 +38,7 @@ Every command takes these options, as in Laravel, before its name or after it:
 | --- | --- |
 | `-h`, `--help` | Shows the command's help screen |
 | `-q`, `--quiet` | Prints nothing but errors |
-| `-V`, `--version` | Prints Oriel's version, "Oriel Framework 0.1.0-alpha.16", and runs nothing |
+| `-V`, `--version` | Prints Oriel's version, "Oriel Framework 0.1.0-beta.0", and runs nothing |
 | `-n`, `--no-interaction` | Asks no questions: `ask()`, `confirm()` and `choice()` take their defaults, and a `secret()`, or a `choice()` without a default, fails the command |
 | `--env=<environment>` | Runs the command under that environment: sets `APP_ENV` and loads `.env.<environment>` (see [Additional environment files](configuration.md#additional-environment-files)) |
 | `-v`, `-vv`, `-vvv`, `--verbose` | Sets the command's `verbosity()` to 1, 2 or 3 |

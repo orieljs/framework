@@ -1,6 +1,6 @@
 {
   "name": "@orieljs/filesystem",
-  "version": "0.1.0-alpha.16",
+  "version": "0.1.0-beta.0",
   "description": "File storage for Oriel, as Laravel's: the Storage facade over named disks, with local, S3 and Vercel Blob drivers.",
   "type": "module",
   "license": "Apache-2.0",

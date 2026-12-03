@@ -1,6 +1,6 @@
 {
   "name": "@orieljs/log",
-  "version": "0.1.0-alpha.16",
+  "version": "0.1.0-beta.0",
   "description": "Logging for Oriel, as Laravel's logger: the Log facade over named channels, written with pino.",
   "type": "module",
   "license": "Apache-2.0",
