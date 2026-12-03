@@ -20,6 +20,8 @@ export interface ListenerOptions {
   rest: number
   /** Stop once every listed queue is empty (not in Laravel's queue:listen; queue:work has it). */
   stopWhenEmpty: boolean
+  /** Passed on to each `queue:work` as `--force`: work even while the app is down. */
+  force?: boolean
 }
 
 export const defaultListenerOptions = (): ListenerOptions => ({
@@ -31,6 +33,7 @@ export const defaultListenerOptions = (): ListenerOptions => ({
   maxTries: 1,
   rest: 0,
   stopWhenEmpty: false,
+  force: false,
 })
 
 /** node:child_process's spawn(), replaceable in tests. */
@@ -124,6 +127,7 @@ export class Listener {
       `--sleep=${options.sleep}`,
       `--tries=${options.maxTries}`,
       `--timeout=${options.timeout}`,
+      ...(options.force === true ? ['--force'] : []),
     ]
   }
 

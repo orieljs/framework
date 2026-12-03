@@ -180,7 +180,7 @@ describe('request().safe()', () => {
     expect(safe.only('title')).toEqual({ title: 'Hi' })
     expect(safe.except('body', 'tags')).toEqual({ title: 'Hi' })
     expect(safe.merge({ author: 7 }).all()).toEqual({ title: 'Hi', body: 'Text', tags: ['a', 'b'], author: 7 })
-    expect(safe.collect('tags')).toEqual(['a', 'b'])
+    expect(safe.collect('tags').all()).toEqual(['a', 'b'])
     expect([safe.has('title'), safe.has('extra'), safe.input('title'), safe.input('missing', 'none')]).toEqual([true, false, 'Hi', 'none'])
     await StorePostRequest.validate()
     expect(request.safe().all()).toEqual({ title: 'Hi' })

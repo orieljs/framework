@@ -1,21 +1,57 @@
-import { inertia, redirect, request, TwoFactor, ValidationException } from '@orieljs/framework'
+import { abort, inertia, redirect, request, response, TwoFactor, ValidationException } from '@orieljs/framework'
 import type { User } from '../../../Models/User'
 import { Controller } from '../Controller'
 
-/** A QR code's SVG as an image URL: an `<img>` shows it in every kit, with nothing to sanitize. */
-const imageUrl = (svg: string) => `data:image/svg+xml;base64,${Buffer.from(svg).toString('base64')}`
+/** The setup key, the QR code and the recovery codes are never cached: a browser or proxy keeps none of them. */
+const NO_STORE = { 'Cache-Control': 'no-store' }
 
 export class TwoFactorController extends Controller {
-  /** Show the user's two-factor settings page: the app being set up, and recovery codes once, after a change. */
+  /**
+   * Show the user's two-factor settings page. Its props hold no secret: the page fetches the setup key, the QR code
+   * and the recovery codes as JSON (below), so none of them reaches the browser's history or the session.
+   */
   async show() {
     const user = (await request().user<User>())!
-    const setup = await TwoFactor.appSetup(user)
+    const enabled = TwoFactor.hasApp(user)
 
     return inertia('Settings/TwoFactor', {
-      enabled: TwoFactor.hasApp(user),
-      setup: setup === undefined ? null : { qrCode: imageUrl(setup.svg), secret: setup.secret },
-      recoveryCodes: request().session().get<string[] | undefined>('recoveryCodes') ?? null,
+      enabled,
+      settingUp: (await TwoFactor.appSetup(user)) !== undefined,
+      showRecoveryCodes: enabled && request().session().get('showRecoveryCodes') === true,
     })
+  }
+
+  /** The QR code of the app being set up, and its otpauth:// URL. */
+  async qrCode() {
+    const setup = await TwoFactor.appSetup((await request().user<User>())!)
+
+    if (setup === undefined) {
+      abort(404)
+    }
+
+    return response().json({ svg: setup.svg, url: setup.url }, 200, NO_STORE)
+  }
+
+  /** The setup key of the app being set up, for typing in by hand. */
+  async secretKey() {
+    const setup = await TwoFactor.appSetup((await request().user<User>())!)
+
+    if (setup === undefined) {
+      abort(404)
+    }
+
+    return response().json({ secretKey: setup.secret }, 200, NO_STORE)
+  }
+
+  /** The recovery codes of a confirmed app. */
+  async recoveryCodes() {
+    const user = (await request().user<User>())!
+
+    if (!TwoFactor.hasApp(user)) {
+      abort(404)
+    }
+
+    return response().json(await TwoFactor.recoveryCodes(user), 200, NO_STORE)
   }
 
   /** Start setting up an authenticator app: a new secret and its QR code, until a code confirms it. */
@@ -29,7 +65,7 @@ export class TwoFactorController extends Controller {
     return redirect().route('two-factor.show')
   }
 
-  /** Confirm the app with a code from it, and show a fresh set of recovery codes. */
+  /** Confirm the app with a code from it; it comes with fresh recovery codes, which the page then asks for once. */
   async confirm() {
     const user = (await request().user<User>())!
     const { code } = await request().validate({ code: ['required', 'string'] })
@@ -40,7 +76,7 @@ export class TwoFactorController extends Controller {
       })
     }
 
-    request().session().flash('recoveryCodes', await TwoFactor.regenerateRecoveryCodes(user))
+    request().session().flash('showRecoveryCodes', true)
 
     return redirect().route('two-factor.show')
   }
@@ -52,12 +88,13 @@ export class TwoFactorController extends Controller {
     return redirect().route('two-factor.show')
   }
 
-  /** Replace the recovery codes, and show the new ones. */
+  /** Replace the recovery codes; the page then asks for the new ones once. */
   async regenerate() {
     const user = (await request().user<User>())!
 
     if (TwoFactor.hasApp(user)) {
-      request().session().flash('recoveryCodes', await TwoFactor.regenerateRecoveryCodes(user))
+      await TwoFactor.regenerateRecoveryCodes(user)
+      request().session().flash('showRecoveryCodes', true)
     }
 
     return redirect().route('two-factor.show')

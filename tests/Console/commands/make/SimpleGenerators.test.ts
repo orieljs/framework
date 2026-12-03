@@ -294,6 +294,12 @@ describe('make:provider', () => {
     )
   })
 
+  test('a one-line list ending in a comma gets no hole', async () => {
+    withProviders("import { AppServiceProvider } from '../app/Providers/AppServiceProvider'\n\nexport default [AppServiceProvider,]\n")
+    await make('Riak')
+    expect(providers()).toContain('export default [AppServiceProvider, RiakServiceProvider]\n')
+  })
+
   test('a nested name imports from its folder', async () => {
     withProviders(SKELETON)
     await make('Billing/Stripe')

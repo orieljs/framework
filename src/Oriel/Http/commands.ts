@@ -14,7 +14,7 @@ import { ExportError, exportSite } from './export/export'
 import { CORS_CONFIG_STUB } from './middleware/HandleCors'
 import { defaultHostname, serve } from './server/serve'
 import type { RunningServer, ServeOptions } from './server/types'
-import { serverEnvironment } from './watch/environment'
+import { envArgument, serverEnvironment } from './watch/environment'
 import { watchFiles } from './watch/files'
 import { claimPort, listenFailure } from './watch/port'
 import { WatchedServer, type WatchedServerOptions } from './watch/WatchedServer'
@@ -159,7 +159,8 @@ export interface HttpCommandOptions {
  * `serve --watch`: claims the port once (`--port`, else PORT, SERVER_PORT, 8000; 0 picks a free one), so every
  * restart serves on the same port and a taken port fails at once, then runs `serve` on it in a child process that
  * restarts when the app's files change. The child is this runtime with its flags and script (`node oriel`,
- * `bun oriel`), in this folder, with the environment this process started with, so an edited .env applies.
+ * `bun oriel`), in this folder, with the environment this process started with, so an edited .env applies; a `--env`
+ * given to this command is passed on, with `APP_ENV`.
  */
 async function serveWatching(app: Application, out: Io, port: string | undefined, run: (options: WatchedServerOptions) => Promise<number>): Promise<number> {
   const hostname = out.option('host') ?? defaultHostname()
@@ -176,10 +177,19 @@ async function serveWatching(app: Application, out: Io, port: string | undefined
     out.error("serve --watch can't tell which script started this process, so it can't start the server.")
     return 1
   }
+  const environment = envArgument(process.argv.slice(2))
   return run({
-    command: [process.execPath, ...process.execArgv, script, 'serve', `--host=${hostname}`, `--port=${claimed}`],
+    command: [
+      process.execPath,
+      ...process.execArgv,
+      script,
+      'serve',
+      ...(environment !== undefined ? [`--env=${environment}`] : []),
+      `--host=${hostname}`,
+      `--port=${claimed}`,
+    ],
     cwd: process.cwd(),
-    env: serverEnvironment(),
+    env: environment !== undefined ? { ...serverEnvironment(), APP_ENV: environment } : serverEnvironment(),
     watch: (onChange) =>
       watchFiles(app.basePath(), onChange, { onError: (folder, error) => out.warn(`Unable to watch [${folder}] for changes: ${error.message}`) }),
     info: (message) => out.info(message),
@@ -230,6 +240,7 @@ export function registerHttpCommands(kernel: ConsoleKernel, app: Application, op
   kernel
     .command(
       'serve {--host= : The host address to serve the application on} {--port= : The port to serve the application on} ' +
+        '{--workers= : The number of processes to serve with, or auto for one per core} ' +
         '{--watch : Automatically restart the server when the application is modified}',
       async function (this: CommandContext) {
         const out = io(this)
@@ -238,13 +249,25 @@ export function registerHttpCommands(kernel: ConsoleKernel, app: Application, op
           out.error('The --port option must be a number.')
           return 1
         }
-        if (out.flag('watch')) return serveWatching(app, out, port, runWatching)
+        const workers = out.option('workers')
+        if (workers !== undefined && !/^(\d+|auto)$/.test(workers)) {
+          out.error('The --workers option must be a number or auto.')
+          return 1
+        }
+        if (out.flag('watch')) {
+          if (workers !== undefined) {
+            out.error('serve --watch runs one process: leave --workers out.')
+            return 1
+          }
+          return serveWatching(app, out, port, runWatching)
+        }
         const host = out.option('host')
         const server = await serveApp(app, {
           ...(host !== undefined && host !== '' && { hostname: host }),
           ...(port !== undefined && { port: Number(port) }),
+          ...(workers !== undefined && { workers: workers === 'auto' ? ('auto' as const) : Number(workers) }),
           onListen: (running) => {
-            out.info(`Server running on [${running.url}].`)
+            out.info(`Server running on [${running.url}]${running.workers > 1 ? ` with ${running.workers} workers` : ''}.`)
             out.line('Press Ctrl+C to stop the server')
           },
         })

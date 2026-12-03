@@ -124,3 +124,38 @@ test('setMethod chooses among the open methods', async () => {
   await app.run(() => manager().setMethod(user, 'app'))
   expect(app.run(() => storeOf(app).method(user))).toBe('email')
 })
+
+test('disableApp forgets the recovery codes: an old one no longer signs in', async () => {
+  const user = await createUser()
+  const { secret } = await app.run(() => manager().enableApp(user))
+  await app.run(() => manager().confirmApp(user, totpCode(secret, Date.now())))
+  const codes = await app.run(() => manager().recoveryCodes(user))
+  await app.run(() => manager().disableApp(user))
+  expect((await fresh(user)).getAttribute('two_factor_recovery_codes')).toBeNull()
+  await visit(app, async (twoFactor) => {
+    expect(await twoFactor.attempt(credentials)).toBe('challenge')
+    expect(await twoFactor.verify(codes[0]!)).toBe(false)
+  })
+})
+
+test('confirmApp makes new recovery codes, even for a user who had some', async () => {
+  const user = await createUser()
+  const old = await app.run(() => manager().recoveryCodes(user))
+  const { secret } = await app.run(() => manager().enableApp(user))
+  await app.run(() => manager().confirmApp(user, totpCode(secret, Date.now())))
+  const now = app.run(() => storeOf(app).recoveryCodes(user))
+  expect(now).toHaveLength(8)
+  expect(now.filter((code) => old.includes(code))).toEqual([])
+})
+
+test("a login pending while the app is disabled can't finish with an old recovery code", async () => {
+  const user = await createUser()
+  const { secret } = await app.run(() => manager().enableApp(user))
+  await app.run(() => manager().confirmApp(user, totpCode(secret, Date.now())))
+  const codes = await app.run(() => manager().recoveryCodes(user))
+  await visit(app, async (twoFactor) => {
+    expect(await twoFactor.attempt(credentials)).toBe('challenge')
+    await twoFactor.disableApp(await fresh(user))
+    expect(await twoFactor.verify(codes[0]!)).toBe(false)
+  })
+})

@@ -9,6 +9,7 @@ import {
 } from '@orieljs/contracts'
 import { MissingModelError } from './errors'
 import type { BaseJob } from './jobs/BaseJob'
+import type { QueueBase } from './queues/QueueBase'
 import { optionalString, restoreJob, type QueueJobPayload } from './payload'
 import { QUEUE_JOB, type UniqueLockSpec } from './symbols'
 
@@ -121,8 +122,11 @@ export class CallQueuedHandler {
     // '' counts as unset, as it does in the Dispatcher.
     const connection = optionalString(next.data.connection) || payload.chainConnection || undefined
     const queue = optionalString(next.data.queue) || payload.chainQueue || undefined
-    const delay = typeof next.data.delay === 'number' ? next.data.delay : 0
-    await this.container.make(QueueManager).connection(connection).pushRaw(nextPayload, queue, delay)
+    const delay = typeof next.data.delay === 'number' ? next.data.delay : undefined
+    // A queue of Oriel's raises JobQueued for it; a driver from QueueManager.extend() is pushed to as before.
+    const target = this.container.make(QueueManager).connection(connection) as ReturnType<QueueManager['connection']> & Partial<Pick<QueueBase, 'pushChained'>>
+    if (typeof target.pushChained === 'function') await target.pushChained(nextPayload, queue, delay)
+    else await target.pushRaw(nextPayload, queue, delay ?? 0)
   }
 
   private async recordSuccessfulBatchJob(payload: QueueJobPayload): Promise<void> {

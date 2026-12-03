@@ -1,4 +1,4 @@
-import { afterNextRender, Component, type ElementRef, inject, signal, viewChild } from '@angular/core'
+import { afterNextRender, Component, type ElementRef, inject, Injector, signal, viewChild } from '@angular/core'
 import { route, useForm, usePage } from '@orieljs/inertia-angular'
 import { InputError } from '@/components/InputError.component'
 import { AuthLayout } from '@/layouts/AuthLayout.component'
@@ -76,6 +76,7 @@ export default class TwoFactorChallenge {
   protected readonly form = useForm<ChallengeForm>({ code: '', recovery_code: '' })
 
   private readonly codeInput = viewChild<ElementRef<HTMLInputElement>>('codeInput')
+  private readonly injector = inject(Injector)
 
   constructor() {
     inject(PageTitleService).set('Two-factor authentication')
@@ -92,5 +93,7 @@ export default class TwoFactorChallenge {
     this.recovery.update((recovery) => !recovery)
     this.form.clearErrors()
     this.form.reset()
+    // The other field replaces this one on the next render: focus it then.
+    afterNextRender(() => this.codeInput()?.nativeElement.focus(), { injector: this.injector })
   }
 }

@@ -2,7 +2,7 @@ import { Schedule } from '@orieljs/contracts'
 import { inject } from '@orieljs/container'
 import { Command } from '../Command'
 import type { ScheduledEventImpl } from '../Schedule'
-import { runSchedule } from './scheduleEvents'
+import { downForMaintenance, runSchedule } from './scheduleEvents'
 
 /** Where SIGINT and SIGTERM come from: the process, or a test's emitter. */
 type Signals = Pick<NodeJS.EventEmitter, 'once' | 'off'>
@@ -70,7 +70,7 @@ export class ScheduleWorkCommand extends Command {
         // Laravel's worker starts a schedule:run each minute, so a run that fails (a cache that's down) is reported
         // and the worker goes on to the next minute.
         try {
-          await runSchedule(schedule.dueEvents(now), this, now, { now: clock, sleep, stopped })
+          await runSchedule(schedule.dueEvents(now, await downForMaintenance()), this, now, { now: clock, sleep, stopped })
         } catch (error) {
           this.error(`The scheduled run failed: ${error instanceof Error ? error.message : String(error)}`)
         }

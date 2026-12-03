@@ -85,7 +85,7 @@ export class BelongsTo<R extends Model, P extends Model = Model> extends Relatio
     return query.select(...(columns as Array<Column<R>>)).whereColumn(this.getQualifiedForeignKeyName(), '=', this.getQualifiedOwnerKeyName())
   }
 
-  /** The loaded-relation name: the resolved name, else the related class in camelCase (author → pass it explicitly). */
+  /** The loaded-relation name: the given or calling method's name (Model.belongsTo()), else the related class in camelCase. */
   private relationKey(): string {
     return this.relationName ?? Str.camel(this.model.constructor.name)
   }

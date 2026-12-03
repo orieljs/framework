@@ -24,7 +24,7 @@ export function createApplication(): Promise<Application> {
 
 Documentation: https://orieljs.vercel.app/docs/lifecycle
 
-Status: early alpha. APIs will change.
+Status: beta. APIs may still change before 1.0.
 
 ## License
 

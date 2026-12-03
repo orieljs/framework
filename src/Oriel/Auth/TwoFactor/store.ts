@@ -41,8 +41,9 @@ export class TwoFactorStore {
     return stored ? (JSON.parse(this.encrypter.decryptString(stored)) as string[]) : []
   }
 
-  async setRecoveryCodes(user: TwoFactorUser, codes: string[]): Promise<void> {
-    user.setAttribute('two_factor_recovery_codes', this.encrypter.encryptString(JSON.stringify(codes)))
+  /** Stores the codes, encrypted; `null` clears the column. */
+  async setRecoveryCodes(user: TwoFactorUser, codes: string[] | null): Promise<void> {
+    user.setAttribute('two_factor_recovery_codes', codes === null ? null : this.encrypter.encryptString(JSON.stringify(codes)))
     await user.save()
   }
 

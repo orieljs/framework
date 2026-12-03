@@ -1,6 +1,8 @@
 import { createHash } from 'node:crypto'
 import { link, mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
+import { setTimeout as sleep } from 'node:timers/promises'
+import { LockTimeoutError } from '../errors'
 import { deserialize, roundTrip, serialize } from '../serialize'
 import type { Store } from '../Store'
 
@@ -17,6 +19,12 @@ const FOREVER = 9999999999999
  * critical section it guards is one small read plus a rename, so anything this old is not a live holder.
  */
 const MUTEX_STALE_MS = 10_000
+
+/** How long increment() waits for a key's mutex another process holds before it gives up with LockTimeoutError. */
+const MUTEX_WAIT_MS = 15_000
+
+/** Each entry path's queue of increments in this process, so they wait in memory instead of polling each other. */
+const queues = new Map<string, Promise<unknown>>()
 
 interface Payload {
   expiresAt: number
@@ -197,14 +205,53 @@ export class FileStore implements Store {
     }
   }
 
+  /**
+   * Atomic for every process of this machine: one at a time per key, in this process through a queue and across
+   * processes through the key's mutex file, so increments of one key at the same moment all count.
+   */
   async increment(key: string, by: number): Promise<number> {
     const path = this.path(key)
-    const payload = await this.readPayload(path)
-    const existing = isLive(payload) ? payload : undefined
-    const current = existing && typeof existing.value === 'number' ? existing.value : 0
-    const next = current + by
-    await this.atomicWrite(path, this.encode(next, existing?.expiresAt ?? FOREVER))
-    return next
+    return this.#oneAtATime(path, key, async () => {
+      const payload = await this.readPayload(path)
+      const existing = isLive(payload) ? payload : undefined
+      const current = existing && typeof existing.value === 'number' ? existing.value : 0
+      const next = current + by
+      await this.atomicWrite(path, this.encode(next, existing?.expiresAt ?? FOREVER))
+      return next
+    })
+  }
+
+  /** Runs `work` after this process's earlier work on the entry, holding the entry's mutex file. */
+  async #oneAtATime<T>(path: string, key: string, work: () => Promise<T>): Promise<T> {
+    const previous = queues.get(path) ?? Promise.resolve()
+    const run = previous
+      .catch(() => undefined)
+      .then(async () => {
+        const mutex = `${path}.lock`
+        const token = await this.#waitForMutex(mutex, key)
+        try {
+          return await work()
+        } finally {
+          await this.releaseMutex(mutex, token)
+        }
+      })
+    queues.set(path, run)
+    try {
+      return await run
+    } finally {
+      if (queues.get(path) === run) queues.delete(path)
+    }
+  }
+
+  /** The mutex, polled every 5–15 ms while another process holds it (a crashed holder's is taken over), up to 15 s. */
+  async #waitForMutex(mutex: string, key: string): Promise<string> {
+    const deadline = now() + MUTEX_WAIT_MS
+    for (;;) {
+      const token = await this.acquireMutex(mutex)
+      if (token !== undefined) return token
+      if (now() >= deadline) throw new LockTimeoutError(key)
+      await sleep(5 + Math.random() * 10)
+    }
   }
 
   decrement(key: string, by: number): Promise<number> {

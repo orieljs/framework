@@ -24,7 +24,7 @@ export class SearchController extends Controller {
 
 Documentation: https://orieljs.vercel.app/docs/requests
 
-Status: early alpha. APIs will change.
+Status: beta. APIs may still change before 1.0.
 
 ## License
 

@@ -1,6 +1,6 @@
 import { HttpKernel, type Application } from '@orieljs/contracts'
 import { plainServerError } from '../Kernel'
-import { servePublicFile } from './static'
+import type { PublicFiles } from './static'
 
 export type Runtime = 'node' | 'bun'
 
@@ -23,6 +23,12 @@ export interface ServeOptions {
   onListen?: (server: RunningServer) => void
   /** Serve existing files from this directory before the app (Laravel's server.php). Default: app.publicPath(); false turns it off. */
   publicPath?: string | false
+  /**
+   * Processes to serve with: 1 (the default) is this one; more, or 'auto' (one per core), makes this process their
+   * `node:cluster` primary, and each worker boots the app and serves. Bun spreads connections across processes on
+   * Linux only, so elsewhere Bun serves with one.
+   */
+  workers?: number | 'auto'
 }
 
 export interface ResolvedServeOptions {
@@ -34,6 +40,8 @@ export interface ResolvedServeOptions {
   readonly requestTimeout: number
   /** Where public files are served from, or undefined when turned off. */
   readonly publicPath?: string
+  /** The processes serving: 1, or the workers of a `node:cluster` primary. */
+  readonly workers: number
 }
 
 export interface RunningServer {
@@ -42,6 +50,8 @@ export interface RunningServer {
   readonly port: number
   /** 'http://127.0.0.1:8000' */
   readonly url: string
+  /** The processes serving: 1, or the primary's workers. */
+  readonly workers: number
   /** Stops accepting connections, waits for in-flight requests (up to shutdownTimeout), then resolves. */
   close(): Promise<void>
   /** Resolves once the server has closed. */
@@ -58,10 +68,10 @@ export async function terminateRequest(app: Application, request: Request, respo
 }
 
 /** A public file when one matches, else app.handle(), turning a crash outside the kernel into a plain 500. */
-export async function handleSafely(app: Application, request: Request, publicPath?: string): Promise<Response> {
+export async function handleSafely(app: Application, request: Request, files?: PublicFiles): Promise<Response> {
   try {
-    if (publicPath !== undefined) {
-      const file = await servePublicFile(publicPath, request)
+    if (files !== undefined) {
+      const file = await files.serve(request)
       if (file !== undefined) return file
     }
     return await app.handle(request)

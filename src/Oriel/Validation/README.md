@@ -25,7 +25,7 @@ In a controller, `await StorePostRequest.validate()` runs `authorize()` and `rul
 
 Documentation: https://orieljs.vercel.app/docs/validation
 
-Status: early alpha. APIs will change.
+Status: beta. APIs may still change before 1.0.
 
 ## License
 

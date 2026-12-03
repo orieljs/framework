@@ -36,7 +36,7 @@ A Bun app runs `bun oriel`, and `--no-install` puts the install, key, migrate an
 
 Documentation: https://orieljs.vercel.app/docs/installation
 
-Status: early alpha. APIs will change.
+Status: beta. APIs may still change before 1.0.
 
 ## License
 

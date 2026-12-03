@@ -22,7 +22,7 @@ what is different because Oriel is TypeScript, and what isn't in Oriel yet.
 
 Laravel's `*Exception` classes are `*Error` in Oriel, as JavaScript names its errors: `ModelNotFoundError`,
 `AuthenticationError`, `AuthorizationError`, `TokenMismatchError`, `ThrottleRequestsError`, `NotFoundHttpError`,
-`MethodNotAllowedHttpError`, `QueryError`, `InvalidSignatureError`, `MassAssignmentError`, `RelationNotFoundError`,
+`MethodNotAllowedHttpError`, `QueryError`, `InvalidUrlSignatureError`, `MassAssignmentError`, `RelationNotFoundError`,
 `MaxAttemptsExceededError`, `BindingResolutionError`, `LockTimeoutError`, `DecryptError`, `MissingAppKeyError`,
 `ItemNotFoundError` and `MultipleItemsFoundError`. Symfony's `RouteNotFoundException` is `RouteNotDefinedError`.
 

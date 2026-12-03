@@ -14,7 +14,7 @@ export default class ConfirmPassword extends Component {
   async confirmPassword(): Promise<void> {
     const user = (await request().user<User>())!
 
-    await throttle(`confirm-password|${user.id}`)
+    await throttle(`confirm-password|${user.id}`, 'password')
 
     await this.validate({
       password: ['required', 'string'],

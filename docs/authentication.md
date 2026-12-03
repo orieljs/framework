@@ -319,7 +319,10 @@ Application.configure({ basePath: dirname(import.meta.dirname) })
 With it in place:
 
 - A new password or a password reset ends the user's other sessions, on their next request.
-- The session that changes the password stays signed in, and so does that device's "Remember me" cookie.
+- The session that changes the password stays signed in, and so does that device's "Remember me" cookie. The
+  exception, as in Laravel: a password saved without model events (`saveQuietly()`, inside `Model.withoutEvents()`, or
+  by a query's `update()`) on another instance than `request().user()` signs that session out too. Save it on
+  `request().user()`, or with `save()`.
 - A session from before you added the middleware has no hash yet. It stores one and carries on, so nobody is signed out by
   upgrading, and rotating the app key signs nobody out either.
 - A page cached [without a session](live.md#pages-cached-without-a-session) passes straight through.
@@ -379,7 +382,8 @@ Route.get('/settings/security', () => 'Security').middleware('auth', 'password.c
 
 `password.confirm:route.name` sends the user to another route, and `password.confirm:,600` confirms for ten minutes. A
 JSON request that needs a confirmation gets `423 Locked`, as Laravel's does. On a [Live](live.md) page, an update past
-the timeout gets the same 423, and the page reloads into the confirmation.
+the timeout gets the same 423, and the page reloads into the confirmation, once in ten minutes, as on a 401
+([Middleware on updates](live.md#middleware-on-updates)).
 
 ## API tokens
 
@@ -549,7 +553,8 @@ Then use it in `config/auth.ts`: `providers: { users: { driver: 'mongo', connect
 
 When a user signs in with `attempt()` and their password's hash was made with other settings than your current ones,
 such as fewer bcrypt rounds, Oriel hashes the password again and saves it. Turn this off with `rehash_on_login: false`
-in `config/hashing.ts` (see [Hashing](hashing.md)).
+in `config/hashing.ts` (see [Hashing](hashing.md)). `TwoFactor.attempt()` rehashes too when the password alone signs the
+user in; when a code is asked for, the hash is left as it is, as in Fortify.
 
 ## Events
 

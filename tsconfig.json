@@ -19,6 +19,7 @@
     "tests/LiveClient",
     "tests/Integration/Live",
     "tests/Appearance",
+    "tests/KitScripts",
     "src/Oriel/CreateApp/templates",
     "src/Oriel/VSCode",
     "e2e"

@@ -60,9 +60,10 @@ A user is asked only by a method open to them: email, or an app they have set up
 hasn't set up an app has no method open, so their password alone signs them in, as in Fortify, where two-factor is each
 user's choice. Keep `'email'` in `methods` to ask every user for a second factor.
 
-The secret and the recovery codes are encrypted with your app key; emailed codes are kept hashed, in the cache, and so
-is the count of wrong codes, so the cache must be shared by your servers (`database` or `redis`, as on Vercel). With
-`file` or `array` on several servers, each one would count on its own.
+The secret and the recovery codes are encrypted with your app key. Emailed codes (kept hashed), the pending login and
+the count of wrong codes are in the cache, so every process that answers the app must share it: `database` or `redis`
+(as on Vercel), or `file` for the processes of one machine. With `array`, or `file` on several servers, a code sent to
+another process finds no pending login, and the user signs in again.
 
 ## Signing in
 
@@ -92,8 +93,9 @@ export class LoginController extends Controller {
 
 ## The challenge page
 
-The challenge page's routes take the `two-factor.challenge` middleware: only a login waiting for its code reaches them,
-and anyone else is sent to log in.
+The challenge page's routes take the `two-factor.challenge` middleware: only a login waiting for its code reaches them.
+Anyone else is sent to log in (a JSON request gets 401), and the page they asked for before logging in stays the one
+they land on.
 
 ```ts title="routes/web.ts"
 import { back, redirect, request, Route, TwoFactor, view } from '@orieljs/framework'
@@ -112,7 +114,7 @@ Route.middleware('two-factor.challenge').group(() => {
   Route.post('/two-factor-challenge/email', async () => {
     await TwoFactor.useMethod('email')
     return back()
-  })
+  }).middleware('throttle:6,1')
 
   Route.post('/two-factor-challenge/resend', async () => {
     return back().with('status', (await TwoFactor.resend()) ? 'We sent you a new code.' : 'Wait a moment before asking again.')
@@ -123,7 +125,8 @@ Route.middleware('two-factor.challenge').group(() => {
 `TwoFactor.challenge()` gives the page what to say: the method asked for, the other methods the user has (`methods`),
 and where an emailed code went, masked (`a***@example.com`). `verify()` takes the 6-digit code for that method, or a
 recovery code, read leniently: spaces, dashes and capitals don't matter. A code works once; five wrong codes end the
-pending login, and the user signs in again.
+pending login, and the user signs in again. `useMethod('email')` asks by email and mails a code unless one went out in
+the last `resend_after` seconds (that one still works); `resend()` sends another once they have passed.
 
 The emailed code is the `TwoFactorCode` notification, sent with your mailer, so on Vercel your app needs a mail service
 over SMTP. `TwoFactorCode.toMailUsing()` lets you write the mail yourself:
@@ -162,7 +165,8 @@ Route.middleware('auth').group(() => {
 ```
 
 `enableApp()` returns the secret (for typing in by hand), its `otpauth://` URL and the QR code as an SVG image.
-`confirmApp()` makes the app the user's method and gives them recovery codes. `disableApp()` removes it, and
+`confirmApp()` makes the app the user's method and gives them new recovery codes (any they had stop working), and the
+code that confirmed it can't also complete a login. `disableApp()` removes the app and its recovery codes, and
 `setMethod()` lets a user who has both choose which is asked for.
 
 `TwoFactor.hasApp(user)` says whether the user's app works, so a page can offer to set one up or to remove it. `enableApp()`
@@ -209,15 +213,19 @@ for a code. To add what a new kit app has:
    `'challenge'` to `two-factor.login`; in the Live kit, the `Login` component's `login()` does both. At a
    `'challenge'`, put the email in the session as `login.email`: the `two-factor` rate limiter counts codes by it,
    and by the IP address without it.
-5. Copy the rest from a new alpha.16 app of the same stack (`npm create @orieljs@latest`):
+5. Copy the rest from a new app of the same stack (`npm create @orieljs@latest`):
    - **Inertia kits:** `ConfirmablePasswordController` and `TwoFactorChallengeController` (in
      `app/Http/Controllers/Auth`), `Settings/TwoFactorController`, their routes in `routes/auth.ts` (with the
-     `two-factor` rate limiter) and `routes/settings.ts`, the pages `Auth/ConfirmPassword`, `Auth/TwoFactorChallenge`
-     and `Settings/TwoFactor`, and the Two-factor tab in `SettingsLayout` and the sidebar.
+     `two-factor` rate limiter) and the two-factor group in `routes/settings.ts`, with its three JSON routes, the pages
+     `Auth/ConfirmPassword`, `Auth/TwoFactorChallenge` and `Settings/TwoFactor`, `resources/js/lib/two-factor.ts`, the
+     logout listener in `resources/js/app.*` that calls `router.clearHistory()`, and the Two-factor tab in
+     `SettingsLayout` and the sidebar.
    - **Live kit:** the `ConfirmPassword`, `TwoFactorChallenge` and `Settings/TwoFactor` components, `app/Support/throttle.ts`,
-     their routes, the tab in `components/settings/layout.tsx` and the sidebar, and the Copy button's lines in
-     `resources/js/app.ts`.
-   - **Both:** the two-factor styles at the end of `resources/css/app.css`, `tests/TwoFactor.ts` and the two-factor tests.
+     their routes, the tab in `components/settings/layout.tsx` and the sidebar, the Copy button's lines and the
+     `pagehide` listener in `resources/js/app.ts`, and the `inputmode` prop of `resources/views/components/field.tsx`.
+   - **Both:** the two-factor styles at the end of `resources/css/app.css`, `tests/TwoFactor.ts` and the two-factor
+     tests, and the kit's route names in `KIT_ROUTES` (`app/Support/GettingStarted.ts`), so the dashboard's "Add your
+     first page" doesn't count them.
 
 ## Events
 

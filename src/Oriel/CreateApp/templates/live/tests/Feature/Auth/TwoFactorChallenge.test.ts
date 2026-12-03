@@ -46,7 +46,8 @@ test('a code from the app signs in, to the page that was asked for', async () =>
 
   ;(await t.get('/settings/password')).assertRedirect('/login')
   await logIn(user)
-  // The code that confirmed the app works once more: confirming doesn't spend its step, the challenge does.
+  // The code that confirmed the app is spent, as in Fortify: the app's next one signs in.
+  t.travel(30).seconds()
   const component = await Live.test(TwoFactorChallenge)
   await component.set('code', totpCode(secret, Date.now()))
   await component.call('verify')
@@ -95,5 +96,25 @@ test('a wrong code is refused; after five the next try goes to log in', async ()
   await component.set('code', right)
   await component.call('verify')
   component.assertRedirect('/login')
+  await t.assertGuest()
+})
+
+test('a sixth code in a minute for the account is refused on the field shown', async () => {
+  const user = await User.factory().create()
+  const { secret } = await withAuthenticatorApp(user)
+  const wrong = totpCode(secret, Date.now()) === '000000' ? '111111' : '000000'
+
+  await logIn(user)
+  const challenge = await Live.test(TwoFactorChallenge)
+  for (let attempt = 0; attempt < 5; attempt++) {
+    await challenge.set('code', wrong)
+    await challenge.call('verify')
+  }
+  // Five wrong codes ended that login; the next code, within the minute, is the sixth for the account.
+  await logIn(user)
+  const again = await Live.test(TwoFactorChallenge)
+  await again.set('code', totpCode(secret, Date.now()))
+  await again.call('verify')
+  again.assertHasErrors('code').assertSee('Too many attempts. Please try again in')
   await t.assertGuest()
 })

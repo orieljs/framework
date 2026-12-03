@@ -57,6 +57,12 @@ export class HashManager implements Hasher {
     return this.driver().info(hashed)
   }
 
+  /** The default driver's verifyConfiguration(), or `!needsRehash()` for a driver without one. */
+  verifyConfiguration(hashed: string): boolean {
+    const driver = this.driver()
+    return typeof driver.verifyConfiguration === 'function' ? driver.verifyConfiguration(hashed) : !driver.needsRehash(hashed)
+  }
+
   /** Whether the value is already a bcrypt or argon2 hash (Laravel's Hash::isHashed). */
   isHashed(value: string): boolean {
     return hashInfo(value).algorithm !== 'unknown'

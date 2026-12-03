@@ -35,7 +35,7 @@ An app's tests extend `tests/TestCase.ts`: `TestCase.boot()` gives each test a n
 
 Documentation: https://orieljs.vercel.app/docs/testing
 
-Status: early alpha. APIs will change.
+Status: beta. APIs may still change before 1.0.
 
 ## License
 

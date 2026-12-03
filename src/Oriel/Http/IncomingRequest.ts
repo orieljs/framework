@@ -3,6 +3,8 @@ import {
   CurrentRoute,
   Session,
   VALIDATED_INPUT,
+  CACHE_HEADERS,
+  type CacheHeadersRecord,
   ValidationFactory,
   type HttpRequest,
   type InferValidatedType,
@@ -77,6 +79,8 @@ export class IncomingRequest implements HttpRequest {
   #userResolver: ((guard?: string) => unknown) | undefined
   /** What the last validate() returned (a FormRequest's writes it too), for safe(). */
   [VALIDATED_INPUT]?: object
+  /** What `cache.headers` wrote on this request's response (SetCacheHeaders writes it, the kernel reads it). */
+  [CACHE_HEADERS]?: CacheHeadersRecord
 
   constructor(
     readonly raw: Request,

@@ -31,7 +31,7 @@ export default class TwoFactorChallenge extends Component {
     }
 
     // Five codes a minute for the account logging in, from wherever they come (the Inertia kits' two-factor limiter).
-    await throttle(`two-factor|${String(request().session().get('login.email', request().ip() ?? ''))}`, 5)
+    await throttle(`two-factor|${String(request().session().get('login.email', request().ip() ?? ''))}`, this.recovery ? 'recovery_code' : 'code', 5)
 
     if (!(await TwoFactor.verify(this.recovery ? this.recovery_code : this.code))) {
       this.reset('code', 'recovery_code')

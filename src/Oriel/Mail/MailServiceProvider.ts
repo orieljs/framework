@@ -1,8 +1,9 @@
-import { ClassRegistry as ClassRegistryToken, MailManager as MailManagerToken } from '@orieljs/contracts'
-import { ServiceProvider } from '@orieljs/support'
+import { ClassRegistry as ClassRegistryToken, ConfigRepository, MailManager as MailManagerToken } from '@orieljs/contracts'
+import { ServiceProvider, warnAtBoot } from '@orieljs/support'
 import { SendQueuedMailable } from './Jobs/SendQueuedMailable'
 import { MailManager } from './MailManager'
 import { QueuedMailSender } from './QueuedMailSender'
+import { mailWarnings } from './warnings'
 
 export class MailServiceProvider extends ServiceProvider {
   override register(): void {
@@ -29,5 +30,10 @@ export class MailServiceProvider extends ServiceProvider {
     // Namespaced name, registered in register() (not boot()) — the Queue/Bus protocol rule for wrapper classes.
     // ClassRegistry is safe to use here: Application's own constructor binds it before any provider registers.
     this.app.make(ClassRegistryToken).register(SendQueuedMailable, 'Mail.SendQueuedMailable')
+  }
+
+  /** Warns, at boot and in `oriel about`, when a mailer the app sends through needs a package it hasn't installed. */
+  override boot(): void {
+    for (const warning of mailWarnings(this.app.make(ConfigRepository))) warnAtBoot(this.app, warning)
   }
 }

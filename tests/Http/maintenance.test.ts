@@ -21,7 +21,7 @@ import { applyMiddlewareCallbacks, ErrorHandler, FileMaintenanceMode, HttpServic
 import { BufferedConsoleOutput, Kernel as ConsoleKernel, QueuedConsoleInput } from '@orieljs/console'
 import { PipelineServiceProvider } from '@orieljs/pipeline'
 import { BaseRouter } from '@orieljs/routing'
-import { afterEach, describe, expect, test } from 'vitest'
+import { afterEach, describe, expect, test, vi } from 'vitest'
 
 const dirs: string[] = []
 afterEach(() => {
@@ -66,6 +66,45 @@ async function setup(options: { base?: string; app?: Record<string, unknown>; ca
 }
 
 const cookieFrom = (response: Response) => (response.headers.get('set-cookie') ?? '').split(';')[0]!
+
+describe('the file driver across processes', () => {
+  afterEach(() => vi.useRealTimers())
+
+  test('in production, the file driver keeps its answer for a second: a down file written meanwhile is seen after it, and its removal too', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    const { base, get } = await setup()
+    expect((await get('/')).status).toBe(200)
+    // Another process (`oriel down`) writes the file.
+    const other = new FileMaintenanceMode(join(base, 'storage/framework/down'))
+    await other.activate({ status: 503 })
+    expect((await get('/')).status).toBe(200)
+    vi.setSystemTime(Date.now() + 1001)
+    expect((await get('/')).status).toBe(503)
+    await other.deactivate()
+    expect((await get('/')).status).toBe(503)
+    vi.setSystemTime(Date.now() + 1001)
+    expect((await get('/')).status).toBe(200)
+  })
+
+  test('outside production every request reads the file', async () => {
+    const { base, get } = await setup({ app: { env: 'local' } })
+    expect((await get('/')).status).toBe(200)
+    const other = new FileMaintenanceMode(join(base, 'storage/framework/down'))
+    await other.activate({ status: 503 })
+    expect((await get('/')).status).toBe(503)
+    await other.deactivate()
+    expect((await get('/')).status).toBe(200)
+  })
+
+  test('down and up on the same driver apply at once', async () => {
+    const { get, mode } = await setup()
+    expect((await get('/')).status).toBe(200)
+    await mode().activate({ status: 503 })
+    expect((await get('/')).status).toBe(503)
+    await mode().deactivate()
+    expect((await get('/')).status).toBe(200)
+  })
+})
 
 describe('maintenance mode', () => {
   test("while down, a page answers 503 with the app's errors/503.tsx, or Oriel's page", async () => {
@@ -263,4 +302,11 @@ describe('oriel down and oriel up', () => {
     const { run } = await cli()
     expect(await run('up')).toEqual({ code: 0, text: 'Application is already up.\n' })
   })
+})
+
+test('the bypass cookie is Secure on an https request, and not on http', async () => {
+  const { app, mode } = await setup()
+  await mode().activate({ status: 503, secret: 'let-me-in' })
+  expect((await app.handle(new Request('https://localhost/let-me-in'))).headers.get('set-cookie')).toMatch(/; Secure(;|$)/)
+  expect((await app.handle(new Request('http://localhost/let-me-in'))).headers.get('set-cookie')).not.toContain('Secure')
 })

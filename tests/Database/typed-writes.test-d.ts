@@ -97,3 +97,36 @@ test('a model without generated types is as loose as today', () => {
   void new Loose().update({ titel: 'x' })
   void Loose.query().update({ any: 'thing' })
 })
+
+class Flag extends Model {
+  declare $attributes?: { id: number; is_admin: number; expires: number | null }
+  declare $writes?: { is_admin: boolean; expires: Date }
+}
+
+test('a boolean for a tinyint(1) column and a Date for a timestamp cast compile', () => {
+  void Flag.create({ is_admin: true, expires: new Date() })
+  void Flag.query().update({ is_admin: false })
+  void Flag.create({ is_admin: 1, expires: 1_767_225_600 })
+  // @ts-expect-error still not a list
+  void Flag.create({ is_admin: ['x'] })
+  // @ts-expect-error still not an object
+  void Flag.create({ expires: {} })
+  // @ts-expect-error votes is an integer column, not a tinyint(1)
+  void Article.create({ votes: true })
+})
+
+test('the first argument of firstOrCreate() and its kin is a search: columns only', () => {
+  // @ts-expect-error headline is a set mutator's key, not a column to search by
+  void Article.firstOrCreate({ headline: 'x' })
+  // @ts-expect-error headline is a set mutator's key, not a column to search by
+  void Article.firstOrNew({ headline: 'x' })
+  // @ts-expect-error headline is a set mutator's key, not a column to search by
+  void Article.updateOrCreate({ headline: 'x' }, { body: 'y' })
+  // @ts-expect-error headline is a set mutator's key, not a column to search by
+  void Article.query().createOrFirst({ headline: 'x' })
+  // the second argument is still a write
+  void Article.firstOrCreate({ title: 'x' }, { headline: 'y' })
+  void Article.query().updateOrCreate({ title: 'x' }, { headline: 'y' })
+  void Article.firstOrCreate(validated)
+  void Article.firstOrCreate(row)
+})

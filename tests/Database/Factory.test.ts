@@ -43,6 +43,27 @@ describe('fake()', () => {
   })
 })
 
+class AppImage extends Model {
+  declare imageable_type: string
+  declare imageable_id: number
+  protected override table = 'app_images'
+  imageable() {
+    return this.morphTo('imageable')
+  }
+}
+class AppImageFactory extends Factory<AppImage> {
+  model = AppImage
+  definition() {
+    return { url: 'a.png' }
+  }
+}
+/** An override written before the third argument existed, as apps' copies of the old UserFactory are. */
+class OldStylePostFactory extends PostFactory {
+  protected override async attributesFor(overrides: Record<string, unknown>, index: number): Promise<Record<string, unknown>> {
+    return super.attributesFor(overrides, index)
+  }
+}
+
 describe('factories', () => {
   let t: TestDatabase
 
@@ -72,10 +93,16 @@ describe('factories', () => {
       table.unsignedBigInteger('role_id')
       table.unsignedBigInteger('user_id')
     })
+    await t.schema.create('app_images', (table) => {
+      table.id()
+      table.morphs('imageable')
+      table.string('url')
+      table.timestamps()
+    })
   })
   afterAll(() => t.close())
   beforeEach(async () => {
-    for (const table of ['app_role_user', 'app_posts', 'app_roles', 'app_users']) await t.db.table(table).delete()
+    for (const table of ['app_images', 'app_role_user', 'app_posts', 'app_roles', 'app_users']) await t.db.table(table).delete()
   })
 
   test('Model.factory() needs a registered factory; discoverFactories() registers database/factories', async () => {
@@ -193,5 +220,45 @@ describe('factories', () => {
     expect(Model.isUnguarded()).toBe(false)
     const admin = await User.factory().create({ is_admin: true })
     expect((await admin.fresh())?.is_admin).toBe(true)
+  })
+
+  test('a state or an attribute that sets the parent key wins over for(), whose factory then never runs', async () => {
+    const author = await User.factory().create()
+    const posts = Post.factory().for(User.factory())
+    expect((await posts.create({ user_id: author.id })).user_id).toBe(author.id)
+    expect((await posts.state({ user_id: author.id }).make()).user_id).toBe(author.id)
+    expect(await User.count()).toBe(1)
+    // guard: an attribute function still sees the parent's key
+    const slugged = await Post.factory()
+      .for(author)
+      .state({ slug: (attributes: Record<string, unknown>) => `user-${String(attributes.user_id)}` })
+      .create()
+    expect(slugged.slug).toBe(`user-${author.id}`)
+    expect((await posts.count(2).create()).all().map((post) => post.user_id)).not.toContain(author.id)
+    expect(await User.count()).toBe(2)
+  })
+
+  test('createMany() shares one for() parent across its records, as count(n).create() does', async () => {
+    const posts = await Post.factory().for(User.factory()).createMany(3)
+    expect(new Set(posts.all().map((post) => post.user_id)).size).toBe(1)
+    expect(await User.count()).toBe(1)
+    await Post.factory().for(User.factory()).createMany([{ title: 'A' }, { title: 'B' }])
+    expect(await User.count()).toBe(2)
+  })
+
+  test('for() on a morphTo sets the type without making the parent; an explicit id skips its factory', async () => {
+    const images = await AppImageFactory.new().count(2).for(User.factory(), 'imageable').create()
+    expect(images.all().map((image) => image.imageable_type)).toEqual(['User', 'User'])
+    expect(new Set(images.all().map((image) => image.imageable_id)).size).toBe(1)
+    expect(await User.count()).toBe(1)
+    const owner = await User.factory().create()
+    const mine = await AppImageFactory.new().for(User.factory(), 'imageable').create({ imageable_id: owner.id })
+    expect([mine.imageable_type, mine.imageable_id]).toEqual(['User', owner.id])
+    expect(await User.count()).toBe(2)
+  })
+
+  test('an attributesFor() override that drops the third argument still runs, one parent per model (guard)', async () => {
+    const posts = await OldStylePostFactory.new().count(2).for(User.factory()).create()
+    expect(new Set(posts.all().map((post) => post.user_id)).size).toBe(2)
   })
 })

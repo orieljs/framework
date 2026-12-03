@@ -2,10 +2,13 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import {
   Application as ApplicationToken, ClassRegistry as ClassRegistryToken, ConfigRepository, Container as ContainerToken, HttpKernel, token,
+  MiddlewareCallbacks, Router,
 } from '@orieljs/contracts'
 import { Container, inject } from '@orieljs/container'
 import { Repository } from '@orieljs/config'
 import { Application, ProviderBootError, ProviderRegisterError } from '@orieljs/foundation'
+import { HttpServiceProvider } from '@orieljs/http'
+import { BaseRouter } from '@orieljs/routing'
 import { ServiceProvider } from '@orieljs/support'
 import { afterEach, describe, expect, test } from 'vitest'
 
@@ -219,4 +222,28 @@ describe('handle + terminate', () => {
 test('the application version matches the framework package', async () => {
   const { version } = JSON.parse(readFileSync('src/Oriel/Framework/package.json', 'utf8'))
   expect(new Application(process.cwd()).version).toBe(version)
+})
+
+test('a booted() callback registered while the booted callbacks run, runs once, after the one that registered it', async () => {
+  const app = new Application('/tmp/oriel-app')
+  const log: string[] = []
+  app.booted((booted) => {
+    log.push('outer')
+    booted.booted(() => void log.push('inner'))
+  })
+  await app.boot()
+  expect(log).toEqual(['outer', 'inner'])
+  app.booted(() => void log.push('after boot'))
+  expect(log).toEqual(['outer', 'inner', 'after boot'])
+})
+
+test('withMiddleware() callbacks apply once when a booted() callback registers the Http provider', async () => {
+  const app = new Application('/tmp/oriel-app')
+  app.instance(ConfigRepository, new Repository({}))
+  app.instance(Router, new BaseRouter(app))
+  let applied = 0
+  app.instance(MiddlewareCallbacks, [() => void applied++])
+  app.booted(async (booted) => void (await booted.register(HttpServiceProvider)))
+  await app.boot()
+  expect(applied).toBe(1)
 })

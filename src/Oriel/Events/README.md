@@ -31,7 +31,7 @@ Dispatch an event with `event(new PostPublished(post))` or `Event.dispatch()`. L
 
 Documentation: https://orieljs.vercel.app/docs/events
 
-Status: early alpha. APIs will change.
+Status: beta. APIs may still change before 1.0.
 
 ## License
 

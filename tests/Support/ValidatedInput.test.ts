@@ -1,3 +1,4 @@
+import { Collection } from '@orieljs/collections'
 import { ValidatedInput } from '@orieljs/support'
 import { describe, expect, test } from 'vitest'
 
@@ -29,12 +30,14 @@ describe('ValidatedInput', () => {
     expect(safe.has('role' as never)).toBe(false)
   })
 
-  test('collect() lists the values, or the list at a key', () => {
-    expect(new ValidatedInput({ a: 1, b: 2 }).collect()).toEqual([1, 2])
-    expect(input().collect('tags')).toEqual(['a', 'b'])
-    expect(input().collect('address')).toEqual(['Oslo', '0150'])
-    expect(input().collect('name')).toEqual(['Ann'])
-    expect(input().collect('missing')).toEqual([])
+  test('collect() gives a Collection of the values, or of the list at a key', () => {
+    const all = new ValidatedInput({ a: 1, b: 2 }).collect()
+    expect(all).toBeInstanceOf(Collection)
+    expect(all.all()).toEqual([1, 2])
+    expect(input().collect('tags').map((tag) => String(tag).toUpperCase()).all()).toEqual(['A', 'B'])
+    expect(input().collect('address').all()).toEqual(['Oslo', '0150'])
+    expect(input().collect('name').all()).toEqual(['Ann'])
+    expect(input().collect('missing').isEmpty()).toBe(true)
   })
 
   test('has() is true when every key given is there; input() reads a key, dotted or not, with a default', () => {

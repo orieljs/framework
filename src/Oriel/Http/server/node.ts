@@ -1,10 +1,8 @@
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
-import { Readable } from 'node:stream'
-import { pipeline } from 'node:stream/promises'
-import type { ReadableStream as NodeReadableStream } from 'node:stream/web'
 import type { Application } from '@orieljs/contracts'
 import { setClientAddress } from '../clientAddress'
+import { publicFiles } from './static'
 import {
   displayHost,
   exitOnSignals,
@@ -92,7 +90,46 @@ export function toWebRequest(req: IncomingMessage, res: ServerResponse, fallback
   return new Request(url, init)
 }
 
-/** Web Response → ServerResponse, streaming the body with backpressure. Several Set-Cookie headers stay separate. */
+/** A body read in full before the event loop's next turn, up to this size, goes out in one write. */
+const AT_ONCE_LIMIT = 1024 * 1024
+
+const NOT_YET = Symbol('not yet')
+
+/** Resolves once the response is written or its connection closed. */
+function settled(res: ServerResponse): Promise<void> {
+  if (res.writableFinished || res.destroyed) return Promise.resolve()
+  return new Promise((resolve) => {
+    const done = () => {
+      res.off('finish', done)
+      res.off('close', done)
+      resolve()
+    }
+    res.on('finish', done)
+    res.on('close', done)
+  })
+}
+
+/** Resolves once the response can take more, or its connection closed (at once if it already has). */
+function drained(res: ServerResponse): Promise<void> {
+  if (res.destroyed) return Promise.resolve()
+  return new Promise((resolve) => {
+    const done = () => {
+      res.off('drain', done)
+      res.off('close', done)
+      resolve()
+    }
+    res.on('drain', done)
+    res.on('close', done)
+  })
+}
+
+/**
+ * Web Response → ServerResponse. Several Set-Cookie headers stay separate. A body whose reads all complete before the
+ * event loop's next turn (a string, JSON, a page whose chunks are ready at once), up to 1 MiB, goes out in one write
+ * with a Content-Length. Any other body streams as it comes: what was read first, then each chunk, waiting while the
+ * client is slow to read; a client that goes away cancels the body, and a body that fails rejects, so the caller cuts
+ * the connection. Resolves once the response is written or the connection closed.
+ */
 export async function writeResponse(res: ServerResponse, response: Response): Promise<void> {
   res.statusCode = response.status
   if (response.statusText !== '') res.statusMessage = response.statusText
@@ -105,7 +142,55 @@ export async function writeResponse(res: ServerResponse, response: Response): Pr
     res.end()
     return
   }
-  await pipeline(Readable.fromWeb(response.body as unknown as NodeReadableStream<Uint8Array>), res)
+
+  const reader = response.body.getReader()
+  const ready: Uint8Array[] = []
+  let size = 0
+  // One turn of the event loop: reads that complete before it are the body at once; a read still waiting isn't.
+  const turn = new Promise<typeof NOT_YET>((resolve) => setImmediate(() => resolve(NOT_YET)))
+  let waiting: ReturnType<typeof reader.read> | undefined
+  while (size <= AT_ONCE_LIMIT) {
+    const read = reader.read()
+    const result = await Promise.race([read, turn])
+    if (result === NOT_YET) {
+      waiting = read
+      break
+    }
+    if (result.done) {
+      res.end(ready.length === 1 ? ready[0] : Buffer.concat(ready, size))
+      return settled(res)
+    }
+    ready.push(result.value)
+    size += result.value.byteLength
+  }
+
+  let gone = false
+  const onClose = () => {
+    if (res.writableFinished) return
+    gone = true
+    reader.cancel().catch(() => undefined)
+  }
+  // A connection that closed while the app answered, or during the turn above, has fired 'close' already.
+  if (res.destroyed) {
+    onClose()
+    return
+  }
+  res.once('close', onClose)
+  try {
+    for (const chunk of ready) {
+      if (!res.write(chunk)) await drained(res)
+      if (gone) return
+    }
+    for (let result = await (waiting ?? reader.read()); !result.done; result = await reader.read()) {
+      if (gone) return
+      if (!res.write(result.value)) await drained(res)
+      if (gone) return
+    }
+    if (!gone) res.end()
+    await settled(res)
+  } finally {
+    res.off('close', onClose)
+  }
 }
 
 /**
@@ -120,6 +205,7 @@ export function nodeRequestHandler(
   app: Application,
   options: { publicPath?: string; fallbackHost: string; waitUntil?: () => ((work: Promise<unknown>) => void) | undefined },
 ): (req: IncomingMessage, res: ServerResponse) => Promise<void> {
+  const files = options.publicPath === undefined ? undefined : publicFiles(options.publicPath, { live: () => !app.isProduction() })
   return async (req, res) => {
     let request: Request
     try {
@@ -130,7 +216,7 @@ export function nodeRequestHandler(
       return
     }
     setClientAddress(request, req.socket.remoteAddress)
-    const response = await handleSafely(app, request, options.publicPath)
+    const response = await handleSafely(app, request, files)
     try {
       await writeResponse(res, response)
     } catch {
@@ -191,6 +277,7 @@ export async function serveNode(app: Application, options: ResolvedServeOptions)
     hostname: options.hostname,
     port: address.port,
     url: `http://${displayHost(options.hostname)}:${address.port}`,
+    workers: 1,
     close,
     closed,
   }

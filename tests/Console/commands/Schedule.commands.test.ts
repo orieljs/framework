@@ -1,6 +1,6 @@
 import { EventEmitter } from 'node:events'
-import type { CacheManager as CacheManagerContract, Lock } from '@orieljs/contracts'
-import { CacheManager, Schedule } from '@orieljs/contracts'
+import type { CacheManager as CacheManagerContract, Lock, MaintenanceMode as MaintenanceModeContract } from '@orieljs/contracts'
+import { CacheManager, MaintenanceMode, Schedule } from '@orieljs/contracts'
 import { Container } from '@orieljs/container'
 import {
   BufferedConsoleOutput,
@@ -422,5 +422,64 @@ describe('ScheduleWorkCommand', () => {
     await kernel.handle(['schedule:work'])
     expect(lockNames).toHaveLength(1)
     expect(lockNames[0]!.endsWith(`:${Math.floor(due / 60_000)}`)).toBe(true)
+  })
+})
+
+describe('maintenance mode', () => {
+  const maintenance = (active: () => Promise<boolean>): MaintenanceModeContract => ({
+    active,
+    data: async () => ({ status: 503 }),
+    activate: async () => {},
+    deactivate: async () => {},
+  })
+
+  test('schedule:run skips every task while the app is down, except evenInMaintenanceMode() ones, reading once', async () => {
+    const { app, kernel, schedule } = setup()
+    let reads = 0
+    app.instance(MaintenanceMode, maintenance(async () => (reads++, true)))
+    const ran: string[] = []
+    schedule.call(() => void ran.push('paused')).everyMinute().name('paused')
+    schedule.call(() => void ran.push('kept')).everyMinute().name('kept').evenInMaintenanceMode()
+    kernel.register(ScheduleRunCommand)
+    expect(await kernel.handle(['schedule:run'])).toBe(0)
+    expect([ran, reads]).toEqual([['kept'], 1])
+  })
+
+  test('with every task paused, schedule:run says none is ready', async () => {
+    const { app, kernel, output, schedule } = setup()
+    app.instance(MaintenanceMode, maintenance(async () => true))
+    schedule.call(() => {}).everyMinute()
+    kernel.register(ScheduleRunCommand)
+    await kernel.handle(['schedule:run'])
+    expect(output.stdout).toContain('No scheduled commands are ready to run.')
+  })
+
+  /** schedule:work for one minute: the first sleep aborts it. */
+  const workOneMinute = async (active: () => Promise<boolean>) => {
+    const { app, output, schedule } = setup()
+    app.instance(MaintenanceMode, maintenance(active))
+    const ran: string[] = []
+    schedule.call(() => void ran.push('paused')).everyMinute().name('paused')
+    schedule.call(() => void ran.push('kept')).everyMinute().name('kept').evenInMaintenanceMode()
+    const controller = new AbortController()
+    const kernel = new Kernel(app, { output, input: new QueuedConsoleInput() })
+    kernel.register(new ScheduleWorkCommand({ sleep: async () => controller.abort(), signal: controller.signal }))
+    expect(await kernel.handle(['schedule:work'])).toBe(0)
+    return { ran, output }
+  }
+
+  test('schedule:work reads maintenance mode once a minute and skips paused tasks', async () => {
+    let reads = 0
+    const { ran } = await workOneMinute(async () => (reads++, true))
+    expect([reads, ran]).toEqual([1, ['kept']])
+  })
+
+  // Review Focus 3.
+  test('a maintenance read that fails is printed by schedule:work, which runs nothing that minute', async () => {
+    const { ran, output } = await workOneMinute(async () => {
+      throw new Error('maintenance store down')
+    })
+    expect(output.stderr).toContain('The scheduled run failed: maintenance store down')
+    expect(ran).toEqual([])
   })
 })

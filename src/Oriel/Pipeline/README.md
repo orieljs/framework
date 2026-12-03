@@ -27,7 +27,7 @@ A pipeline takes its value with `send()` and its steps with `through()` or `pipe
 
 Documentation: https://orieljs.vercel.app/docs/helpers
 
-Status: early alpha. APIs will change.
+Status: beta. APIs may still change before 1.0.
 
 ## License
 

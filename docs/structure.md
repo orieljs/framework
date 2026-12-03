@@ -41,7 +41,7 @@ no `bootstrap/cache`: Oriel has no route or config cache to store.
 
 `public` holds the files the server sends as they are, such as `favicon.svg`, and `public/index.ts`, the entry point
 that runs your app in production (see [Deployment](deployment.md)). A request for a file that exists in `public` gets
-the file before your routes run. TypeScript files and dotfiles there are never sent.
+the file before your routes run. TypeScript files and dotfiles there are never sent, except the `.well-known` folder and the `.nojekyll` file at its top.
 
 Vite builds your scripts and styles into `public/build`, and while `npm run dev` runs it writes `public/hot`, which
 tells your pages to load their assets from Vite. `node oriel storage:link` adds `public/storage`, a link to
@@ -180,7 +180,7 @@ policy named after a model, as `PostPolicy` for `Post`, applies to that model wi
 ### The Providers directory
 
 `app/Providers` holds your [service providers](providers.md). A new app has `AppServiceProvider`. `make:provider` writes
-a new one there, which you then add to the list in `bootstrap/providers.ts`.
+a new one there and adds it to the list in `bootstrap/providers.ts`.
 
 ### The Rules directory
 
@@ -206,8 +206,8 @@ it finds there:
 | `app/Policies` | Each `<Model>Policy` file's policy, for the model of that name (only the folder's top level) | When the app boots |
 | `app/Listeners` | Every listener with a `static listensTo`, for the events it names | When the app boots |
 | `app/Live` | Every component, under the name its path gives it | When the app boots |
-| `app/Console/Commands` | Every command class | When an `oriel` command or a test runs |
-| `database/factories` | Every factory, for its model's `factory()` (only the folder's top level) | When an `oriel` command or a test runs |
+| `app/Console/Commands` | Every command class | When an `oriel` command other than `serve`, or a test, runs |
+| `database/factories` | Every factory, for its model's `factory()` (only the folder's top level) | When an `oriel` command other than `serve`, or a test, runs |
 | `app/Jobs`, `app/Events`, `app/Listeners`, `app/Mail`, `app/Notifications` | The classes a queued job carries, so the worker can rebuild them | When `queue:work` starts |
 
 Each folder is read with the folders inside it, except `app/Policies` and `database/factories`. A class in another
@@ -232,11 +232,11 @@ What each layer adds:
 | Layer | Adds |
 | --- | --- |
 | `base` | The skeleton of every app: `app/Http/Controllers/Controller.ts`, `app/Models/User.ts`, `app/Providers`, `bootstrap`, `config`, `database`, `public`, `resources/views/welcome.tsx`, `routes/web.ts` and `routes/console.ts`, `storage`, `tests`, `types`, and the root files |
-| `web` | What the kits with pages share: the email verification controller, the `HandleAppearance` middleware, `app/Support/GettingStarted.ts`, `resources/css/app.css`, the browser scripts in `resources/js` (`appearance.ts`, `checklist.ts`, `menus.ts`, `names.ts`) and `resources/views/partials/appearance.tsx` |
+| `web` | What the kits with pages share: the email verification controller, the `HandleAppearance` middleware, `app/Support/GettingStarted.ts`, `resources/css/app.css`, the browser scripts in `resources/js` (`appearance.ts`, `checklist.ts`, `menus.ts`, `names.ts`) and `resources/views/partials/appearance.tsx`; its own `app/Models/User.ts` (with two-factor), `config/auth.ts`, `types/models.d.ts` and `tests/TestCase.ts`, which replace `base`'s, plus the migration `0001_01_01_000003_add_two_factor_columns_to_users_table.ts` and `tests/TwoFactor.ts` |
 | `inertia` | The Inertia kits' server side: the auth, dashboard and settings controllers, `HandleInertiaRequests`, the form requests, `config/inertia.ts`, `bootstrap/app.ts`, and `routes/web.ts`, `routes/auth.ts` and `routes/settings.ts` |
 | `react`, `vue`, `svelte`, `solid`, `angular` | The pages, layouts and components in `resources/js`, the browser entry and, except in Angular, the SSR entry, the root view `resources/views/app.tsx`, `vite.config.ts` and the kit's `README.md` |
-| `live` | The components in `app/Live`, their views and view components in `resources/views`, `resources/js/app.ts`, `bootstrap/app.ts`, the three route files, `vite.config.ts` and the kit's `README.md` |
-| `api` | The token auth controllers, the login request, `bootstrap/app.ts`, `routes/api.ts` and the kit's `README.md`; it removes `routes/web.ts`, `resources/views` and the welcome page's test |
+| `live` | The components in `app/Live`, their views and view components in `resources/views`, `resources/js/app.ts` and `resources/js/tsconfig.json`, `app/Support/throttle.ts`, `bootstrap/app.ts`, the three route files, `vite.config.ts` and the kit's `README.md` |
+| `api` | The token auth controllers, the login request, `bootstrap/app.ts`, `config/cors.ts`, `routes/api.ts` and the kit's `README.md`; it removes `routes/web.ts`, `resources/views` and the welcome page's test |
 
 Each layer but `inertia` also adds to `package.json` (`web` its dev dependencies only), and all but the five framework
 layers add their tests.

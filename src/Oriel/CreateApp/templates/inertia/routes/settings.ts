@@ -16,12 +16,15 @@ Route.middleware('auth').group(() => {
   Route.inertia('settings/appearance', 'Settings/Appearance').name('appearance.edit')
 })
 
-// The setup key and the recovery codes reach these pages' props: their history state is encrypted, and logging out
-// clears it, so Back can't show them again.
-Route.middleware(['auth', 'password.confirm', 'inertia.encrypt']).group(() => {
+// The two-factor settings, and the JSON the page fetches (the setup key, the QR code and the recovery codes), behind a
+// recent password confirmation. The page's props hold no secret, so its history needs no encryption.
+Route.middleware(['auth', 'password.confirm']).group(() => {
   Route.get('settings/two-factor', [TwoFactorController, 'show']).name('two-factor.show')
   Route.post('settings/two-factor', [TwoFactorController, 'enable']).name('two-factor.enable')
   Route.delete('settings/two-factor', [TwoFactorController, 'disable']).name('two-factor.disable')
   Route.post('settings/two-factor/confirm', [TwoFactorController, 'confirm']).name('two-factor.confirm')
   Route.post('settings/two-factor/recovery-codes', [TwoFactorController, 'regenerate']).name('two-factor.regenerate-recovery-codes')
+  Route.get('settings/two-factor/qr-code', [TwoFactorController, 'qrCode']).name('two-factor.qr-code')
+  Route.get('settings/two-factor/secret-key', [TwoFactorController, 'secretKey']).name('two-factor.secret-key')
+  Route.get('settings/two-factor/recovery-codes', [TwoFactorController, 'recoveryCodes']).name('two-factor.recovery-codes')
 })

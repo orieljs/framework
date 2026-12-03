@@ -1,4 +1,5 @@
 import { token } from './Container'
+import type { Enumerable } from './Support'
 import type { InferValidatedType } from './ValidationTypes'
 
 /** A rule object (Laravel's ValidationRule). Call fail() to reject the value. */
@@ -31,8 +32,8 @@ export interface ValidatedInput<T extends object = Record<string, unknown>> {
   only<K extends keyof T & string>(...keys: Array<K | readonly K[]>): Pick<T, K>
   except<K extends keyof T & string>(...keys: Array<K | readonly K[]>): Omit<T, K>
   merge<U extends Record<string, unknown>>(values: U): ValidatedInput<T & U>
-  /** A list: the values, or those of the list at `key`. */
-  collect(key?: string): unknown[]
+  /** A collection: the values, or those of the list at `key`. */
+  collect(key?: string): Enumerable<unknown>
   /** Whether every key given is there. */
   has(...keys: Array<string | readonly string[]>): boolean
   input(key?: string, defaultValue?: unknown): unknown

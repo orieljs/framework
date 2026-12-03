@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import {
   ClassRegistry,
   DatabaseManager,
+  EventDispatcher,
   ExceptionHandler,
   FailedJobProvider,
   type Container,
@@ -13,7 +14,8 @@ import {
 import { CallQueuedHandler, releaseUniqueLock } from '../CallQueuedHandler'
 import type { JobContext } from '../jobs/BaseJob'
 import { ensureAppClasses } from '../console/discoverJobs'
-import { createPayload, optionalString, type QueueJobPayload } from '../payload'
+import { MissingModelError } from '../errors'
+import { createPayload, optionalString, restoreJob, type QueueJobPayload } from '../payload'
 import { dispatchQueueEvent, JobQueued } from '../events'
 import { symbolValue, UNIQUE_LOCK, type UniqueLockSpec } from '../symbols'
 
@@ -66,6 +68,25 @@ export abstract class QueueBase implements Queue {
     const payload = this.createPayload(job)
     const name = queue ?? (optionalString(job.queue) || undefined)
     return this.enqueue(job, () => this.pushed(job, payload, name, delaySeconds, this.pushRaw(payload, name, delaySeconds)))
+  }
+
+  /**
+   * A chain's next job: pushed as it was built (its payload carries the rest of the chain), then JobQueued with the job
+   * restored from that payload, as Laravel dispatches it through the bus. A job whose model is gone is still queued
+   * (it meets the missing model when it runs); only its event is skipped.
+   */
+  async pushChained(payload: QueueJobPayload, queue?: string, delaySeconds?: number): Promise<string> {
+    const id = await this.pushRaw(payload, queue, delaySeconds ?? 0)
+    if (this.container.bound(EventDispatcher)) {
+      let job: Job | undefined
+      try {
+        job = await restoreJob(payload, this.container.make(ClassRegistry))
+      } catch (error) {
+        if (!(error instanceof MissingModelError)) throw error
+      }
+      if (job !== undefined) await this.raiseJobQueued(this.getQueue(queue), id, job, payload, delaySeconds)
+    }
+    return id
   }
 
   /** Waits for the push, then dispatches JobQueued with its id. */

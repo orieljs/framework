@@ -18,3 +18,4 @@ e2e/playwright-report/
 src/Oriel/Framework/docs/
 src/Oriel/VSCode/*.vsix
 .vercel-check/
+.bench-work/

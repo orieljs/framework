@@ -1,3 +1,4 @@
+import { availableParallelism } from 'node:os'
 import { Application, ConfigRepository } from '@orieljs/contracts'
 import { Container } from '@orieljs/container'
 import {
@@ -9,7 +10,8 @@ import {
   ListCommand,
   QueuedConsoleInput,
 } from '@orieljs/console'
-import { beforeEach, describe, expect, test } from 'vitest'
+import { warnAtBoot } from '@orieljs/support'
+import { beforeEach, describe, expect, test, vi } from 'vitest'
 
 class Greet extends Command {
   override readonly signature = 'greet {name}'
@@ -202,5 +204,21 @@ describe('AboutCommand', () => {
     expect(output.stdout).toContain('My App')
     expect(output.stdout).toContain('true')
     expect(output.stdout).toContain('http://my-app.test')
+  })
+
+  test('about shows the processes --workers=auto starts', async () => {
+    kernel.register(AboutCommand)
+    expect(await kernel.handle(['about'])).toBe(0)
+    expect(output.stdout).toMatch(new RegExp(`Workers \\(serve --workers=auto\\)\\s*\\|?\\s*${availableParallelism()}\\b`))
+  })
+
+  test('lists the warnings recorded at boot', async () => {
+    const booted = { ...fakeApp, bound: () => false } as unknown as Application
+    app.instance(Application, booted)
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    warnAtBoot(booted, 'The [smtp] mailer needs the nodemailer package.')
+    kernel.register(AboutCommand)
+    expect(await kernel.handle(['about'])).toBe(0)
+    expect(output.stderr).toContain('The [smtp] mailer needs the nodemailer package.')
   })
 })

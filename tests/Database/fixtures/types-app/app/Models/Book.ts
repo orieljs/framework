@@ -11,6 +11,11 @@ export class Book extends Model {
     return `${String(this.getAttribute('title'))} (book)`
   }
 
+  /** An accessor over the pages column: reading it, and its JSON, give this. */
+  getPagesAttribute(value: number): string {
+    return `${value} pages`
+  }
+
   author() {
     return this.belongsTo(Author)
   }

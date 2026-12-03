@@ -171,6 +171,19 @@ describe('casts', () => {
     expect(loaded({ created_at: '2026-01-01 00:00:00' }).getAttribute<Date>('created_at')).toBeInstanceOf(Date)
   })
 
+  test('a number written to a date or datetime attribute is Unix seconds, as the timestamp cast', () => {
+    const post = new Post()
+    post.setAttribute('published_at', 1_767_225_600)
+    expect(post.getAttributes().published_at).toBe('2026-01-01 00:00:00')
+    expect(post.published_at?.toISOString()).toBe('2026-01-01T00:00:00.000Z')
+    post.setAttribute('birthday', 1_767_229_200)
+    expect(post.getAttributes().birthday).toBe('2026-01-01')
+    post.setAttribute('seen', 1_767_225_600)
+    expect(post.getAttributes().seen).toBe('2026-01-01 00:00:00')
+    // guard: a number already stored (rows written before) still reads as milliseconds
+    expect(loaded({ published_at: 1_767_225_600_000 }).published_at?.toISOString()).toBe('2026-01-01T00:00:00.000Z')
+  })
+
   test('enum casts accept only the enum\'s values', () => {
     const post = new Post()
     post.setAttribute('status', Status.Live)

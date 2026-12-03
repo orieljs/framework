@@ -19,6 +19,16 @@ interface CacheRow {
 
 const now = (): number => Math.floor(Date.now() / 1000)
 
+/** SQLite's "database is locked" (SQLITE_BUSY, SQLITE_BUSY_SNAPSHOT, SQLITE_LOCKED), on better-sqlite3 or bun:sqlite. */
+function isSqliteBusy(error: unknown): boolean {
+  for (let current: unknown = error; current instanceof Error; current = current.cause) {
+    const code = (current as { code?: unknown }).code
+    if (typeof code === 'string' && /^SQLITE_(BUSY|LOCKED)/.test(code)) return true
+    if (/database (table )?is locked/.test(current.message)) return true
+  }
+  return false
+}
+
 /** Store impl over the `cache` table, resolved through DatabaseManager (never imports @orieljs/database). */
 export class DatabaseStore implements Store {
   constructor(
@@ -81,7 +91,7 @@ export class DatabaseStore implements Store {
     return insertOrTakeOver(this.connection, this.table, row)
   }
 
-  async increment(key: string, by: number, attempt = 0): Promise<number> {
+  async increment(key: string, by: number, attempt = 0, busySince = Date.now()): Promise<number> {
     const k = this.k(key)
     try {
       return await this.connection.transaction(async (trx) => {
@@ -96,14 +106,27 @@ export class DatabaseStore implements Store {
         return next
       })
     } catch (error) {
+      // SQLite shared by several processes: a transaction that read before another process wrote can't write, and SQLite
+      // answers "database is locked" at once instead of waiting on its busy timeout. Its read was stale, so the whole
+      // transaction runs again, after a short pause, until the busy timeout has passed.
+      if (isSqliteBusy(error) && Date.now() - busySince < this.busyTimeout()) {
+        await new Promise((resolve) => setTimeout(resolve, 2 + Math.random() * 18))
+        return this.increment(key, by, attempt, busySince)
+      }
       // Another writer's increment()/put() inserted this key between our lockForUpdate read (which saw no row)
       // and our own insert. Unlike add(), we can't just leave the other
       // writer's value alone — Store.ts requires increment() to apply `by` on top of whatever is there — so
       // retry the whole transaction once, this time reading the row the other writer just created. A second
       // failure propagates: something other than a benign insert race is going on.
       if (attempt > 0) throw error
-      return this.increment(key, by, attempt + 1)
+      return this.increment(key, by, attempt + 1, busySince)
     }
+  }
+
+  /** The connection's busy_timeout (ms), 5000 unless it sets one, as a SQLite connection waits by default. */
+  private busyTimeout(): number {
+    const configured = (this.connection as { getConfig?(): { busy_timeout?: number | null } }).getConfig?.().busy_timeout
+    return typeof configured === 'number' ? configured : 5000
   }
 
   decrement(key: string, by: number): Promise<number> {

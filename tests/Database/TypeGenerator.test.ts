@@ -3,7 +3,7 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { CommandContext, ConsoleKernel } from '@orieljs/contracts'
-import { ModelRegistry, registerModelTypesCommand, TypeGenerator } from '@orieljs/database'
+import { Model, ModelRegistry, registerModelTypesCommand, TypeGenerator } from '@orieljs/database'
 import { afterAll, beforeAll, expect, test } from 'vitest'
 import { Article } from './fixtures/types-app/app/Models/Article'
 import { describeEachDriver } from './support/drivers'
@@ -12,8 +12,38 @@ import { useDatabase, type TestDatabase } from './support/models'
 const app = join(import.meta.dirname, 'fixtures/types-app')
 const committed = join(app, 'types/models.d.ts')
 
+class TypesFlag extends Model {
+  protected override table = 'types_flags'
+  override timestamps = false
+  protected override casts = { expires: 'timestamp' } as const
+}
+
 describeEachDriver('model:types generation', (driver, config) => {
   let t: TestDatabase
+
+  test('a tinyint(1) column without a cast takes a boolean write, a timestamp cast a Date; reads keep their types', async () => {
+    await t.schema.dropIfExists('types_flags')
+    await t.schema.create('types_flags', (table) => {
+      table.id()
+      table.boolean('is_admin').default(false)
+      table.timestamp('expires').nullable()
+    })
+    try {
+      const registry = new ModelRegistry()
+      registry.register(TypesFlag, join(app, 'app/Models/TypesFlag.ts'))
+      const generated = await new TypeGenerator({ outputFile: committed, importSource: '@orieljs/database' }).generate(registry.all())
+      expect(generated).toContain('      expires: number | null\n')
+      if (driver === 'pgsql') {
+        expect(generated).toContain('      is_admin: boolean\n')
+        expect(generated).toContain('    $writes?: {\n      expires: Date\n    }\n')
+      } else {
+        expect(generated).toContain('      is_admin: number\n')
+        expect(generated).toContain('    $writes?: {\n      is_admin: boolean\n      expires: Date\n    }\n')
+      }
+    } finally {
+      await t.schema.dropIfExists('types_flags')
+    }
+  })
 
   beforeAll(async () => {
     t = useDatabase(driver, config())
@@ -42,6 +72,7 @@ describeEachDriver('model:types generation', (driver, config) => {
       table.unsignedBigInteger('author_id')
       table.unsignedBigInteger('co_author_id').nullable()
       table.string('title')
+      table.integer('pages').default(0)
     })
     await t.schema.dropIfExists('types_comments')
     await t.schema.create('types_comments', (table) => {
@@ -75,6 +106,7 @@ describeEachDriver('model:types generation', (driver, config) => {
     expect(generated).toContain("    $appends?: 'label'\n")
     expect(generated).toContain("    $visible?: 'id' | 'name' | 'books'\n")
     expect(generated).toContain("    $hidden?: 'author_id'\n")
+    expect(generated).toContain("    $accessors?: 'pages'\n")
   })
 
   test('write() creates the directory and the file', async () => {

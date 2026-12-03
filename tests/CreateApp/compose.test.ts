@@ -248,6 +248,20 @@ describe('two-factor in the browser kits', () => {
     }
   })
 
+  test("the Inertia kits' two-factor page fetches its setup and codes through lib/two-factor, the same file in all five", () => {
+    const pages = { react: 'Settings/TwoFactor.tsx', vue: 'Settings/TwoFactor.vue', svelte: 'Settings/TwoFactor.svelte', solid: 'Settings/TwoFactor.tsx', angular: 'Settings/TwoFactor.component.ts' } as const
+    const module = readFileSync(join(templates, 'inertia/resources/js/lib/two-factor.ts'), 'utf8')
+    for (const [name, page] of Object.entries(pages)) {
+      const tree = kit(KITS[name as keyof typeof pages])
+      expect(text(tree, 'resources/js/lib/two-factor.ts'), name).toBe(module)
+      const source = text(tree, `resources/js/pages/${page}`)!
+      for (const used of ["from '@/lib/two-factor'", 'fetchSetup(', 'fetchRecoveryCodes(', 'whilePageShown(', 'settingUp', 'showRecoveryCodes']) {
+        expect(source, `${name}: ${used}`).toContain(used)
+      }
+    }
+    expect(kit(KITS.live).has('resources/js/lib/two-factor.ts')).toBe(false)
+  })
+
   test("the kits' two-factor migration is what two-factor:install writes", () => {
     const tree = kit(KITS.react)
     expect(text(tree, MIGRATION)).toBe(TWO_FACTOR_COLUMNS_MIGRATION)

@@ -28,7 +28,10 @@ export const SECRET = 'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ'
 export const credentials = { email: 'ann@example.com', password: 'secret' }
 
 /** An app with sessions, an array cache, events and Auth, its users on the fake database; mail is caught in `sent`. */
-export async function bootTwoFactor(twoFactor: Partial<TwoFactorConfig> = { enabled: true }): Promise<{ app: Application; sent: TwoFactorCode[]; events: object[] }> {
+export async function bootTwoFactor(
+  twoFactor: Partial<TwoFactorConfig> = { enabled: true },
+  cache: Record<string, unknown> = { default: 'array', stores: { array: { driver: 'array' } } },
+): Promise<{ app: Application; sent: TwoFactorCode[]; events: object[] }> {
   resetDatabase()
   const sent: TwoFactorCode[] = []
   const events: object[] = []
@@ -39,7 +42,7 @@ export async function bootTwoFactor(twoFactor: Partial<TwoFactorConfig> = { enab
       app: { key: `base64:${Buffer.alloc(32, 9).toString('base64')}`, name: 'Oriel' },
       hashing: { bcrypt: { rounds: 4 } },
       session: { driver: 'array' },
-      cache: { default: 'array', stores: { array: { driver: 'array' } } },
+      cache,
       auth: {
         defaults: { guard: 'web', passwords: 'users' },
         guards: { web: { driver: 'session', provider: 'users' } },

@@ -30,9 +30,17 @@ import { getMorphAlias, rememberModelClass, resolveMorphClass, setModelBaseClass
 import { Relation } from './Relations/Relation'
 import type { GlobalScope, Scope, ScopeCallback } from './Scope'
 import { SoftDeletingScope } from './SoftDeletingScope'
-import type { AggregateSpecs, Aggregates, Column, EagerLoads, LoadedTree, LooseSpec, ModelBuilder, WithLoaded, ModelKey, RelationNames, RelationPath, RelationPathArg, RelationValue, Scopes, WhereArgs, WriteAttributes } from './types'
+import { studlyName } from './studly'
+import type { AggregateSpecs, Aggregates, Column, EagerLoads, LoadedTree, LooseSpec, ModelBuilder, WithLoaded, ModelKey, RelationNames, RelationPath, RelationPathArg, RelationValue, Scopes, SearchAttributes, WhereArgs, WriteAttributes } from './types'
 
 type AnyFunction = (...args: unknown[]) => unknown
+
+/**
+ * The last of a model's own methods read through its proxy, and the model it was read on: `post.author()` reads
+ * `author` just before the call, so belongsTo() can name its relation after the method that calls it. Property keys
+ * survive bundling and minification, where function names and stack frames don't.
+ */
+const methodRead: { model: object | undefined; key: string | undefined } = { model: undefined, key: undefined }
 
 /**
  * Every model instance is a Proxy. Real members (fields, methods, getters, config such as `fillable`) are read and
@@ -43,8 +51,10 @@ const handler: ProxyHandler<Model> = {
   get(target, key, receiver) {
     if (typeof key === 'symbol' || key in target) {
       const value: unknown = Reflect.get(target, key, receiver)
-      if (relationGuard.enabled && typeof key === 'string' && typeof value === 'function' && !(key in Model.prototype) && !Object.hasOwn(target, key)) {
-        return guardedMethod(target.constructor as typeof Model, key, value as AnyFunction)
+      if (typeof key === 'string' && typeof value === 'function' && !(key in Model.prototype)) {
+        methodRead.model = receiver
+        methodRead.key = key
+        if (relationGuard.enabled && !Object.hasOwn(target, key)) return guardedMethod(target.constructor as typeof Model, key, value as AnyFunction)
       }
       return value
     }
@@ -203,6 +213,8 @@ export class Model implements ModelInstance {
   protected relations: Record<string, unknown> = {}
   /** Decoded json/array/object/collection values, so in-place changes are seen by save(). */
   protected castCache = new Map<string, { raw: unknown; value: unknown }>()
+  /** During one attribute read, getCasts() as it was at the read's start: built once for hasCast() and castAttribute(). */
+  protected castsOfRead: Record<string, CastDefinition> | undefined = undefined
   /** Attributes with the hashed cast that were assigned a value since the last save; save() hashes them. */
   protected pendingHashes = new Set<string>()
 
@@ -674,7 +686,7 @@ export class Model implements ModelInstance {
 
   static firstOrNew<C extends typeof Model, const A extends object = Row, const V extends object = Row>(
     this: C,
-    attributes: A & WriteAttributes<Instance<C>, A>,
+    attributes: A & SearchAttributes<Instance<C>, A>,
     values?: V & WriteAttributes<Instance<C>, V>,
   ): Promise<Instance<C>> {
     return this.query().firstOrNew(attributes as Row, (values ?? {}) as Row)
@@ -682,7 +694,7 @@ export class Model implements ModelInstance {
 
   static firstOrCreate<C extends typeof Model, const A extends object = Row, const V extends object = Row>(
     this: C,
-    attributes: A & WriteAttributes<Instance<C>, A>,
+    attributes: A & SearchAttributes<Instance<C>, A>,
     values?: V & WriteAttributes<Instance<C>, V>,
   ): Promise<Instance<C>> {
     return this.query().firstOrCreate(attributes as Row, (values ?? {}) as Row)
@@ -690,7 +702,7 @@ export class Model implements ModelInstance {
 
   static updateOrCreate<C extends typeof Model, const A extends object = Row, const V extends object = Row>(
     this: C,
-    attributes: A & WriteAttributes<Instance<C>, A>,
+    attributes: A & SearchAttributes<Instance<C>, A>,
     values?: V & WriteAttributes<Instance<C>, V>,
   ): Promise<Instance<C>> {
     return this.query().updateOrCreate(attributes as Row, (values ?? {}) as Row)
@@ -786,8 +798,19 @@ export class Model implements ModelInstance {
   /** An attribute through its accessor or cast; undefined when the model doesn't have it. */
   getAttribute<T = unknown>(key: string): T {
     if (!key) return undefined as T
-    if (Object.hasOwn(this.attributes, key) || this.hasGetMutator(key) || this.hasCast(key)) return this.getAttributeValue(key) as T
-    return undefined as T
+    // A read inside an accessor uses the outer read's casts.
+    if (this.castsOfRead !== undefined) return this.readAttribute(key) as T
+    this.castsOfRead = this.getCasts()
+    try {
+      return this.readAttribute(key) as T
+    } finally {
+      this.castsOfRead = undefined
+    }
+  }
+
+  private readAttribute(key: string): unknown {
+    if (Object.hasOwn(this.attributes, key) || this.hasGetMutator(key) || this.hasCast(key)) return this.getAttributeValue(key)
+    return undefined
   }
 
   /** The attribute's value after its accessor (get<Name>Attribute) or cast. */
@@ -840,11 +863,12 @@ export class Model implements ModelInstance {
   /** Adds casts to this instance only (Laravel's mergeCasts()); withCasts() on a query does it for each result. */
   mergeCasts(casts: Readonly<Record<string, CastDefinition>>): this {
     this.casts = { ...this.casts, ...casts }
+    this.castsOfRead = undefined
     return this
   }
 
   hasCast(key: string, types?: string[]): boolean {
-    const cast = this.getCasts()[key]
+    const cast = (this.castsOfRead ?? this.getCasts())[key]
     if (cast === undefined) return false
     return types === undefined || (typeof cast === 'string' && types.includes(cast))
   }
@@ -938,7 +962,7 @@ export class Model implements ModelInstance {
    * when their raw stored strings are equal right after load/save.
    */
   protected castAttribute(key: string, value: unknown, useCache = true): unknown {
-    const cast = this.getCasts()[key]
+    const cast = (this.castsOfRead ?? this.getCasts())[key]
     if (cast === undefined) return value
     if (useCache && isJsonCast(cast) && value !== null && value !== undefined) {
       const cached = this.castCache.get(key)
@@ -967,7 +991,7 @@ export class Model implements ModelInstance {
   }
 
   private mutatorFor(kind: 'get' | 'set', key: string): AnyFunction | undefined {
-    return methodOf(this, `${kind}${Str.studly(key)}Attribute`)
+    return methodOf(this, `${kind}${studlyName(key)}Attribute`)
   }
 
   // ---------------------------------------------------------------- keys, table and naming
@@ -1190,8 +1214,8 @@ export class Model implements ModelInstance {
    * Laravel's hashed cast (castAttributeAsHashedString()), run when the model is saved because the Hasher is
    * asynchronous: each newly assigned value is hashed before the saving event, so every listener sees the hash, and
    * again just before the write (after the creating or updating event), so a value a listener assigns is hashed too.
-   * A value that is already a hash is kept when it matches the configured algorithm and options, and refused
-   * otherwise. Only strings and numbers are hashed (null stays null); any other value is refused.
+   * A value that is already a hash is kept when it uses the configured algorithm with options no stronger than the
+   * configured ones (the hasher's verifyConfiguration(), as Laravel's), and refused otherwise. Only strings and numbers are hashed (null stays null); any other value is refused.
    */
   protected async hashPendingAttributes(): Promise<void> {
     if (!this.pendingHashes.size) return
@@ -1204,7 +1228,9 @@ export class Model implements ModelInstance {
       }
       const text = String(value)
       if (hashing.info(text).algorithm === 'unknown') this.attributes[key] = await hashing.make(text)
-      else if (hashing.needsRehash(text)) throw new LogicError("Could not verify the hashed value's configuration.")
+      else if (!(hashing.verifyConfiguration?.(text) ?? !hashing.needsRehash(text))) {
+        throw new LogicError("Could not verify the hashed value's configuration.")
+      }
     }
     this.pendingHashes.clear()
   }
@@ -1290,7 +1316,8 @@ export class Model implements ModelInstance {
     if (!this.exists) return this
     const fresh = await this.newModelQuery().whereKey(this.getKey()).firstOrFail()
     this.setRawAttributes(fresh.getAttributes(), true)
-    const loaded = Object.keys(this.relations)
+    // A pivot isn't a relation to reload: it stays as it was (Laravel's refresh() skips pivot values the same way).
+    const loaded = Object.keys(this.relations).filter((name) => !(this.relations[name] instanceof Pivot))
     if (loaded.length) await this.load(loaded)
     return this
   }
@@ -1464,11 +1491,15 @@ export class Model implements ModelInstance {
    * This model holds the related model's key: post.author() → belongsTo(User, 'user_id').
    * @param foreignKey on this model (default: the related model's foreign key, e.g. user_id)
    * @param ownerKey on the related model (default: its primary key)
-   * @param relation the loaded-relation name associate() sets (default: the resolved name, else the class in camelCase)
+   * @param relation the loaded-relation name associate() sets (default: the name of the method that calls belongsTo(),
+   * else the class in camelCase)
    */
   belongsTo<C extends typeof Model>(related: C, foreignKey?: string, ownerKey?: string, relation?: string): BelongsTo<InstanceType<C>, this> & Scopes<C> {
+    const calledFrom = methodRead.model === this ? methodRead.key : undefined
+    methodRead.model = undefined
+    methodRead.key = undefined
     const instance = this.newRelatedInstance(related)
-    const belongsTo = new BelongsTo(instance, this, foreignKey ?? instance.getForeignKey(), ownerKey ?? instance.getKeyName(), relation)
+    const belongsTo = new BelongsTo(instance, this, foreignKey ?? instance.getForeignKey(), ownerKey ?? instance.getKeyName(), relation ?? calledFrom)
     return belongsTo as BelongsTo<InstanceType<C>, this> & Scopes<C>
   }
 

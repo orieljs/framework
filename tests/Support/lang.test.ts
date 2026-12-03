@@ -26,3 +26,8 @@ describe('__()', () => {
     expect(__('auth.unknown')).toBe('auth.unknown')
   })
 })
+
+test("replaces in one pass, so a value that holds a placeholder stays as given (Laravel's strtr)", () => {
+  expect(__('Welcome :name, you have :n new messages', { name: ':n', n: 3 })).toBe('Welcome :n, you have 3 new messages')
+  expect(__(':a and :b', { a: ':B', b: 'x' })).toBe(':B and x')
+})

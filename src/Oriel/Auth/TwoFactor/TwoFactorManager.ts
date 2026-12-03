@@ -55,6 +55,8 @@ const pendingKey = (nonce: string) => `oriel:two-factor:pending:${nonce}`
 const attemptsKey = (nonce: string) => `oriel:two-factor:attempts:${nonce}`
 const emailKey = (id: unknown) => `oriel:two-factor:email:${String(id)}`
 const stepKey = (id: unknown) => `oriel:two-factor:totp:${String(id)}`
+/** The per-user lock a code is checked and spent under, so the same code sent twice at once is spent once. */
+const recoveryLockKey = (id: unknown) => `oriel:two-factor:recovery:${String(id)}`
 
 /** `a***@example.com`: enough for the challenge page to say where the code went. */
 function maskEmail(email: unknown): string {
@@ -93,9 +95,11 @@ export class TwoFactorManager {
       await this.#dispatch(new Failed(guardName, user, credentials))
       return false
     }
-    await guard.rehashIfRequired?.(user, credentials)
     const method = this.#store().method(user)
     if (method === undefined || !(await (this.#requireWhen?.(user) ?? true))) {
+      // Rehashed only when the password completes the login: with a challenge, a wrong second factor changes nothing
+      // (Fortify leaves the hash as it is too).
+      await guard.rehashIfRequired?.(user, credentials)
       await guard.login(user, remember)
       return 'authenticated'
     }
@@ -146,23 +150,31 @@ export class TwoFactorManager {
     return true
   }
 
-  /** Asks for another of the user's methods; switching to email sends a code. */
+  /**
+   * Asks for another of the user's methods. Switching to email mails a code, unless one went out in the last
+   * `resend_after` seconds (that one still works), so switching back and forth can't flood the user's inbox.
+   */
   async useMethod(method: TwoFactorMethod): Promise<void> {
     const pending = await this.#pending()
     if (pending === undefined || !this.#store().methods(pending.user).includes(method)) return
     pending.record.method = method
     inject(Session).put(PENDING_LOGIN, pending.record)
-    if (method === 'email') await this.#sendCode(pending.user)
+    if (method === 'email' && !(await this.#sentRecently(pending.record.id))) await this.#sendCode(pending.user)
   }
 
   /** Sends a new email code; false within `resend_after` seconds of the last one, or when the method isn't email. */
   async resend(): Promise<boolean> {
     const pending = await this.#pending()
     if (pending === undefined || pending.record.method !== 'email') return false
-    const last = await inject(CacheManager).get<EmailCode>(emailKey(pending.record.id))
-    if (last !== undefined && Date.now() - last.sent < this.#config().resend_after * 1000) return false
+    if (await this.#sentRecently(pending.record.id)) return false
     await this.#sendCode(pending.user)
     return true
+  }
+
+  /** Whether an email code went to the user within the last `resend_after` seconds. */
+  async #sentRecently(id: unknown): Promise<boolean> {
+    const last = await inject(CacheManager).get<EmailCode>(emailKey(id))
+    return last !== undefined && Date.now() - last.sent < this.#config().resend_after * 1000
   }
 
   /**
@@ -203,19 +215,26 @@ export class TwoFactorManager {
   async confirmApp(user: TwoFactorUser, code: string): Promise<boolean> {
     const store = this.#store()
     const secret = store.secret(user)
-    if (secret === undefined || verifyTotp(secret, normalizeCode(code), Date.now(), this.#config().window) === undefined) return false
+    const step = secret === undefined ? undefined : verifyTotp(secret, normalizeCode(code), Date.now(), this.#config().window)
+    if (step === undefined) return false
     await store.confirm(user)
     await store.setMethod(user, 'app')
-    if (store.recoveryCodes(user).length === 0) await store.setRecoveryCodes(user, generateRecoveryCodes(this.#config().recovery_codes))
+    // New codes for the new app, as Fortify: any the user had stop working.
+    await store.setRecoveryCodes(user, generateRecoveryCodes(this.#config().recovery_codes))
+    // The confirming code is spent: it can't also complete a login within its window.
+    const cache = inject(CacheManager)
+    const last = await cache.get<number>(stepKey(user.getAuthIdentifier()))
+    if (last === undefined || last < step) await cache.put(stepKey(user.getAuthIdentifier()), step, 300)
     await this.#dispatch(new TwoFactorAppEnabled(user))
     return true
   }
 
-  /** Removes the authenticator app: the secret is forgotten and the user is asked by email again. */
+  /** Removes the authenticator app: the secret and its recovery codes are forgotten, and the user is asked by email again. */
   async disableApp(user: TwoFactorUser): Promise<void> {
     const store = this.#store()
     await store.setSecret(user, null)
     await store.setMethod(user, null)
+    await store.setRecoveryCodes(user, null)
     await this.#dispatch(new TwoFactorAppDisabled(user))
   }
 
@@ -298,7 +317,18 @@ export class TwoFactorManager {
     await sendNotification(user, new TwoFactorCode(code, Math.round(config.code_ttl / 60)))
   }
 
-  async #checkEmail(user: TwoFactorUser, code: string): Promise<boolean> {
+  /** Runs a code check under the user's lock (on every cache store), so two requests can't both spend one code. */
+  #locked(user: TwoFactorUser, check: () => Promise<boolean>): Promise<boolean> {
+    return inject(CacheManager)
+      .lock(recoveryLockKey(user.getAuthIdentifier()), 10)
+      .block(5, check) as Promise<boolean>
+  }
+
+  #checkEmail(user: TwoFactorUser, code: string): Promise<boolean> {
+    return this.#locked(user, () => this.#checkEmailCode(user, code))
+  }
+
+  async #checkEmailCode(user: TwoFactorUser, code: string): Promise<boolean> {
     const cache = inject(CacheManager)
     const stored = await cache.get<EmailCode>(emailKey(user.getAuthIdentifier()))
     if (stored === undefined || stored.expires <= Date.now()) return false
@@ -307,7 +337,11 @@ export class TwoFactorManager {
     return true
   }
 
-  async #checkApp(user: TwoFactorUser, code: string): Promise<boolean> {
+  #checkApp(user: TwoFactorUser, code: string): Promise<boolean> {
+    return this.#locked(user, () => this.#checkAppCode(user, code))
+  }
+
+  async #checkAppCode(user: TwoFactorUser, code: string): Promise<boolean> {
     const store = this.#store()
     const secret = store.secret(user)
     if (secret === undefined || !store.hasApp(user)) return false
@@ -320,8 +354,15 @@ export class TwoFactorManager {
     return true
   }
 
-  async #checkRecovery(user: TwoFactorUser, code: string): Promise<boolean> {
+  #checkRecovery(user: TwoFactorUser, code: string): Promise<boolean> {
+    return this.#locked(user, () => this.#spendRecoveryCode(user, code))
+  }
+
+  /** Inside the lock the codes are read again from the database: another request may have just spent one. */
+  async #spendRecoveryCode(user: TwoFactorUser, code: string): Promise<boolean> {
     const store = this.#store()
+    const fresh = (await this.#guard().provider.retrieveById(user.getAuthIdentifier())) as TwoFactorUser | undefined
+    if (fresh !== undefined) user.setAttribute('two_factor_recovery_codes', fresh.getAttribute('two_factor_recovery_codes'))
     const codes = store.recoveryCodes(user)
     const index = codes.findIndex((candidate) => normalizeCode(candidate) === code)
     if (index === -1) return false

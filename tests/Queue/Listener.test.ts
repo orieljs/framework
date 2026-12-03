@@ -191,3 +191,9 @@ describe('Listener', () => {
     expect(args.slice(0, process.execArgv.length + 2)).toEqual([...process.execArgv, process.argv[1], 'queue:work'])
   })
 })
+
+test('force passes --force to each queue:work, last', () => {
+  const listener = new Listener(queueSizes().manager, { commandPath: '/app' })
+  expect(listener.makeCommand('database', 'default', options({ force: true })).at(-1)).toBe('--force')
+  expect(listener.makeCommand('database', 'default', options())).not.toContain('--force')
+})

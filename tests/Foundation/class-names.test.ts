@@ -1,8 +1,8 @@
 import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { Application } from '@orieljs/framework'
+import { Application, RenameClasses } from '@orieljs/framework'
 import { ClassNames } from '@orieljs/framework/contracts'
-import { afterEach, describe, expect, test } from 'vitest'
+import { afterEach, describe, expect, test, vi } from 'vitest'
 
 const dirs: string[] = []
 afterEach(() => {
@@ -75,14 +75,35 @@ describe('a scrambled build (bootstrap/cache/classes.json)', () => {
     expect(app.make(ClassNames).html('<i class="flex">')).toBe('<i class="k2a9">')
   })
 
-  test('a new build is read without a restart', async () => {
-    const base = writeApp()
+  test('in production the class map is checked at most once a second: a classes.json written later is read after a second, not before', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    try {
+      const base = writeApp()
+      const { get } = await boot(base)
+      expect(await (await get('/page')).text()).toContain('class="k2a9 p0zz x"')
+      writeFileSync(join(base, 'bootstrap/cache/classes.json'), JSON.stringify({ version: 1, classes: { flex: 'zz11' } }))
+      const later = new Date(Date.now() + 5000)
+      utimesSync(join(base, 'bootstrap/cache/classes.json'), later, later)
+      expect(await (await get('/page')).text()).toContain('class="k2a9 p0zz x"')
+      vi.setSystemTime(Date.now() + 1001)
+      expect(await (await get('/page')).text()).toContain('class="zz11 items-center x"')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  test('outside production a new build\'s names are read at the next page, and public/hot turns renaming off', async () => {
+    const config = `export default { name: 'Classes', env: 'local', debug: false, url: 'http://localhost', key: 'base64:ZXhwb3J0LWZpeHR1cmUta2V5LTMyLWJ5dGVzLWxvbmc=' }\n`
+    const base = writeApp({ 'config/app.ts': config })
     const { get } = await boot(base)
     expect(await (await get('/page')).text()).toContain('class="k2a9 p0zz x"')
     writeFileSync(join(base, 'bootstrap/cache/classes.json'), JSON.stringify({ version: 1, classes: { flex: 'zz11' } }))
     const later = new Date(Date.now() + 5000)
     utimesSync(join(base, 'bootstrap/cache/classes.json'), later, later)
     expect(await (await get('/page')).text()).toContain('class="zz11 items-center x"')
+    mkdirSync(join(base, 'public'), { recursive: true })
+    writeFileSync(join(base, 'public/hot'), 'http://localhost:5173')
+    expect(await (await get('/page')).text()).toContain('class="flex items-center x"')
   })
 })
 
@@ -119,4 +140,17 @@ describe('no scrambled build', () => {
     const { get } = await boot(writeApp({ 'public/hot': 'http://localhost:5173' }))
     expect(await (await get('/page')).text()).toContain('class="flex items-center x"')
   })
+})
+
+test("RenameClasses reads ClassNames from the request's container: a request scope's instance wins", async () => {
+  const base = writeApp()
+  rmSync(join(base, 'bootstrap/cache/classes.json'))
+  const { app } = await boot(base)
+  const middleware = app.make(RenameClasses)
+  const scope = app.createScope()
+  scope.instance(ClassNames, { active: true, classes: () => ({ flex: 'zz' }), html: (html: string) => html.replaceAll('flex', 'zz') } as never)
+  const page = () => new Response('<i class="flex">', { headers: { 'content-type': 'text/html' } })
+  const response = await scope.run(() => middleware.handle({} as never, async () => page()))
+  expect(await response.text()).toBe('<i class="zz">')
+  expect(await (await app.createScope().run(() => middleware.handle({} as never, async () => page()))).text()).toBe('<i class="flex">')
 })

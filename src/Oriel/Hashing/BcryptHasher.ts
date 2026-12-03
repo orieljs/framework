@@ -39,6 +39,12 @@ export class BcryptHasher implements Hasher {
     return info.algorithm !== 'bcrypt' || info.options.cost !== rounds
   }
 
+  /** A bcrypt hash whose cost is at most this hasher's rounds (Laravel's verifyConfiguration()). */
+  verifyConfiguration(hashed: string): boolean {
+    const info = hashInfo(hashed)
+    return info.algorithm === 'bcrypt' && typeof info.options.cost === 'number' && info.options.cost <= this.#rounds
+  }
+
   info(hashed: string): HashInfo {
     return hashInfo(hashed)
   }

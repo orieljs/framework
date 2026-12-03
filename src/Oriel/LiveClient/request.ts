@@ -6,6 +6,18 @@ import { initialize } from './lifecycle'
 import { morph } from './morph'
 import { navigateOrLoad } from './navigate'
 
+/** RequirePassword's 423 message: only that 423 reloads the page, into the password confirmation. */
+const PASSWORD_CONFIRMATION_REQUIRED = 'Password confirmation required.'
+
+/** Whether a 423 is password.confirm's: its JSON message is RequirePassword's. A body that isn't JSON isn't. */
+async function isPasswordConfirmation(response: Response): Promise<boolean> {
+  try {
+    return ((await response.clone().json()) as { message?: unknown }).message === PASSWORD_CONFIRMATION_REQUIRED
+  } catch {
+    return false
+  }
+}
+
 /** A Live request the server refused: its status, and whether the page is reloading for it. */
 export class LiveRequestError extends Error {
   constructor(
@@ -153,9 +165,11 @@ async function send(commits: Commit[]): Promise<void> {
       throw new Error('Live request was redirected.')
     }
     if (!response.ok) {
-      // Signed out (in another tab, or the session expired), or the password confirmation ran out (423): reloading lets
-      // the page's middleware send the browser to log in, or to confirm the password.
-      const reloading = (response.status === 401 || response.status === 423) && reloadForSignIn()
+      // Signed out (in another tab, or the session expired), or the password confirmation ran out (password.confirm's
+      // 423): reloading lets the page's middleware send the browser to log in, or to confirm the password. Any other 423
+      // is the app's own, and fails the request like other refusals.
+      const confirmation = response.status === 423 && (await isPasswordConfirmation(response))
+      const reloading = (response.status === 401 || confirmation) && reloadForSignIn()
       if (response.status === 419 && window.confirm('This page has expired.\nWould you like to refresh the page?')) window.location.reload()
       window.dispatchEvent(new window.CustomEvent('live:request-failed', { detail: { status: response.status } }))
       throw new LiveRequestError(response.status, reloading)

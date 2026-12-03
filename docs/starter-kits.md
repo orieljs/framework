@@ -94,11 +94,12 @@ differs:
 
 | Folder | What is in it |
 | --- | --- |
-| `resources/js/pages` | The pages: `Auth/Login`, `Auth/Register`, `Auth/ForgotPassword`, `Auth/ResetPassword`, `Auth/VerifyEmail`, `Dashboard`, `Settings/Profile`, `Settings/Password`, `Settings/Appearance` |
+| `resources/js/pages` | The pages: `Auth/Login`, `Auth/Register`, `Auth/ForgotPassword`, `Auth/ResetPassword`, `Auth/VerifyEmail`, `Auth/ConfirmPassword`, `Auth/TwoFactorChallenge`, `Dashboard`, `Settings/Profile`, `Settings/Password`, `Settings/TwoFactor`, `Settings/Appearance` |
 | `resources/js/layouts` | `AppLayout` (the sidebar and the top bar), `AuthLayout` (the guest pages) and `SettingsLayout` (the settings tabs) |
 | `resources/js/components` | `NavLink`, `SidebarNav`, `UserMenu`, `AppearanceSwitch`, `Icon`, `Brand`, `CopyButton`, `InputError` and `DeleteUser`, with a few more per framework, such as React's `Field` and `Status` |
 | `resources/js/app.*`, `resources/js/ssr.*` | The browser entry, and the server entry of the kits with server-side rendering |
 | `resources/js/appearance.ts`, `checklist.ts`, `menus.ts`, `names.ts` | The browser code every kit shares |
+| `resources/js/lib/two-factor.ts` | The two-factor page's requests for its QR code, setup key and recovery codes |
 
 Each framework keeps the Light / Dark / System setting in its own idiom: React's `hooks/useAppearance.ts`, Vue's
 `composables/useAppearance.ts`, Svelte's `lib/appearance.svelte.ts`, Solid's `lib/appearance.ts` and Angular's
@@ -120,13 +121,14 @@ The Live kit's pages are components in `app/Live`, and its other markup is in `r
 
 | Path | What is in it |
 | --- | --- |
-| `app/Live/Auth` | The guest pages: `Login`, `Register`, `ForgotPassword` and `ResetPassword`, and `VerifyEmail` |
-| `app/Live/Settings` | `Profile`, with `DeleteUserForm` inside it, and `Password` |
+| `app/Live/Auth` | The guest pages: `Login`, `Register`, `ForgotPassword` and `ResetPassword`, and `VerifyEmail`, `ConfirmPassword` and `TwoFactorChallenge` |
+| `app/Live/Settings` | `Profile`, with `DeleteUserForm` inside it, `Password` and `TwoFactor` |
 | `app/Live/Actions/Logout.tsx` | The user menu's Log out button, and the sign-out the other components share |
 | `resources/views/dashboard.tsx`, `resources/views/settings/appearance.tsx` | The dashboard and Settings → Appearance, as plain views |
 | `resources/views/components/layouts` | `app` (the sidebar and the top bar) and `auth` (the guest pages), the documents the pages render into |
 | `resources/views/components` | `auth-page`, `settings/layout`, `field`, `status`, `nav-link`, `text-link`, `sidebar-nav`, `user-menu`, `appearance-switch`, `icon`, `brand` and `copy-button` |
-| `resources/js/app.ts` | Starts Live in the browser, with the Light / Dark / System switch, the menus, and the dashboard's Copy buttons and tick |
+| `app/Support/throttle.ts` | `throttle()`, the rate limit of the forms, which take no route middleware |
+| `resources/js/app.ts` | Starts Live in the browser, with the Light / Dark / System switch, the menus, and the dashboard's Copy buttons and tick, and drops the two-factor page's setup key and codes as the page is left |
 
 A Live page's route names its component: `Route.get('login', Login)`. Every update the browser sends runs the page
 route's `auth`, `verified`, `guest`, `can` and `password.confirm` middleware again, so a signed-out tab can't run an action. TypeScript's
@@ -190,11 +192,12 @@ And the component classes the pages are built from:
 | Buttons | `btn` (the primary), `btn-secondary`, `btn-quiet`, `btn-danger`, `btn-ghost`, `btn-sm`, `btn-icon` |
 | Surfaces | `card`, `card-danger`, `glass` |
 | Text | `title`, `section-title`, `description`, `link`, `code` |
-| Forms | `form`, `field`, `label`, `input`, `checkbox`, `error`, `status` |
+| Forms | `form`, `field`, `label`, `input`, `checkbox`, `error`, `status`, `actions` |
 | Navigation | `nav-link`, `seg`, `seg-icons`, `crumbs`, `menu`, `menu-button`, `menu-panel`, `menu-panel-start`, `menu-who`, `menu-item` |
 | Layout | `shell`, `sidebar`, `side-nav`, `side-nav-end`, `shell-main`, `topbar`, `page`, `section`, `sky`, `sky-header`, `brand`, `avatar` |
 | Dashboard | `progress`, `step`, `step-title`, `step-text`, `check`, `copy`, `copy-label`, `facts`, `healthy` |
 | Appearance | `previews`, `preview`, `preview-swatch`, `preview-light`, `preview-dark`, `preview-system` |
+| Two-factor | `qr-code`, `setup-key`, `recovery-codes` |
 
 Utilities still override them: `<button class="btn btn-sm w-full">`.
 
@@ -238,16 +241,19 @@ welcome page in `routes/web.ts`:
 | `/settings/password` | `GET`, `PUT` | `password.edit`, `password.update` | The password page, and changing the password |
 | `/settings/two-factor` | `GET`, `POST`, `DELETE` | `two-factor.show`, `two-factor.enable`, `two-factor.disable` | The two-factor page, setting up an app, and turning it off |
 | `/settings/two-factor/confirm` | `POST` | `two-factor.confirm` | Confirming the app with its first code |
-| `/settings/two-factor/recovery-codes` | `POST` | `two-factor.regenerate-recovery-codes` | New recovery codes |
+| `/settings/two-factor/qr-code` | `GET` | `two-factor.qr-code` | The QR code of the app being set up, as JSON (the Inertia kits) |
+| `/settings/two-factor/secret-key` | `GET` | `two-factor.secret-key` | Its setup key, as JSON (the Inertia kits) |
+| `/settings/two-factor/recovery-codes` | `GET`, `POST` | `two-factor.recovery-codes`, `two-factor.regenerate-recovery-codes` | The recovery codes as JSON (the Inertia kits), and new ones |
 | `/settings/appearance` | `GET` | `appearance.edit` | The appearance page |
 | `/confirm-password` | `GET`, `POST` | `password.confirm`, `password.confirm.store` | The password confirmation page, and confirming |
 | `/two-factor-challenge` | `GET`, `POST` | `two-factor.login`, `two-factor.login.store` | The code asked for at login, and sending it |
 
 Where a URI has two methods and one name, the name is the `GET` route's. The guest pages are behind the `guest`
-middleware, and the rest behind `auth`; the two-factor settings also behind `password.confirm`, and the challenge
-behind `guest` and `two-factor.challenge`. In the Live kit, a page's route is a `GET` route to its component, and the
-forms are the component's actions: the `POST`, `PATCH`, `PUT` and `DELETE` routes, and `logout` and
-`verification.send`, aren't there. `node oriel route:list` shows them all.
+middleware, and the rest behind `auth`; the two-factor settings also behind `password.confirm`, and the challenge behind
+`guest` and `two-factor.challenge`. In the Live kit, a page's route is a `GET` route to its component, and the forms are
+the component's actions: the `POST`, `PATCH`, `PUT` and `DELETE` routes, `logout` and `verification.send`, and the three
+JSON routes (`two-factor.qr-code`, `two-factor.secret-key` and `two-factor.recovery-codes`) aren't there. `node oriel
+route:list` shows them all.
 
 ### Two-factor authentication
 
@@ -257,8 +263,10 @@ two-factor on. The page then shows eight recovery codes, once, with a link to do
 turn two-factor off. From then on, logging in asks for a code from the app, or a recovery code, each of which works
 once.
 
-The setup key and the codes stay off the browser's history: the Inertia kits encrypt the page's history state and
-clear it when the user logs out, and the Live kit drops them from the page as it is left.
+The setup key, the QR code and the recovery codes stay out of the page's props, its HTML, the session and the browser's
+history. The Inertia kits' page fetches them from three JSON routes behind `password.confirm`, answered with
+`Cache-Control: no-store`, and drops them when it is put away, so the back/forward cache can't show them again. The Live
+kit keeps them in private fields and drops them from the page as it is left.
 
 The kits set `two_factor: { enabled: true, methods: ['app'] }` in `config/auth.ts`, so it is each user's choice: a
 user who hasn't set up an app signs in with the password alone. [Two-factor login](two-factor.md) covers the settings,
@@ -311,7 +319,8 @@ The kits limit the routes an attacker would try many times:
 
 The login limit is in `LoginRequest`, in `app/Http/Requests/Auth` (in the Live kit, in the `Login` component): change
 the `5` in `tooManyAttempts()` to allow more. In the Live kit, the forms are component actions, which take no route
-middleware: `throttle()`, in `app/Support/throttle.ts`, gives them the same limits.
+middleware: `throttle()`, in `app/Support/throttle.ts`, gives them the same limits. Past a limit, the form shows "Too many
+attempts. Please try again in N seconds." under its field.
 
 ### Customizing user creation
 
@@ -412,8 +421,9 @@ running.
 
 #### How do I upgrade?
 
-The kit's code is your app's from the start, so there is no kit to upgrade. The framework itself is a dependency:
-update `@orieljs/framework` and the other `@orieljs/*` packages with your package manager.
+The kit's code is your app's from the start, so there is no kit to upgrade. The framework is a dependency pinned to an
+exact version: move to a new one as [the upgrade guide](upgrade.md#moving-to-a-new-version) says
+(`npm install --save-exact` with every `@orieljs/*` package), then follow that release's section.
 
 #### Where is the mail a new user receives?
 

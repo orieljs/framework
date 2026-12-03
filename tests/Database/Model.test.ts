@@ -1,5 +1,5 @@
 import { Collection } from '@orieljs/collections'
-import { Builder, EloquentCollection, LengthAwarePaginator, Model, ModelNotFoundError, type Scope } from '@orieljs/database'
+import { Builder, EloquentCollection, LengthAwarePaginator, Model, ModelNotFoundError, raw, type Scope } from '@orieljs/database'
 import { afterAll, beforeAll, beforeEach, expect, test } from 'vitest'
 import { describeEachDriver } from './support/drivers'
 import { normalizeSql, useDatabase, type TestDatabase } from './support/models'
@@ -62,6 +62,13 @@ class ScopedPost extends Post {
   }
 }
 
+/** A global scope that orders: the cursor still pages on the query's own orders, as in Laravel. */
+class OrderedPost extends Post {
+  static override booted() {
+    this.addGlobalScope('by votes', (query) => query.orderBy('votes'))
+  }
+}
+
 describeEachDriver('models', (driver, config) => {
   let t: TestDatabase
 
@@ -97,6 +104,28 @@ describeEachDriver('models', (driver, config) => {
     await t.db.table('m_posts').truncate()
     await t.db.table('m_users').truncate()
     t.queries()
+  })
+
+  test('a number written to a datetime attribute, or by a query update(), is stored as Unix seconds', async () => {
+    const post = await Post.create({ title: 'Dated', published_at: 1_767_225_600 })
+    const read = async () => (await Post.findOrFail(post.id)).published_at?.toISOString()
+    expect(await read()).toBe('2026-01-01T00:00:00.000Z')
+    await Post.query().whereKey(post.id).update({ published_at: 1_767_312_000 })
+    expect(await read()).toBe('2026-01-02T00:00:00.000Z')
+    await Post.query().whereKey(post.id).update({ published_at: new Date(Date.UTC(2026, 0, 3)) })
+    expect(await read()).toBe('2026-01-03T00:00:00.000Z')
+    await Post.query().whereKey(post.id).update({ published_at: raw("'2026-01-04 00:00:00'") })
+    expect(await read()).toBe('2026-01-04T00:00:00.000Z')
+    await Post.query().whereKey(post.id).update({ published_at: null })
+    expect(await read()).toBeUndefined()
+  })
+
+  test('a save writes its dates as before (guard)', async () => {
+    const post = await Post.create({ title: 'Kept', published_at: new Date(Date.UTC(2026, 0, 2, 3, 4, 5)) })
+    post.title = 'Changed'
+    await post.save()
+    const row = await t.db.table('m_posts').where('id', post.id).first()
+    expect(String(row!.published_at)).toBe('2026-01-02 03:04:05')
   })
 
   const taylor = () => User.create({ name: 'Taylor', email: 'taylor@example.com', votes: 10 })
@@ -265,5 +294,90 @@ describeEachDriver('models', (driver, config) => {
     expect(await ScopedPost.query().update({ votes: 7 })).toBe(1)
     expect(await ScopedPost.query().delete()).toBe(1)
     expect(await Post.count()).toBe(1)
+  })
+
+  // What the builder and attribute fast paths keep (they pass before and after; the measurements are their red).
+  test('find(), first(), get(), value(), pluck() and paginate() leave the builder they are called on as it was', async () => {
+    await Post.create({ title: 'One', votes: 5, published_at: new Date() })
+    await Post.create({ title: 'Two', votes: 200, published_at: new Date() })
+    const query = ScopedPost.query().where('votes', '>', 1).orderBy('id')
+    const before = [normalizeSql(query.toSql()), query.getBindings()]
+    expect((await query.find(1))?.title).toBe('One')
+    expect((await query.first())?.title).toBe('One')
+    expect((await query.get()).map((post) => post.title).all()).toEqual(['One', 'Two'])
+    expect(await query.value('title')).toBe('One')
+    expect((await query.pluck('title')).all()).toEqual(['One', 'Two'])
+    expect((await query.paginate(1)).items().map((post) => post.title)).toEqual(['One'])
+    expect([normalizeSql(query.toSql()), query.getBindings()]).toEqual(before)
+  })
+
+  test("find() runs the model's global scopes on its own copy, never on the builder", async () => {
+    const hidden = await Post.create({ title: 'Draft', votes: 5 })
+    const query = ScopedPost.query()
+    const sql = normalizeSql(query.toSql())
+    expect(await query.find(hidden.id)).toBeUndefined()
+    expect(await query.withoutGlobalScope('published').find(hidden.id)).toBeDefined()
+    expect(normalizeSql(ScopedPost.query().toSql())).toBe(sql)
+  })
+
+  test("cursorPaginate()'s cursor names the query's own orders, not a global scope's", async () => {
+    for (const [title, votes] of [['a', 3], ['b', 1], ['c', 2]] as const) await Post.create({ title, votes })
+    const first = await OrderedPost.query().cursorPaginate(2)
+    expect(Object.keys(first.nextCursor()!.toArray()).filter((key) => !key.startsWith('_'))).toEqual(['m_posts.id'])
+    const narrow = await OrderedPost.query().cursorPaginate(2, ['id', 'title'])
+    expect(narrow.items().map((post) => post.title)).toEqual(['a', 'b'])
+    const next = await OrderedPost.query().cursorPaginate(2, ['id', 'title'], 'cursor', narrow.nextCursor())
+    expect(next.items().map((post) => post.title)).toEqual(['c'])
+  })
+
+  test("a clone's wheres, orders, joins and global scopes are its own", async () => {
+    const query = ScopedPost.query().where('votes', '>', 1)
+    const before = [normalizeSql(query.toSql()), query.getBindings(), query.removedScopeNames()]
+    const copy = query.clone().where('title', 'x').orderBy('id').join('m_users', 'm_users.id', '=', 'm_posts.user_id').withoutGlobalScope('published')
+    expect(copy.removedScopeNames()).toEqual(['published'])
+    expect([normalizeSql(query.toSql()), query.getBindings(), query.removedScopeNames()]).toEqual(before)
+  })
+
+  test('property reads go through accessors and casts, and writes through mutators and casts, as before', async () => {
+    class Shouting extends User {
+      getNameAttribute(value: unknown) {
+        return String(value).toUpperCase()
+      }
+      setEmailAttribute(value: unknown) {
+        this.attributes.email = String(value).toLowerCase()
+      }
+    }
+    const user = await Shouting.create({ name: 'ann', email: 'ANN@EXAMPLE.COM', settings: { theme: 'dark' } })
+    const fresh = (await Shouting.find(user.id))!
+    expect([fresh.name, fresh.email, fresh.is_admin, fresh.settings, fresh.created_at instanceof Date]).toEqual(['ANN', 'ann@example.com', false, { theme: 'dark' }, true])
+    fresh.is_admin = 1 as never
+    fresh.settings = { theme: 'light' }
+    expect([fresh.is_admin, fresh.settings, fresh.getAttributes().settings]).toEqual([true, { theme: 'light' }, '{"theme":"light"}'])
+  })
+
+  test('a model that overrides getAttribute, getCasts or castAttribute sees its override on property reads', async () => {
+    class Overriding extends User {
+      override getCasts() {
+        return { ...super.getCasts(), votes: 'string' as const }
+      }
+      protected override castAttribute(key: string, value: unknown, useCache = true): unknown {
+        return key === 'name' ? `cast:${String(value)}` : super.castAttribute(key, value, useCache)
+      }
+      override getAttribute<T = unknown>(key: string): T {
+        return (key === 'nickname' ? 'from getAttribute' : super.getAttribute(key)) as T
+      }
+    }
+    const user = await Overriding.create({ name: 'ann', email: 'ann@example.com', votes: 5 })
+    const fresh = (await Overriding.find(user.id))! as Overriding & { nickname: string }
+    expect([fresh.votes, fresh.name, fresh.nickname]).toEqual(['5', 'cast:ann', 'from getAttribute'])
+  })
+
+  test('a local scope called on the builder still applies, and an unknown name is undefined', async () => {
+    await Post.create({ title: 'One', votes: 5, published_at: new Date() })
+    await Post.create({ title: 'Two', votes: 5 })
+    const query = Post.query() as Builder<Post> & { published(): Builder<Post>; ofTitle(title: string): Builder<Post> }
+    expect((await query.published().get()).map((post) => post.title).all()).toEqual(['One'])
+    expect((await (Post.query() as typeof query).ofTitle('Two').get()).map((post) => post.title).all()).toEqual(['Two'])
+    expect((Post.query() as unknown as Record<string, unknown>).nothingByThatName).toBeUndefined()
   })
 })

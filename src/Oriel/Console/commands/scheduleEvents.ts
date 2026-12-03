@@ -1,5 +1,5 @@
 import type { ScheduledEvent as ScheduledEventContract } from '@orieljs/contracts'
-import { CacheManager } from '@orieljs/contracts'
+import { CacheManager, MaintenanceMode } from '@orieljs/contracts'
 import { currentContainer } from '@orieljs/container'
 import type { ScheduledEventImpl } from '../Schedule'
 
@@ -41,6 +41,12 @@ async function start(event: ScheduledEventImpl, io: EventReporter, startedAt: Da
 }
 
 const repeats = (event: ScheduledEventImpl): boolean => event.getRepeatSeconds() !== undefined
+
+/** Whether the app is down for maintenance: the current container's driver, else false. A failed read is thrown. */
+export async function downForMaintenance(): Promise<boolean> {
+  const container = currentContainer()
+  return container?.bound(MaintenanceMode) ? container.make(MaintenanceMode).active() : false
+}
 
 /** Laravel's clearInterruptSignal(): forgets an interrupt left from an earlier minute. A cache error is thrown. */
 export async function clearInterrupt(): Promise<void> {

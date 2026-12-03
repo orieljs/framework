@@ -36,6 +36,8 @@ export interface WorkerOptions {
   maxTime: number
   /** Seconds to rest between jobs. */
   rest: number
+  /** Work even while the app is down for maintenance (Laravel's `--force`). */
+  force?: boolean
 }
 
 export const defaultWorkerOptions = (): WorkerOptions => ({
@@ -49,6 +51,7 @@ export const defaultWorkerOptions = (): WorkerOptions => ({
   maxJobs: 0,
   maxTime: 0,
   rest: 0,
+  force: false,
 })
 
 /** Hooks for output (the queue:work command prints RUNNING / DONE / FAIL lines with them). */
@@ -94,11 +97,15 @@ export class Worker {
   private lastRestart: unknown = UNREAD
   /** Whether the last read of the restart flag failed, so an outage is reported once rather than after every job. */
   private restartFlagFailing = false
+  /** Whether the last read of maintenance mode failed, so an outage is reported once. */
+  private maintenanceFailing = false
 
   constructor(
     private readonly manager: QueueManager,
     private readonly container: Container,
     private readonly listener: WorkerListener = {},
+    /** Whether the app is down for maintenance, as Laravel's `$isDownForMaintenance`. */
+    private readonly isDownForMaintenance: () => boolean | Promise<boolean> = () => false,
   ) {}
 
   /** Runs until a stop condition; returns the exit code. `queue` may be a comma-separated priority list. */
@@ -109,6 +116,12 @@ export class Worker {
       this.lastRestart = await this.getTimestampOfLastQueueRestart()
       let jobsProcessed = 0
       for (;;) {
+        // Laravel's daemonShouldRun()/pauseWorker(): while the app is down, take no job; sleep, then check again.
+        if (!(await this.#daemonShouldRun(options))) {
+          const status = await this.#pauseWorker(options, startTime, jobsProcessed)
+          if (status !== undefined) return status
+          continue
+        }
         const job = await this.getNextJob(connectionName, queue)
         if (job) {
           jobsProcessed++
@@ -134,6 +147,11 @@ export class Worker {
   async runNextJob(connectionName: string, queue: string, options: WorkerOptions): Promise<number> {
     const stopGuarding = this.guardUnhandledRejections()
     try {
+      // While the app is down, sleep and take no job, as Laravel's WorkCommand does for --once.
+      if (!(await this.#daemonShouldRun(options))) {
+        await this.sleep(options.sleep)
+        return Worker.EXIT_SUCCESS
+      }
       const job = await this.getNextJob(connectionName, queue)
       if (job) await this.runJob(job, connectionName, options)
       else await this.sleep(options.sleep)
@@ -310,6 +328,26 @@ export class Worker {
   private calculateBackoff(job: WorkableJob, options: WorkerOptions): number {
     const backoff = job.backoff() ?? normalizeBackoff(options.backoff) ?? [0]
     return backoff[job.attempts() - 1] ?? backoff.at(-1) ?? 0
+  }
+
+  /** False while the app is down, unless --force (which reads nothing). A read that throws is reported once and counts as down. */
+  async #daemonShouldRun(options: WorkerOptions): Promise<boolean> {
+    if (options.force === true) return true
+    try {
+      const down = await this.isDownForMaintenance()
+      this.maintenanceFailing = false
+      return !down
+    } catch (error) {
+      if (!this.maintenanceFailing) await this.report(error)
+      this.maintenanceFailing = true
+      return false
+    }
+  }
+
+  /** Laravel's pauseWorker(): sleeps --sleep (1 second when 0), then the usual stop checks. */
+  async #pauseWorker(options: WorkerOptions, startTime: number, jobsProcessed: number): Promise<number | undefined> {
+    await this.sleep(options.sleep > 0 ? options.sleep : 1)
+    return this.stopIfNecessary(options, startTime, jobsProcessed, undefined)
   }
 
   private async stopIfNecessary(

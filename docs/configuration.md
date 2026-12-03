@@ -7,8 +7,8 @@ differ per machine in `.env`.
 
 Each file in `config` is a TypeScript module whose default export is an object. The file's name is the first part of
 every key it holds: `name` in `config/app.ts` is `app.name`. A new app has `app`, `auth`, `cache`, `database`,
-`filesystems`, `hashing`, `http`, `logging`, `mail`, `queue`, `services`, `session` and `view`, and the Inertia kits
-add `inertia`:
+`filesystems`, `hashing`, `http`, `logging`, `mail`, `queue`, `services`, `session` and `view`; the Inertia kits add
+`inertia`, and the API kit adds `cors`:
 
 ```ts title="config/app.ts"
 import { env } from '@orieljs/framework'
@@ -18,11 +18,16 @@ export default {
   env: env('APP_ENV', 'production'),
   debug: env('APP_DEBUG', false),
   url: env('APP_URL', 'http://localhost'),
+  asset_url: env('ASSET_URL'),
   timezone: 'UTC',
   locale: env('APP_LOCALE', 'en'),
   cipher: 'AES-256-GCM',
   key: env('APP_KEY'),
   previous_keys: String(env('APP_PREVIOUS_KEYS', '')).split(',').filter(Boolean),
+  maintenance: {
+    driver: env('APP_MAINTENANCE_DRIVER', 'file'),
+    store: env('APP_MAINTENANCE_STORE', 'database'),
+  },
 }
 ```
 
@@ -349,7 +354,12 @@ node oriel down
 node oriel down --refresh=15 --retry=60
 ```
 
+`--status` changes the status code, 503 unless you give another.
+
 The health route, `/up`, still answers 200 while the app is down, so a load balancer doesn't take it out of service.
+
+In production, each server process reads `storage/framework/down` at most once a second, so `down` and `up` take
+effect within a second, `serve --workers`' processes included. Outside production every request reads the file.
 
 #### Bypassing maintenance mode
 
@@ -360,7 +370,7 @@ node oriel down --secret="1630542a-246b-4b66-afa1-dd72a4c43515"
 ```
 
 Visiting your app's URL followed by the secret, `https://example.com/1630542a-246b-4b66-afa1-dd72a4c43515`, sets a
-cookie that lets that browser through for 12 hours, and redirects it to `/`.
+cookie, `Secure` when the request came over https, that lets that browser through for 12 hours, and redirects it to `/`.
 
 #### Pre-rendering the maintenance mode view
 
@@ -387,7 +397,14 @@ node oriel down --redirect=/
 node oriel up
 ```
 
-`--status` changes the status code, 503 unless you give another.
+#### Maintenance mode, queues and scheduled tasks
+
+While your app is down, `queue:work` takes no job and scheduled tasks are skipped, as in Laravel. `queue:work --force`
+and `queue:listen --force` keep working, and so does a task with
+[`evenInMaintenanceMode()`](scheduling.md#maintenance-mode).
+
+A worker or the scheduler sees `down` where it stored its state, so on several servers keep it in a shared store
+(below).
 
 #### Maintenance mode on multiple servers
 

@@ -482,3 +482,73 @@ describe('unhandled rejections', () => {
     expect(process.listenerCount('unhandledRejection')).toBe(startingListeners)
   })
 })
+
+describe('maintenance mode', () => {
+  const slept: number[] = []
+  const pausing = (isDown: () => boolean | Promise<boolean>) => {
+    const paused = new Worker(manager, container, { exception: (error) => events.push(`exception ${(error as Error).message}`) }, isDown)
+    slept.length = 0
+    vi.spyOn(paused, 'sleep').mockImplementation(async (seconds) => void slept.push(seconds))
+    return paused
+  }
+
+  test('while the app is down the daemon takes no job: it sleeps --sleep, checks again, and works once the app is up', async () => {
+    let checks = 0
+    const paused = pausing(() => ++checks <= 2)
+    await manager.push(new Greet('after up'))
+    expect(await paused.daemon('database', 'default', options({ sleep: 3, stopWhenEmpty: false, maxJobs: 1 }))).toBe(0)
+    expect([slept, log]).toEqual([[3, 3], ['hello after up']])
+  })
+
+  test('with --sleep=0 a paused daemon sleeps one second, and --stop-when-empty ends it', async () => {
+    const paused = pausing(() => true)
+    await manager.push(new Greet('waits'))
+    expect(await paused.daemon('database', 'default', options({ sleep: 0, stopWhenEmpty: true }))).toBe(0)
+    expect([slept, log, await manager.size()]).toEqual([[1], [], 1])
+  })
+
+  test('--force works while the app is down, without reading maintenance mode', async () => {
+    let reads = 0
+    const forced = pausing(() => (reads++, true))
+    await manager.push(new Greet('forced'))
+    await forced.daemon('database', 'default', options({ force: true }))
+    expect([log, reads]).toEqual([['hello forced'], 0])
+  })
+
+  test('--once while the app is down sleeps --sleep and returns 0 without a job; with --force it runs it', async () => {
+    const paused = pausing(() => true)
+    await manager.push(new Greet('once'))
+    expect(await paused.runNextJob('database', 'default', options({ sleep: 3 }))).toBe(0)
+    expect([slept, log, await manager.size()]).toEqual([[3], [], 1])
+    await paused.runNextJob('database', 'default', options({ force: true }))
+    expect(log).toEqual(['hello once'])
+  })
+
+  // Review Focus 4.
+  test('maintenance mode is read once per loop', async () => {
+    let reads = 0
+    const counted = pausing(() => (reads++, false))
+    for (const name of ['a', 'b', 'c']) await manager.push(new Greet(name))
+    await counted.daemon('database', 'default', options())
+    expect(reads).toBe(4)
+  })
+
+  // Review Focus 3.
+  test('a maintenance read that fails is reported once and counts as down; the worker goes on once it reads again', async () => {
+    const reported: unknown[] = []
+    container.instance(ExceptionHandler, {
+      report: async (error: unknown) => void reported.push(error),
+      shouldReport: () => true,
+      render: async () => new Response(),
+    })
+    let calls = 0
+    const flaky = pausing(() => {
+      if (++calls <= 2) throw new Error('maintenance store down')
+      return false
+    })
+    await manager.push(new Greet('later'))
+    expect(await flaky.daemon('database', 'default', options({ sleep: 3, stopWhenEmpty: false, maxJobs: 1 }))).toBe(0)
+    expect([slept, log]).toEqual([[3, 3], ['hello later']])
+    expect(reported.map((error) => (error as Error).message)).toEqual(['maintenance store down'])
+  })
+})

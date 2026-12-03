@@ -103,7 +103,8 @@ products.contains('price', '200')
 
 Many methods read a value from each item: give them the name of a property, as `sortBy('price')`, or a function
 that returns the value, as `sortBy((product) => product.price)`. TypeScript checks a name against the items' type. A
-callback receives the item and its index.
+key function receives the item only; a callback such as `map()`, `filter()`, `reject()` or `each()` receives the item
+and its index.
 
 Where Laravel's callback returns `null` to mean "no value", Oriel's methods return `undefined`: `first()` on an
 empty collection, `avg()` with no numbers, `get()` past the end.

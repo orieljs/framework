@@ -45,11 +45,11 @@ the password reset link are in there. Set the `MAIL_*` variables in `.env` to se
 | `routes/web.ts`, `routes/auth.ts`, `routes/settings.ts` | the routes: a Live page's route names its component; the dashboard and Settings → Appearance are `Route.view` routes to plain views |
 
 A component's public fields are its state and its public methods are the actions the browser can call
-(`o:submit="login"`); `o:model` binds an input to a field. Helpers that the browser must not call are `#private`.
-Every update runs behind the page route's `auth`, `verified`, `guest` or `can` middleware again, so a signed-out tab can't
-run an action. TypeScript `private` and `protected` don't hide a method from the browser (only `#private` does), a
-field the browser must not set goes in `static locked` (as `ResetPassword`'s `token`), and every update runs the page
-route's `can` middleware again too.
+(`o:submit="login"`); `o:model` binds an input to a field. Helpers that the browser must not call are `#private`. Every
+update runs behind the page route's `auth`, `verified`, `guest`, `can` or `password.confirm` middleware again, so a
+signed-out tab can't run an action. TypeScript `private` and `protected` don't hide a method from the browser (only
+`#private` does), a field the browser must not set goes in `static locked` (as `ResetPassword`'s `token`), and every
+update runs the page route's `can` middleware again too.
 
 ## Tests
 

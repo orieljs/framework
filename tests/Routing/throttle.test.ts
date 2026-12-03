@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { HttpRequest, RateLimiter as RateLimiterToken } from '@orieljs/contracts'
 import { Container } from '@orieljs/container'
 import { CacheRateLimiter, Limit, MemoryStore, Repository } from '@orieljs/cache'
@@ -171,5 +172,42 @@ describe('throttle:<name>', () => {
       expect(limiter.limiter('nope')).toBeUndefined()
       expect([Limit.perHour(10).decaySeconds, Limit.perDay(3, 2).decaySeconds, Limit.perSecond(5).decaySeconds, Limit.perMinutes(5, 100).maxAttempts]).toEqual([3600, 172800, 1, 100])
     })
+  })
+})
+
+describe('counting first', () => {
+  const sha1 = (value: string) => createHash('sha1').update(value).digest('hex')
+  /** A store whose increment() yields before it counts, so requests sent at once all check before any counts. */
+  class YieldingStore extends MemoryStore {
+    override async increment(key: string, by: number): Promise<number> {
+      await new Promise((resolve) => setImmediate(resolve))
+      return super.increment(key, by)
+    }
+  }
+
+  async function countingApp(store: Repository) {
+    const { app, router } = await makeRouterApp()
+    const limiter = new CacheRateLimiter(() => store)
+    app.instance(ExceptionHandler, recordingHandler())
+    app.instance(RateLimiterToken, limiter)
+    router.aliasMiddleware('throttle', ThrottleRequests)
+    return { app, router, limiter }
+  }
+
+  test('throttle:5,1 lets 5 of 20 requests sent at once through', async () => {
+    const { app, router, limiter } = await countingApp(new Repository(new YieldingStore()))
+    router.get('/burst', () => 'ok').middleware('throttle:5,1')
+    const statuses = (await Promise.all(Array.from({ length: 20 }, () => send(app, router, 'GET', '/burst')))).map((response) => response.status)
+    expect([statuses.filter((status) => status === 200).length, statuses.filter((status) => status === 429).length]).toEqual([5, 15])
+    expect(await limiter.attempts(sha1('|127.0.0.1'))).toBe(5)
+  })
+
+  test('a named limit counts first too: of requests sent at once, only the limit gets through', async () => {
+    const { app, router, limiter } = await countingApp(new Repository(new YieldingStore()))
+    limiter.for('two', () => [Limit.perMinute(10).by('wide'), Limit.perMinute(2).by('narrow')])
+    router.get('/two', () => 'two').middleware('throttle:two')
+    const statuses = (await Promise.all(Array.from({ length: 6 }, () => send(app, router, 'GET', '/two')))).map((response) => response.status)
+    expect(statuses.filter((status) => status === 200)).toHaveLength(2)
+    expect(await limiter.attempts(sha1('twonarrow'))).toBe(2)
   })
 })

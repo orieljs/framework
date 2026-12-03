@@ -2,6 +2,7 @@ import type { Application } from '@orieljs/contracts'
 import { setClientAddress } from '../clientAddress'
 import { HttpServerError } from '../errors'
 import { plainServerError } from '../Kernel'
+import { publicFiles } from './static'
 import {
   displayHost,
   exitOnSignals,
@@ -22,6 +23,7 @@ interface BunRuntime {
     port: number
     hostname: string
     idleTimeout?: number
+    reusePort?: boolean
     fetch(request: Request, server: BunServer): Promise<Response>
     error(error: Error): Response
   }): BunServer
@@ -34,6 +36,7 @@ export function bunRuntime(): BunRuntime | undefined {
 export async function serveBun(app: Application, options: ResolvedServeOptions): Promise<RunningServer> {
   const bun = bunRuntime()
   if (bun === undefined) throw new HttpServerError('Bun.serve is not available: the process is not running on Bun.')
+  const files = options.publicPath === undefined ? undefined : publicFiles(options.publicPath, { live: () => !app.isProduction() })
   let markClosed: () => void = () => undefined
   const closed = new Promise<void>((resolve) => (markClosed = resolve))
 
@@ -42,9 +45,11 @@ export async function serveBun(app: Application, options: ResolvedServeOptions):
     hostname: options.hostname,
     // Bun closes a connection idle for 10 seconds by default, a slow page included; 255 is the most it allows.
     idleTimeout: options.requestTimeout === 0 ? 0 : Math.min(options.requestTimeout, 255),
+    // A worker of serve({ workers }) shares the port with the others; the kernel spreads connections across them.
+    ...(options.workers > 1 && { reusePort: true }),
     async fetch(request, current) {
       setClientAddress(request, current.requestIP(request)?.address)
-      const response = await handleSafely(app, request, options.publicPath)
+      const response = await handleSafely(app, request, files)
       // Bun has no "response sent" hook: terminate on the next tick.
       setTimeout(() => void terminateRequest(app, request, response), 0)
       return response
@@ -73,6 +78,7 @@ export async function serveBun(app: Application, options: ResolvedServeOptions):
     hostname: options.hostname,
     port: server.port,
     url: `http://${displayHost(options.hostname)}:${server.port}`,
+    workers: 1,
     close,
     closed,
   }

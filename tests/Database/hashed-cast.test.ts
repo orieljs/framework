@@ -145,6 +145,13 @@ test("a hash made with another algorithm or cost is refused with Laravel's messa
   expect(await t.db.table('hashed_users').count()).toBe(0)
 })
 
+test("a hash of a lower cost than configured is kept, as Laravel's", async () => {
+  t.app.instance(Hasher, new HashManager(() => ({ driver: 'bcrypt', bcrypt: { rounds: 12 } })))
+  const laravel = '$2y$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi'
+  const user = await HashedUser.create({ name: 'Ann', password: laravel })
+  expect((await stored(user.id)).password).toBe(laravel)
+})
+
 test('null stays null; numbers are hashed as their text', async () => {
   const user = await HashedUser.create({ name: 'Ann', password: 1234, recovery_code: null })
   const row = await stored(user.id)

@@ -48,9 +48,8 @@ export class PostController extends Controller {
 
 The component's name is its path under `resources/js/pages`, without the extension: `Posts/Index` is
 `resources/js/pages/Posts/Index.tsx` (or `.vue`, `.svelte`, `.component.ts`). Models in the props reach the page as
-their JSON, and with `types/models.d.ts` the page's prop types follow it: a model's columns, its `appends` (typed by
-their accessors) and the relations `with()` or `load()` loaded, under their snake_case keys (`coAuthor` is
-`co_author`; `with('author:id,name')` gives only those columns). A `visible` list narrows them, leaving out a relation
+their JSON, and with `types/models.d.ts` the page's prop types follow it: a model's columns (a column with an accessor
+typed by the accessor), its `appends` (typed by their accessors) and the relations `with()` or `load()` loaded, under their snake_case keys (`coAuthor` is `co_author`, `latestPDF` is `latest_pdf`, as `Str.snake()` writes them; `with('author:id,name')` gives only those columns). A `visible` list narrows them, leaving out a relation
 it doesn't name, and `hidden` leaves out the columns, appends and relations it names, as `toJSON()` does. What
 changes at run time, `makeVisible()` or `append()`, arrives on the page but isn't in its types, and a
 `await post.load('author')` on its own line can't change `post`'s type: pass what `load()` returns. An

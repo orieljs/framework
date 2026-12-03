@@ -79,7 +79,22 @@ On Bun, run `bun public/index.ts`. The server listens on the address the `HOST` 
 runs it too, and so does the CI workflow the installer writes. Leave `--watch` out in production: it restarts the
 server on every file change.
 
-While you update the app, `node oriel down` answers every request with a 503 page, and `node oriel up` brings it back
+#### Every core
+
+One process serves on one core. `node oriel serve --workers=auto`, or `workers: 'auto'` in `public/index.ts`, serves
+with one process per core (`--workers=4` with four): the first process starts the others, its workers, and each boots
+your app and serves on the same port. A worker that dies is replaced, after a pause that grows if they keep dying, and
+SIGTERM to the first process shuts every worker down as one process [shuts down](#shutting-down). If a worker fails
+before any is listening (a port in use, an error at boot), the server stops with exit code 1 and the worker's error.
+Bun spreads connections across processes on Linux only; elsewhere it serves with one process.
+
+Each worker has its own memory, so what an app keeps in memory counts per process: the `array` and `memory` cache
+stores, and the rate limits counted in them, and `array` sessions. With more than one worker, keep them in a store the
+processes share: the database, Redis or files. Maintenance mode's `file` driver and a SQLite file in WAL mode (the default) are
+shared already.
+
+While you update the app, `node oriel down` answers every request with a 503 page and pauses your queue workers and
+scheduled tasks, and `node oriel up` brings it back
 ([Maintenance mode](configuration.md#maintenance-mode)). With several servers, keep maintenance mode in a shared cache
 store.
 
@@ -101,7 +116,8 @@ reaches it. Set `HOST=0.0.0.0` in the container's environment: `public/index.ts`
 | `shutdownTimeout` | How long a shutdown waits for the requests in flight, in milliseconds (default: 10000) |
 | `signals` | Whether SIGINT and SIGTERM shut the server down (default: `true`) |
 | `runtime` | `'node'` or `'bun'` (default: the one running) |
-| `onListen` | Called once the server listens, with its `url` (default: prints "Server running on [url].") |
+| `workers` | The processes to serve with: a number, or `'auto'` for one per core (default: 1) |
+| `onListen` | Called once the server listens, with its `url` and `workers` (default: prints "Server running on [url].") |
 
 ```ts title="public/index.ts"
 // @filename: bootstrap/app.ts
@@ -125,8 +141,13 @@ Point your container's health check at the [health route](#the-health-route), `/
 The server sends a file that exists in `public` before your routes run, so `public/build` and your icons need no
 other web server. The built assets, under `/build/assets/`, are sent with a year-long, immutable cache header, as
 their names change with their content. TypeScript files and dotfiles in `public` are never sent, by `serve()`,
-`vercel:build` or an export, except the `.well-known` folder at its top (app links, `security.txt`, domain
-verification).
+`vercel:build` or an export, except the `.well-known` folder (app links, `security.txt`, domain verification) and
+the `.nojekyll` file at its top.
+
+In production, each server process lists the top of `public` at most once a second, so a request whose path starts
+with no name there goes straight to your routes, with no file-system check: a new file at the top of `public` is sent
+within a second. A file inside a folder of `public`, such as `public/build` or the uploads `storage:link` puts under
+`public/storage`, is found at once. Outside production every request checks the file system.
 
 A web server or a CDN in front of your app can serve `public` itself; then pass `publicPath: false` to `serve()`.
 
@@ -383,6 +404,9 @@ node oriel vercel:build --cron="*/10 * * * *"
 ```
 
 `--cron=false` writes no cron.
+
+While the app is down for maintenance, the cron route answers 503, like any other route, so no task runs, those with
+`evenInMaintenanceMode()` included; the first call after `up` runs what fell due meanwhile, once each.
 
 ## Debug mode
 

@@ -27,7 +27,7 @@ export class TranscodePodcast extends Queueable {
 
 Documentation: https://orieljs.vercel.app/docs/logging
 
-Status: early alpha. APIs will change.
+Status: beta. APIs may still change before 1.0.
 
 ## License
 

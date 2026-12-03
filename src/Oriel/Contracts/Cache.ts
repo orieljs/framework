@@ -48,6 +48,8 @@ export interface RateLimiter {
   /** Adds a hit; the window starts at the first hit and lasts `decaySeconds` (default 60). Returns the hit count. */
   hit(key: string, decaySeconds?: number): Promise<number>
   attempts(key: string): Promise<number>
+  /** Takes back `amount` hits (default 1), as Laravel's decrement(). Returns the hit count. */
+  decrement(key: string, decaySeconds?: number, amount?: number): Promise<number>
   remaining(key: string, maxAttempts: number): Promise<number>
   /** Seconds until the key's window resets. */
   availableIn(key: string): Promise<number>

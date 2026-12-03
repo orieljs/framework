@@ -22,7 +22,7 @@ export function openToken(payload: string): string {
 
 Documentation: https://orieljs.vercel.app/docs/encryption
 
-Status: early alpha. APIs will change.
+Status: beta. APIs may still change before 1.0.
 
 ## License
 

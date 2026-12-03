@@ -32,6 +32,7 @@ import {
 } from '@orieljs/http'
 import { BaseRouter } from '@orieljs/routing'
 import { afterEach, describe, expect, test, vi } from 'vitest'
+import { serverEnvironment } from '../../src/Oriel/Http/watch/environment'
 import type { WatchedServerOptions } from '../../src/Oriel/Http/watch/WatchedServer'
 
 const dirs: string[] = []
@@ -149,6 +150,7 @@ describe('serve', () => {
           hostname: options.hostname!,
           port: options.port ?? 8000,
           url: `http://${options.hostname}:${options.port ?? 8000}`,
+          workers: 1,
           close: async () => undefined,
           closed: Promise.resolve(),
         }
@@ -171,11 +173,37 @@ describe('serve', () => {
     registerHttpCommands(cli, app, {
       serve: async (_app: AppContract, options: ServeOptions) => {
         calls.push(options)
-        return { runtime: 'node', hostname: 'h', port: 1, url: 'http://h:1', close: async () => undefined, closed: Promise.resolve() }
+        return { runtime: 'node', hostname: 'h', port: 1, url: 'http://h:1', workers: 1, close: async () => undefined, closed: Promise.resolve() }
       },
     })
     await cli.run('serve', { host: null, port: '8080' })
     expect(calls[0]!.hostname).toBeUndefined()
+  })
+
+  test("serve --workers=4 passes 4 and --workers=auto passes 'auto', and announces the workers", async () => {
+    const { app, cli } = appWithRoutes()
+    const calls: ServeOptions[] = []
+    registerHttpCommands(cli, app, {
+      serve: async (_app: AppContract, options: ServeOptions) => {
+        calls.push(options)
+        const workers = options.workers === 'auto' ? 8 : (options.workers ?? 1)
+        const server: RunningServer = { runtime: 'node', hostname: 'h', port: 1, url: 'http://h:1', workers, close: async () => undefined, closed: Promise.resolve() }
+        options.onListen?.(server)
+        return server
+      },
+    })
+    const four = await cli.run('serve', { workers: '4' })
+    expect(four.lines[0]).toBe('info: Server running on [http://h:1] with 4 workers.')
+    await cli.run('serve', { workers: 'auto' })
+    await cli.run('serve', {})
+    expect(calls.map((options) => options.workers)).toEqual([4, 'auto', undefined])
+  })
+
+  test('--workers=x fails, and so does --watch with --workers', async () => {
+    const { app, cli } = appWithRoutes()
+    registerHttpCommands(cli, app, { serve: () => Promise.reject(new Error('never called')), watch: () => Promise.reject(new Error('never called')) })
+    expect(await cli.run('serve', { workers: 'x' })).toEqual({ code: 1, lines: ['error: The --workers option must be a number or auto.'] })
+    expect(await cli.run('serve', { workers: '2', watch: true })).toEqual({ code: 1, lines: ['error: serve --watch runs one process: leave --workers out.'] })
   })
 
   test('rejects a port that is not a number', async () => {
@@ -219,6 +247,33 @@ describe('serve --watch', () => {
   test('the option and its help', () => {
     const { cli } = watching()
     expect(cli.commands.get('serve')!.signature).toContain('{--watch : Automatically restart the server when the application is modified}')
+  })
+
+  const withArgv = async <T>(argv: string[], run: () => Promise<T>) => {
+    const saved = process.argv
+    process.argv = [saved[0]!, saved[1]!, ...argv]
+    try {
+      return await run()
+    } finally {
+      process.argv = saved
+    }
+  }
+
+  test('serve --watch --env=staging passes --env and APP_ENV to its server', async () => {
+    for (const argv of [['serve', '--watch', '--env=staging'], ['--env', 'staging', 'serve', '--watch']]) {
+      const { cli, runs } = watching()
+      await withArgv(argv, () => cli.run('serve', { host: '127.0.0.1', port: '0', watch: true }))
+      expect(runs[0]!.command.slice(-4, -2)).toEqual(['serve', '--env=staging'])
+      expect(runs[0]!.env.APP_ENV).toBe('staging')
+    }
+  })
+
+  // Guard: passes before and after.
+  test('without --env the server gets no --env, and the APP_ENV it started with', async () => {
+    const { cli, runs } = watching()
+    await withArgv(['serve', '--watch'], () => cli.run('serve', { host: '127.0.0.1', port: '0', watch: true }))
+    expect(runs[0]!.command.some((token) => token.startsWith('--env'))).toBe(false)
+    expect(runs[0]!.env.APP_ENV).toBe(serverEnvironment().APP_ENV)
   })
 
   test('runs serve in a child process on the same runtime, with the host and port, from this folder', async () => {

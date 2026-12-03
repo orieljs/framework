@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { MissingPackageError, importOptional, installCommand } from '@orieljs/support'
+import { MissingPackageError, canResolve, importOptional, installCommand } from '@orieljs/support'
 import { afterEach, beforeEach, describe, expect, test } from 'vitest'
 
 let app: string
@@ -116,4 +116,10 @@ describe('installCommand()', () => {
   test('then npm', () => {
     expect(installCommand('pg', { env: {}, cwd: app })).toBe('npm install pg')
   })
+})
+
+test('canResolve() finds an installed package and not a missing one', () => {
+  const mail = new URL('../../src/Oriel/Mail/index.ts', import.meta.url)
+  expect(canResolve('nodemailer', mail)).toBe(true)
+  expect(canResolve('oriel-no-such-package', mail)).toBe(false)
 })

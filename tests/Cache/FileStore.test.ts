@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { FileStore } from '@orieljs/cache'
 import { afterEach, beforeEach, describe, expect, test } from 'vitest'
+import { runEntry } from '../Console/support/runtime'
 
 let dir: string
 let store: FileStore
@@ -132,6 +133,52 @@ describe('increment/decrement', () => {
     expect(await store.increment('hits', 4)).toBe(5)
     expect(await store.decrement('hits', 2)).toBe(3)
   })
+})
+
+describe('increment/decrement at once', () => {
+  test('50 increments at once all count', async () => {
+    await Promise.all(Array.from({ length: 50 }, () => store.increment('hits', 1)))
+    expect(await store.get('hits')).toBe(50)
+  })
+
+  test('two stores on one directory share the count', async () => {
+    const other = new FileStore(dir)
+    await Promise.all(Array.from({ length: 20 }, (_, i) => (i % 2 === 0 ? store : other).increment('shared', 1)))
+    expect(await store.get('shared')).toBe(20)
+  })
+
+  test('decrements at once all count', async () => {
+    await store.put('left', 30, 60)
+    await Promise.all(Array.from({ length: 10 }, () => store.decrement('left', 1)))
+    expect(await store.get('left')).toBe(20)
+  })
+
+  test('increment() waits while another process holds the key mutex', async () => {
+    await store.put('held', 1, 60)
+    const lock = `${pathFor('held')}.lock`
+    await writeFile(lock, 'another-process')
+    const started = Date.now()
+    setTimeout(() => void rm(lock, { force: true }), 150)
+    expect(await store.increment('held', 1)).toBe(2)
+    expect(Date.now() - started).toBeGreaterThanOrEqual(140)
+  })
+
+  test("a crashed process's mutex doesn't wedge increment()", async () => {
+    const lock = `${pathFor('wedged')}.lock`
+    await mkdir(dirname(lock), { recursive: true })
+    await writeFile(lock, 'crashed')
+    const longAgo = new Date(Date.now() - 60_000)
+    await utimes(lock, longAgo, longAgo)
+    expect(await store.increment('wedged', 1)).toBe(1)
+    expect(await filesUnder(dir)).toHaveLength(1)
+  })
+
+  test('four processes counting one key at once end at the total', async () => {
+    const entry = join(import.meta.dirname, 'fixtures', 'increment.ts')
+    const runs = await Promise.all(Array.from({ length: 4 }, () => runEntry(entry, [dir, 'across', '50'])))
+    expect(runs.map((run) => run.status)).toEqual([0, 0, 0, 0])
+    expect(await store.get('across')).toBe(200)
+  }, 60_000)
 })
 
 describe('forget/flush', () => {

@@ -30,7 +30,11 @@ export class ThrottleRequests implements Middleware {
     return this.#numbered(request, next, maxAttempts, decayMinutes, prefix)
   }
 
-  /** Laravel's handleRequestUsingNamedLimiter(): each limit checked and hit in order, under sha1(name + its key). */
+  /**
+   * Laravel's handleRequestUsingNamedLimiter(): each limit checked and hit in order, under sha1(name + its key), so a
+   * limit that refuses leaves the earlier ones counted, as in Laravel. Each is counted before it is compared, so
+   * requests at the same moment can't pass it together: a hit over the limit is taken back.
+   */
   async #named(request: HttpRequest, next: Next, name: string): Promise<Response> {
     const limiter = inject(RateLimiter)
     const callback = limiter.limiter(name)
@@ -41,7 +45,10 @@ export class ThrottleRequests implements Middleware {
     const keyed = limits.map((limit) => ({ key: sha1(name + limit.key), max: limit.maxAttempts, decay: limit.decaySeconds }))
     for (const limit of keyed) {
       if (await limiter.tooManyAttempts(limit.key, limit.max)) throw await this.#tooMany(limit.key, limit.max)
-      await limiter.hit(limit.key, limit.decay)
+      if ((await limiter.hit(limit.key, limit.decay)) > limit.max) {
+        await limiter.decrement(limit.key, limit.decay)
+        throw await this.#tooMany(limit.key, limit.max)
+      }
     }
     let response = await next(request)
     for (const limit of keyed) {
@@ -74,7 +81,11 @@ export class ThrottleRequests implements Middleware {
     const limiter = inject(RateLimiter)
     const key = prefix + (await this.resolveRequestSignature(request))
     if (await limiter.tooManyAttempts(key, max)) throw await this.#tooMany(key, max)
-    await limiter.hit(key, Math.round(decay * 60))
+    // Counted before it is compared, so requests at the same moment can't pass the limit together.
+    if ((await limiter.hit(key, Math.round(decay * 60))) > max) {
+      await limiter.decrement(key, Math.round(decay * 60))
+      throw await this.#tooMany(key, max)
+    }
     const response = await next(request)
     return withHeaders(response, {
       'X-RateLimit-Limit': String(max),

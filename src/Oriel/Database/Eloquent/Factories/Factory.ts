@@ -66,8 +66,19 @@ interface ForRelationship {
   relationship: string
 }
 
-/** The for() parents one make()/create()/raw() call has resolved: shared by that call's models, made again by the next. */
-type ResolvedParents = Map<ForRelationship, Model>
+/**
+ * The for() parents one make()/create()/createMany()/raw() call shares: resolved once for that call's models, made
+ * again by the next call. An attributesFor() override passes it on to super.
+ */
+export type FactoryParents = Map<object, Model>
+
+/** A for() parent's key, until the states and the overrides have had their say: resolved only if it survives them. */
+class ParentKey {
+  constructor(
+    readonly relationship: ForRelationship,
+    readonly read: (parent: Model) => unknown,
+  ) {}
+}
 
 /** The builder state newInstance() copies and changes. */
 interface FactoryState<M extends Model> {
@@ -175,7 +186,7 @@ export abstract class Factory<M extends Model = Model> {
   /** The attributes only, without a model (a Row, or a Row[] after count()). */
   async raw(attributes: Row = {}): Promise<RawResult<this>> {
     const rows: Row[] = []
-    const parents: ResolvedParents = new Map()
+    const parents: FactoryParents = new Map()
     for (let index = 0; index < (this.countValue ?? 1); index++) rows.push(await this.attributesFor(attributes, index, parents))
     return (this.countValue === undefined ? rows[0]! : rows) as RawResult<this>
   }
@@ -188,13 +199,7 @@ export abstract class Factory<M extends Model = Model> {
 
   /** Saved models, with their has() relations (afterCreating callbacks run). */
   async create(attributes: Row = {}): Promise<FactoryResult<this, M>> {
-    const models = await this.makeModels(attributes)
-    for (const model of models) {
-      await model.save()
-      await this.createChildren(model)
-      for (const callback of this.afterCreatingCallbacks) await callback(model)
-    }
-    return this.result(models)
+    return this.result(await this.createModels(attributes, new Map()))
   }
 
   async makeOne(attributes: Row = {}): Promise<M> {
@@ -205,12 +210,25 @@ export abstract class Factory<M extends Model = Model> {
     return (await this.newInstance({ countValue: undefined }).create(attributes)) as M
   }
 
-  /** One model per record (or `count` models), in the model's Eloquent collection. */
+  /** One model per record (or `count` models), in the model's Eloquent collection, sharing one set of for() parents. */
   async createMany(records: number | Row[]): Promise<EloquentCollection<M>> {
     const list = typeof records === 'number' ? Array.from({ length: records }, () => ({})) : records
+    const one = this.newInstance({ countValue: undefined })
+    const parents: FactoryParents = new Map()
     const created: M[] = []
-    for (const record of list) created.push(await this.createOne(record))
+    for (const record of list) created.push(...(await one.createModels(record, parents)))
     return this.collect(created)
+  }
+
+  /** Makes and saves the models, with their has() relations, then the afterCreating callbacks. */
+  private async createModels(attributes: Row, parents: FactoryParents): Promise<M[]> {
+    const models = await this.makeModels(attributes, parents)
+    for (const model of models) {
+      await model.save()
+      await this.createChildren(model)
+      for (const callback of this.afterCreatingCallbacks) await callback(model)
+    }
+    return models
   }
 
   /** The models in their own Eloquent collection (the model's newCollection()). */
@@ -224,9 +242,8 @@ export abstract class Factory<M extends Model = Model> {
     return copy
   }
 
-  protected async makeModels(attributes: Row): Promise<M[]> {
+  protected async makeModels(attributes: Row, parents: FactoryParents = new Map()): Promise<M[]> {
     const models: M[] = []
-    const parents: ResolvedParents = new Map()
     for (let index = 0; index < (this.countValue ?? 1); index++) {
       const model = new this.model().forceFill(await this.attributesFor(attributes, index, parents))
       for (const callback of this.afterMakingCallbacks) await callback(model)
@@ -235,13 +252,19 @@ export abstract class Factory<M extends Model = Model> {
     return models
   }
 
-  /** definition() + states + overrides + for() parents, with factory and function values expanded. */
-  protected async attributesFor(overrides: Row, index: number, parents: ResolvedParents = new Map()): Promise<Row> {
+  /**
+   * definition() + for() parents' keys + states + overrides, as Laravel's getRawAttributes(): a state or an override
+   * that sets a parent's key wins, and that parent is then never made. The parents' keys still standing are resolved
+   * (once per `parents`), then factory and function values are expanded, so a function sees the parent's key.
+   */
+  protected async attributesFor(overrides: Row, index: number, parents: FactoryParents = new Map()): Promise<Row> {
     const context: StateContext = { index, count: this.countValue ?? 1 }
-    let attributes: Row = this.definition()
+    let attributes: Row = { ...this.definition(), ...this.parentKeys() }
     for (const state of this.states) attributes = { ...attributes, ...(typeof state === 'function' ? state(attributes, context) : state) }
     attributes = { ...attributes, ...overrides }
-    for (const parent of this.forRelations) Object.assign(attributes, await this.parentAttributes(parent, parents))
+    for (const [key, value] of Object.entries(attributes)) {
+      if (value instanceof ParentKey) attributes[key] = value.read(await this.resolveParent(value.relationship, parents))
+    }
     const expanded: Row = {}
     for (const [key, value] of Object.entries(attributes)) {
       if (value instanceof Factory) expanded[key] = (await value.createOne()).getKey()
@@ -252,18 +275,33 @@ export abstract class Factory<M extends Model = Model> {
     return expanded
   }
 
-  private async parentAttributes(parent: ForRelationship, parents: ResolvedParents): Promise<Row> {
-    let resolved = parents.get(parent)
+  /** Each for() parent's key as a ParentKey, and a morphTo's type column from the parent's class (nothing made). */
+  private parentKeys(): Row {
+    const keys: Row = {}
+    for (const relationship of this.forRelations) {
+      const relation = this.relationOn(new this.model(), relationship.relationship)
+      if (relation instanceof MorphTo) {
+        const { parent } = relationship
+        keys[relation.getForeignKeyName()] = new ParentKey(relationship, (resolved) => resolved.getKey())
+        keys[relation.getMorphType()] = parent instanceof Model ? parent.getMorphClass() : new parent.model().getMorphClass()
+      } else if (relation instanceof BelongsTo) {
+        const ownerKey = relation.getOwnerKeyName()
+        keys[relation.getForeignKeyName()] = new ParentKey(relationship, (resolved) => resolved.getAttribute(ownerKey))
+      } else {
+        throw new LogicError(`for() needs a belongsTo or morphTo relation; [${relationship.relationship}] is neither.`)
+      }
+    }
+    return keys
+  }
+
+  /** The parent itself, or the one its factory made for this call (made once per `parents`). */
+  private async resolveParent(relationship: ForRelationship, parents: FactoryParents): Promise<Model> {
+    let resolved = parents.get(relationship)
     if (resolved === undefined) {
-      resolved = parent.parent instanceof Model ? parent.parent : ((await parent.parent.createOne()) as Model)
-      parents.set(parent, resolved)
+      resolved = relationship.parent instanceof Model ? relationship.parent : await relationship.parent.createOne()
+      parents.set(relationship, resolved)
     }
-    const relation = this.relationOn(new this.model(), parent.relationship)
-    if (relation instanceof MorphTo) {
-      return { [relation.getForeignKeyName()]: resolved.getKey(), [relation.getMorphType()]: resolved.getMorphClass() }
-    }
-    if (relation instanceof BelongsTo) return { [relation.getForeignKeyName()]: resolved.getAttribute(relation.getOwnerKeyName()) }
-    throw new LogicError(`for() needs a belongsTo or morphTo relation; [${parent.relationship}] is neither.`)
+    return resolved
   }
 
   private async createChildren(model: M): Promise<void> {

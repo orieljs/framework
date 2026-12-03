@@ -1,8 +1,9 @@
-import { Component, computed, DestroyRef, inject, input, signal } from '@angular/core'
+import { ChangeDetectorRef, Component, computed, DestroyRef, effect, inject, input, signal, untracked } from '@angular/core'
 import { route, useForm } from '@orieljs/inertia-angular'
 import { InputError } from '@/components/InputError.component'
 import { AppLayout } from '@/layouts/AppLayout.component'
 import { SettingsLayout } from '@/layouts/SettingsLayout.component'
+import { fetchRecoveryCodes, fetchSetup, whilePageShown, type TwoFactorSetup } from '@/lib/two-factor'
 import { PageTitleService } from '@/services/page-title.service'
 
 @Component({
@@ -18,7 +19,7 @@ import { PageTitleService } from '@/services/page-title.service'
       <div class="form">
         @if (enabled()) {
           <p class="text-sm text-body">Two-factor authentication is on. Logging in asks for a code from your app.</p>
-          @if (recoveryCodes(); as codes) {
+          @if (codes(); as codes) {
             <div class="grid gap-3">
               <p class="description">
                 Store these recovery codes somewhere safe. Each one logs you in once if you lose your authenticator app, and they
@@ -38,17 +39,19 @@ import { PageTitleService } from '@/services/page-title.service'
             <button type="button" class="btn btn-quiet" [disabled]="actions.processing" (click)="regenerate()">Regenerate recovery codes</button>
             <button type="button" class="btn btn-danger" [disabled]="actions.processing" (click)="disable()">Disable two-factor</button>
           </div>
-        } @else if (setup(); as setup) {
+        } @else if (settingUp()) {
           <p class="text-sm text-body">Scan the QR code with your authenticator app, or type in the setup key, then enter the code it shows.</p>
-          <img class="qr-code" [src]="setup.qrCode" alt="QR code" width="192" height="192" />
-          <div class="field">
-            <label class="label" for="setup_key">Setup key</label>
-            <div class="setup-key">
-              <input class="input" id="setup_key" readonly [value]="setup.secret" />
-              <button type="button" class="btn btn-quiet btn-sm" (click)="copy(setup.secret)">{{ copied() ? 'Copied' : 'Copy' }}</button>
-              <span class="sr-only" aria-live="polite">{{ copied() ? 'Copied' : '' }}</span>
+          @if (setup(); as setup) {
+            <img class="qr-code" [src]="setup.qrCode" alt="QR code" width="192" height="192" />
+            <div class="field">
+              <label class="label" for="setup_key">Setup key</label>
+              <div class="setup-key">
+                <input class="input" id="setup_key" readonly [value]="setup.secretKey" />
+                <button type="button" class="btn btn-quiet btn-sm" (click)="copy(setup.secretKey)">{{ copied() ? 'Copied' : 'Copy' }}</button>
+                <span class="sr-only" aria-live="polite">{{ copied() ? 'Copied' : '' }}</span>
+              </div>
             </div>
-          </div>
+          }
           <form class="grid gap-4" (submit)="confirm($event)">
             <div class="field">
               <label class="label" for="code">Code</label>
@@ -86,14 +89,19 @@ export default class TwoFactor {
   static layout = [AppLayout, SettingsLayout]
 
   readonly enabled = input.required<boolean>()
-  readonly setup = input<{ qrCode: string; secret: string } | null>(null)
-  readonly recoveryCodes = input<string[] | null>(null)
+  readonly settingUp = input(false)
+  readonly showRecoveryCodes = input(false)
+
+  // Fetched, never props: the setup key and QR code while setting up, the recovery codes once after a change.
+  protected readonly setup = signal<TwoFactorSetup | null>(null)
+  protected readonly codes = signal<string[] | null>(null)
+  private asked = 0
 
   protected readonly actions = useForm({})
   protected readonly confirmation = useForm({ code: '' })
 
   // The recovery codes as recovery-codes.txt, one a line.
-  protected readonly codesFile = computed(() => `data:text/plain;charset=utf-8,${encodeURIComponent(`${(this.recoveryCodes() ?? []).join('\n')}\n`)}`)
+  protected readonly codesFile = computed(() => `data:text/plain;charset=utf-8,${encodeURIComponent(`${(this.codes() ?? []).join('\n')}\n`)}`)
 
   // The setup key's Copy button says "Copied" for two seconds, also in the polite live region after it.
   protected readonly copied = signal(false)
@@ -101,24 +109,54 @@ export default class TwoFactor {
 
   constructor() {
     inject(PageTitleService).set('Two-factor settings')
-    inject(DestroyRef).onDestroy(() => clearTimeout(this.timer))
+    const changes = inject(ChangeDetectorRef)
+    // Reading the inputs runs this again when they change; the fetch itself isn't tracked.
+    effect(() => {
+      this.enabled()
+      this.settingUp()
+      this.showRecoveryCodes()
+      untracked(() => this.load())
+    })
+    // Put away for Back, the page drops what it fetched before it freezes; brought back, it fetches again.
+    const stop = whilePageShown(
+      () => {
+        this.setup.set(null)
+        this.codes.set(null)
+        changes.detectChanges()
+      },
+      () => this.load(),
+    )
+    inject(DestroyRef).onDestroy(() => {
+      this.asked++
+      stop()
+      clearTimeout(this.timer)
+    })
+  }
+
+  /** Fetches what the props say the page shows; an answer that arrives after they changed, or after the page went, is dropped. */
+  private load(): void {
+    const ask = ++this.asked
+    if (this.settingUp()) void fetchSetup().then((value) => ask === this.asked && this.setup.set(value ?? null))
+    else this.setup.set(null)
+    if (this.enabled() && this.showRecoveryCodes()) void fetchRecoveryCodes().then((value) => ask === this.asked && this.codes.set(value ?? null))
+    else this.codes.set(null)
   }
 
   protected enable(): void {
-    this.actions.post(route('two-factor.enable'), { preserveScroll: true })
+    this.actions.post(route('two-factor.enable'), { preserveScroll: true, preserveState: false })
   }
 
   protected confirm(event: SubmitEvent): void {
     event.preventDefault()
-    this.confirmation.post(route('two-factor.confirm'), { preserveScroll: true, onFinish: () => this.confirmation.reset() })
+    this.confirmation.post(route('two-factor.confirm'), { preserveScroll: true, preserveState: 'errors', onFinish: () => this.confirmation.reset() })
   }
 
   protected regenerate(): void {
-    this.actions.post(route('two-factor.regenerate-recovery-codes'), { preserveScroll: true })
+    this.actions.post(route('two-factor.regenerate-recovery-codes'), { preserveScroll: true, preserveState: false })
   }
 
   protected disable(): void {
-    this.actions.delete(route('two-factor.disable'), { preserveScroll: true })
+    this.actions.delete(route('two-factor.disable'), { preserveScroll: true, preserveState: false })
   }
 
   protected copy(secret: string): void {

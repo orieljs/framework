@@ -269,7 +269,12 @@ Oriel's own errors carry their statuses. Each gets the same page, or JSON, as an
 | A failed [validation](validation.md) | 422 as JSON; otherwise a redirect back with the errors |
 | Too many requests on a `throttle` route | 429, with `Retry-After` and the `X-RateLimit-*` headers |
 | A body over the [size limit](requests.md#body-size-limits) | 413 |
-| A JSON body nested too deeply | 400 |
+| A JSON body nested too deeply, or input nested past 64 brackets | 400 |
+| An invalid or expired [signed URL](routing.md#signed-urls) | 403, "Invalid signature." |
+| The app down for [maintenance](configuration.md#maintenance-mode) | 503, or the status `down --status` gave, with `Retry-After` and `Refresh` when set |
+| A host that [`trustHosts()`](requests.md#configuring-trusted-hosts) doesn't allow | 404, "Bad hostname provided." |
+| A Live request with a corrupt snapshot, a method that isn't public, or a locked property | 403 |
+| A Live component that doesn't exist | 404 |
 | Anything else | 500 |
 
 None of these is reported, except the last. The login page a guest is sent to is `http.redirect_guests_to`, set with

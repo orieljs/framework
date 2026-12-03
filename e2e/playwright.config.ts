@@ -10,6 +10,9 @@ export interface KitEntry {
   spec: 'auth' | 'api'
 }
 
+/** A name for 127.0.0.1 that isn't localhost: http there is not a secure context (no crypto.subtle, no clipboard). */
+export const LAN_HOST = 'oriel-lan.test'
+
 export const kits = JSON.parse(readFileSync(join(import.meta.dirname, 'kits.json'), 'utf8')) as Record<string, KitEntry>
 
 /** Where e2e/run.mjs generated the apps (the specs read each app's storage/logs/mail.log). */
@@ -30,7 +33,11 @@ export default defineConfig({
     name,
     // The browser kits run the auth flow and two-factor; the API kit its own spec.
     testMatch: kit.spec === 'auth' ? ['auth.spec.ts', 'two-factor.spec.ts'] : `${kit.spec}.spec.ts`,
-    use: { baseURL: `http://127.0.0.1:${kit.port}`, browserName: 'chromium' as const },
-    metadata: { kit: name, dir: join(work, name), ssr: kit.ssrPort !== undefined },
+    use: {
+      baseURL: `http://127.0.0.1:${kit.port}`,
+      browserName: 'chromium' as const,
+      launchOptions: { args: [`--host-resolver-rules=MAP ${LAN_HOST} 127.0.0.1`] },
+    },
+    metadata: { kit: name, dir: join(work, name), ssr: kit.ssrPort !== undefined, lanURL: `http://${LAN_HOST}:${kit.port}` },
   })),
 })

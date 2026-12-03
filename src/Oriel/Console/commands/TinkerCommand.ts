@@ -1,4 +1,3 @@
-import { start } from 'node:repl'
 import { Application } from '@orieljs/contracts'
 import { inject } from '@orieljs/container'
 import { Command } from '../Command'
@@ -21,9 +20,10 @@ export class TinkerCommand extends Command {
     super()
   }
 
-  override handle(): Promise<number> {
+  override async handle(): Promise<number> {
     const app = inject(Application)
-    const startRepl = this.tinkerOptions.start ?? ((options) => start(options))
+    // node:repl turns domains on for the whole process, which slows every event: loaded only when tinker runs.
+    const startRepl = this.tinkerOptions.start ?? (await import('node:repl')).start
     return new Promise((resolve) => {
       const repl = startRepl({ prompt: 'oriel> ' })
       repl.context.app = app

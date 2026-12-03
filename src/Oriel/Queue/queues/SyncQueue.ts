@@ -23,6 +23,11 @@ export class SyncQueue extends QueueBase {
     return payload.uuid
   }
 
+  /** A chain's next job runs at once, as any sync job: nothing is queued, so no JobQueued. */
+  override pushChained(payload: QueueJobPayload, queue?: string): Promise<string> {
+    return this.pushRaw(payload, queue)
+  }
+
   /** The job has run already: nothing was queued. */
   protected override async raiseJobQueued(_queue: string, _id: string, _job: Job, _payload: QueuePayload, _delay: number | undefined): Promise<void> {}
 

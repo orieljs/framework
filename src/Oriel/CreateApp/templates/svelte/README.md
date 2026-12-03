@@ -44,6 +44,7 @@ The Svelte code lives in `resources/js`:
 - `components/`: `Icon`, `Brand`, `NavLink`, `SidebarNav`, `UserMenu`, `AppearanceSwitch`, `CopyButton`, `AppHead`
   (the page's title), `HeadingSmall`, `InputError` and `DeleteUser`.
 - `lib/appearance.svelte.ts`: `useAppearance()`, the Light / Dark / System setting as a rune, for the switches.
+- `lib/two-factor.ts`: the two-factor page's requests for its QR code, setup key and recovery codes.
 - `appearance.ts`, `menus.ts`, `names.ts` and `checklist.ts`: the browser code every kit shares.
 - `app.ts` and `ssr.ts`: the browser and server entries.
 

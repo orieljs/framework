@@ -114,7 +114,11 @@ export const Str = {
   beforeLast: (v: string, search: string) =>
     search === '' || !v.includes(search) ? v : v.slice(0, v.lastIndexOf(search)),
   between: (v: string, from: string, to: string) => Str.beforeLast(Str.after(v, from), to),
-  limit: (v: string, limit = 100, end = '...') => (v.length <= limit ? v : v.slice(0, limit).trimEnd() + end),
+  /** Counts characters (code points), so an emoji is never cut in half. */
+  limit: (v: string, limit = 100, end = '...') => {
+    const chars = [...v]
+    return chars.length <= limit ? v : chars.slice(0, limit).join('').trimEnd() + end
+  },
   start: (v: string, prefix: string) => (v.startsWith(prefix) ? v : prefix + v),
   finish: (v: string, cap: string) => (v.endsWith(cap) ? v : v + cap),
 }

@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { setTimeout as sleep } from 'node:timers/promises'
 import {
   ConfigRepository,
@@ -17,15 +18,17 @@ import {
   applyMiddlewareCallbacks,
   ConvertEmptyStringsToNull,
   HandleCors,
+  HttpServiceProvider,
   PreventRequestsDuringMaintenance,
   IncomingRequest,
   Kernel,
   setClientAddress,
   TrimStrings,
+  TrustHosts,
   type MiddlewareConfiguration,
 } from '@orieljs/http'
 import { PipelineServiceProvider } from '@orieljs/pipeline'
-import { BaseRouter } from '@orieljs/routing'
+import { BaseRouter, SetCacheHeaders } from '@orieljs/routing'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { recordingHandler } from '../Routing/support'
 
@@ -339,5 +342,119 @@ describe('withMiddleware() callbacks', () => {
     const { app, kernel } = await setup()
     applyMiddlewareCallbacks(app, kernel)
     expect(kernel.getGlobalMiddleware()).toEqual([HandleCors, PreventRequestsDuringMaintenance, TrimStrings, ConvertEmptyStringsToNull])
+  })
+})
+
+describe('cache.headers and cookies added on the way out', () => {
+  const md5 = (body: string) => `"${createHash('md5').update(body).digest('hex')}"`
+  const withCookie = (name: string, cacheControl?: string) =>
+    class implements Middleware {
+      async handle(request: HttpRequest, next: Next) {
+        const response = await next(request)
+        const headers = new Headers(response.headers)
+        if (cacheControl !== undefined) headers.set('cache-control', cacheControl)
+        headers.append('set-cookie', `${name}; Path=/; HttpOnly`)
+        return new Response(response.body, { status: response.status, headers })
+      }
+    }
+  async function cached() {
+    const context = await setup()
+    context.router.aliasMiddleware('cache.headers', SetCacheHeaders)
+    context.router.aliasMiddleware('private.cookie', withCookie('pref=dark', 'private, no-cache'))
+    context.router.middlewareGroup('web', [withCookie('oriel_session=abc')])
+    context.router.get('/pricing', () => 'pricing').middleware(['web', 'cache.headers:public;max_age=3600;etag'])
+    context.router.get('/docs', () => 'docs').middleware('cache.headers:public;max_age=3600;etag')
+    context.router.get('/mine', () => 'mine').middleware(['private.cookie', 'cache.headers:public;max_age=60'])
+    return context
+  }
+
+  test('a web route whose session cookie is added after cache.headers gets neither Cache-Control nor ETag', async () => {
+    const { app } = await cached()
+    const response = await app.handle(new Request('http://localhost/pricing'))
+    expect([response.status, response.headers.get('cache-control'), response.headers.get('etag')]).toEqual([200, null, null])
+    expect(response.headers.get('set-cookie')).toBe('oriel_session=abc; Path=/; HttpOnly')
+    expect(await response.text()).toBe('pricing')
+  })
+
+  test('a matching If-None-Match there gets the full page, not a 304', async () => {
+    const { app } = await cached()
+    const response = await app.handle(new Request('http://localhost/pricing', { headers: { 'if-none-match': md5('pricing') } }))
+    expect([response.status, await response.text(), response.headers.get('etag')]).toEqual([200, 'pricing', null])
+    expect(response.headers.get('set-cookie')).toContain('oriel_session=abc')
+  })
+
+  test('a route that sets no cookie keeps both; a global middleware adding one takes them back', async () => {
+    const { app, kernel } = await cached()
+    const plain = await app.handle(new Request('http://localhost/docs'))
+    expect([plain.headers.get('cache-control'), plain.headers.get('etag')]).toEqual(['public, max-age=3600', md5('docs')])
+    kernel.appendMiddleware(withCookie('global=1'))
+    const cookied = await app.handle(new Request('http://localhost/docs'))
+    expect([cookied.headers.get('cache-control'), cookied.headers.get('etag')]).toEqual([null, null])
+  })
+
+  // Guard (Review Focus 1): passes before and after.
+  test("a Cache-Control an outer middleware writes after cache.headers is that middleware's, and stays", async () => {
+    const { app } = await cached()
+    expect((await app.handle(new Request('http://localhost/mine'))).headers.get('cache-control')).toBe('private, no-cache')
+  })
+})
+
+describe('how often global middleware are built', () => {
+  test("the kernel builds Oriel's global middleware once per app", async () => {
+    // TrustHosts trusts app.url's host.
+    const { app, router } = await setup({ app: { url: 'http://localhost' } })
+    await app.register(HttpServiceProvider)
+    // The provider's kernel handles requests from here; booting applies its default global list, so set this one after.
+    await app.boot()
+    const kernel = app.make(HttpKernel) as Kernel
+    const ours = [HandleCors, PreventRequestsDuringMaintenance, TrimStrings, ConvertEmptyStringsToNull, TrustHosts]
+    const built = new Map<unknown, number>()
+    for (const cls of ours) app.resolving(cls, () => void built.set(cls, (built.get(cls) ?? 0) + 1))
+    kernel.setGlobalMiddleware(ours)
+    router.get('/', () => 'ok')
+    for (let i = 0; i < 2; i++) expect(await (await app.handle(new Request('http://localhost/'))).text()).toBe('ok')
+    expect(ours.map((cls) => built.get(cls))).toEqual([1, 1, 1, 1, 1])
+  })
+
+  test("an app's global middleware is built per request, and once when the app binds it as a singleton", async () => {
+    let built = 0
+    class Counting implements Middleware {
+      constructor() {
+        built++
+      }
+      handle(request: HttpRequest, next: Next) {
+        return next(request)
+      }
+    }
+    const { app, router, kernel } = await setup()
+    kernel.setGlobalMiddleware([Counting])
+    router.get('/', () => 'ok')
+    for (let i = 0; i < 2; i++) await app.handle(new Request('http://localhost/'))
+    expect(built).toBe(2)
+    built = 0
+    app.singleton(Counting)
+    for (let i = 0; i < 2; i++) await app.handle(new Request('http://localhost/'))
+    expect(built).toBe(1)
+  })
+
+  test("a global middleware bound once still gets each request's terminate()", async () => {
+    const seen: string[] = []
+    class Terminable implements Middleware {
+      handle(request: HttpRequest, next: Next) {
+        return next(request)
+      }
+      async terminate() {
+        seen.push(inject(HttpRequest).path())
+      }
+    }
+    const { app, router, kernel } = await setup()
+    app.singleton(Terminable)
+    kernel.setGlobalMiddleware([Terminable])
+    router.get('/{page}', () => 'ok')
+    for (const page of ['one', 'two']) {
+      const raw = new Request(`http://localhost/${page}`)
+      await kernel.terminate(raw, await app.handle(raw))
+    }
+    expect(seen).toEqual(['one', 'two'])
   })
 })

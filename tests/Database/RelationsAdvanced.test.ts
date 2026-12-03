@@ -180,6 +180,19 @@ describeEachDriver('advanced relations', (driver, config) => {
     expect(await post.tags().count()).toBe(0)
   })
 
+  test('refresh() on a model loaded through a belongsToMany keeps its pivot and reloads its relations', async () => {
+    await post.tags().attach(php, { note: 'first' })
+    const tag = (await post.tags().first())!
+    await tag.load('posts')
+    await php.update({ name: 'PHP' })
+    await other.tags().attach(php)
+    await expect(tag.refresh()).resolves.toBe(tag)
+    expect(tag.name).toBe('PHP')
+    expect(tag.pivot).toBeInstanceOf(Pivot)
+    expect(tag.pivot!.getAttribute('note')).toBe('first')
+    expect(tag.getRelation('posts').count()).toBe(2)
+  })
+
   test('belongsToMany: sync, syncWithoutDetaching, toggle, updateExistingPivot and create', async () => {
     await post.tags().attach([php.id, js.id])
     expect(await post.tags().sync({ [js.id]: { note: 'kept' }, [sql.id]: {} })).toEqual({ attached: [sql.id], detached: [php.id], updated: [js.id] })

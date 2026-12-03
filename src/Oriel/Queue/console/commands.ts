@@ -3,6 +3,7 @@ import {
   ClassRegistry,
   ConfigRepository,
   FailedJobProvider,
+  MaintenanceMode,
   QueueManager,
   type Application,
   type CommandContext,
@@ -58,6 +59,7 @@ export function listenerOptionsFrom(option: (name: string) => unknown): Listener
     maxTries: number(option('tries'), defaults.maxTries),
     rest: number(option('rest'), defaults.rest),
     stopWhenEmpty: option('stop-when-empty') === true,
+    force: option('force') === true,
   }
 }
 
@@ -75,6 +77,7 @@ export function workerOptionsFrom(option: (name: string) => unknown): WorkerOpti
     maxJobs: number(option('max-jobs'), defaults.maxJobs),
     maxTime: number(option('max-time'), defaults.maxTime),
     rest: number(option('rest'), defaults.rest),
+    force: option('force') === true,
   }
 }
 
@@ -105,7 +108,8 @@ export function registerQueueCommands(kernel: ConsoleKernel, context: QueueComma
       '{--memory=512 : The memory limit in megabytes, measured as V8 heap in use (a Node app on tsx uses about 115 MB at idle)} ' +
       '{--sleep=3 : Seconds to sleep when no job is available} ' +
       '{--rest=0 : Seconds to rest between jobs} {--timeout=60 : The number of seconds a child process can run} ' +
-      '{--tries=1 : Number of times to attempt a job before logging it failed}',
+      '{--tries=1 : Number of times to attempt a job before logging it failed} ' +
+      '{--force : Force the worker to run even in maintenance mode}',
     'Start processing jobs on the queue as a daemon',
     async (out) => {
       const connection = text(out.argument('connection')) ?? defaultConnection()
@@ -113,13 +117,19 @@ export function registerQueueCommands(kernel: ConsoleKernel, context: QueueComma
       const registry = container.make(ClassRegistry)
       await registerAppClasses(context.app.appPath(), registry)
       const name = (job: QueueJob) => job.payload().displayName
-      const worker = new Worker(container.make(QueueManager), container, {
-        processing: (job) => out.line(`  ${localTimestamp()} ${name(job)} RUNNING`),
-        processed: (job, ms) => out.line(`  ${localTimestamp()} ${name(job)} ${ms}ms DONE`),
-        failed: (job) => out.line(`  ${localTimestamp()} ${name(job)} FAIL`),
-        // Only the error's class: its message may carry payload data, and the ExceptionHandler reports it in full.
-        exception: (error, job) => out.error(`${job ? `${name(job)}: ` : ''}${errorClass(error)}`),
-      })
+      const isDownForMaintenance = () => (container.bound(MaintenanceMode) ? container.make(MaintenanceMode).active() : false)
+      const worker = new Worker(
+        container.make(QueueManager),
+        container,
+        {
+          processing: (job) => out.line(`  ${localTimestamp()} ${name(job)} RUNNING`),
+          processed: (job, ms) => out.line(`  ${localTimestamp()} ${name(job)} ${ms}ms DONE`),
+          failed: (job) => out.line(`  ${localTimestamp()} ${name(job)} FAIL`),
+          // Only the error's class: its message may carry payload data, and the ExceptionHandler reports it in full.
+          exception: (error, job) => out.error(`${job ? `${name(job)}: ` : ''}${errorClass(error)}`),
+        },
+        isDownForMaintenance,
+      )
       const options = workerOptionsFrom((option) => out.option(option))
       out.info(processingMessage(queue))
       if (out.option('once') === true) {
@@ -135,7 +145,8 @@ export function registerQueueCommands(kernel: ConsoleKernel, context: QueueComma
       '{--memory=512 : The memory limit in megabytes, measured as V8 heap in use (a Node app on tsx uses about 115 MB at idle)} ' +
       '{--queue= : The queue to listen on} {--sleep=3 : Number of seconds to sleep when no job is available} ' +
       '{--rest=0 : Number of seconds to rest between jobs} {--timeout=60 : The number of seconds a child process can run} ' +
-      '{--tries=1 : Number of times to attempt a job before logging it failed} {--stop-when-empty : Stop when the queue is empty}',
+      '{--tries=1 : Number of times to attempt a job before logging it failed} {--stop-when-empty : Stop when the queue is empty} ' +
+      '{--force : Force the worker to run even in maintenance mode}',
     'Listen to a given queue',
     async (out) => {
       const connection = text(out.argument('connection')) ?? defaultConnection()

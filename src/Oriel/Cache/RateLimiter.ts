@@ -21,11 +21,24 @@ export class CacheRateLimiter implements RateLimiter {
     return this.#limiters.get(name)
   }
 
-  /** Laravel's attempt(): false when `key` is out of attempts; else the callback's result (true for nothing), and a hit. */
+  /**
+   * Laravel's attempt(): false when `key` is out of attempts; else the callback's result (true for nothing), and a hit.
+   * It counts before it runs the callback, so attempts made at the same moment can't pass the limit together: a hit
+   * over the limit, or one whose callback throws, is taken back. Inside the callback, attempts() includes it.
+   */
   async attempt<T>(key: string, maxAttempts: number, callback: () => T | Promise<T>, decaySeconds = 60): Promise<T | boolean> {
     if (await this.tooManyAttempts(key, maxAttempts)) return false
-    const result = await callback()
-    await this.hit(key, decaySeconds)
+    if ((await this.hit(key, decaySeconds)) > maxAttempts) {
+      await this.decrement(key, decaySeconds)
+      return false
+    }
+    let result: T
+    try {
+      result = await callback()
+    } catch (error) {
+      await this.decrement(key, decaySeconds)
+      throw error
+    }
     return result === undefined || result === null ? true : result
   }
 
@@ -42,11 +55,17 @@ export class CacheRateLimiter implements RateLimiter {
     const clean = this.cleanKey(key)
     const cache = this.store()
     await cache.add(`${clean}:timer`, now() + decaySeconds, decaySeconds)
-    const added = await cache.add(clean, 0, decaySeconds)
+    // The first count is added as 1, so an increment() that returns 1 can only follow a count that vanished.
+    if (await cache.add(clean, 1, decaySeconds)) return 1
     const hits = await cache.increment(clean)
     // The count expired between add() and increment(), which then stored it forever: give it the window again.
-    if (!added && hits === 1) await cache.put(clean, 1, decaySeconds)
+    if (hits === 1) await cache.put(clean, 1, decaySeconds)
     return hits
+  }
+
+  /** Takes back `amount` hits, as Laravel's decrement(); `decaySeconds` is taken for its signature. Returns the hit count. */
+  async decrement(key: string, _decaySeconds = 60, amount = 1): Promise<number> {
+    return this.store().decrement(this.cleanKey(key), amount)
   }
 
   attempts(key: string): Promise<number> {

@@ -48,6 +48,23 @@ gives a database in memory, which your tests use.
 SQLite checks foreign keys, as `foreign_key_constraints: true` asks; set it to `false` to turn the checks off. Changing
 a table on SQLite rebuilds it: [SQLite and schema changes](migrations.md#sqlite-and-schema-changes) explains.
 
+A file database runs in WAL mode. Three keys set it, the ones Laravel's SQLite connection has (Laravel leaves them
+`null`, SQLite's own), and a new app's connection lists them:
+
+| Key | Default | What it is |
+| --- | --- | --- |
+| `journal_mode` | `'wal'` | `'delete'`, `'truncate'`, `'persist'`, `'memory'`, `'wal'` or `'off'` |
+| `synchronous` | `'normal'` in WAL mode, else SQLite's own (`'full'`) | `'off'`, `'normal'`, `'full'` or `'extra'` |
+| `busy_timeout` | `5000` | How long a query waits for a lock held by another process, in milliseconds |
+
+`null` leaves a setting as SQLite has it. In WAL mode a write doesn't wait for a full sync to disk, and readers don't
+wait for writers, so several processes (`oriel serve --workers`, a queue worker) can share the file. SQLite keeps two
+files beside the database, `database.sqlite-wal` and `database.sqlite-shm` (a new app's `.gitignore` covers them), so
+copying `database.sqlite` alone while the app runs can miss recent writes: back it up with
+`sqlite3 database/database.sqlite ".backup backup.sqlite"`, or `VACUUM INTO 'backup.sqlite'`. Keep the file on a local
+disk: WAL needs shared memory, which a network share doesn't give. For the rollback journal SQLite used before, set
+`journal_mode: 'delete'` and `synchronous: 'full'`.
+
 #### Configuration using URLs
 
 A `pgsql` or `mysql` connection can take a single `url`, such as the one a hosting provider gives you, in `DB_URL`:

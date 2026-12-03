@@ -90,6 +90,18 @@ export interface HttpRequest {
  * request reads it.
  */
 export const VALIDATED_INPUT: unique symbol = Symbol.for('oriel:http.validatedInput')
+/**
+ * Where a request keeps what `cache.headers` wrote on its response, so the kernel can take it back when a cookie is added
+ * on the way out (the `web` group's session cookie): Routing's SetCacheHeaders writes it, Http's kernel reads it.
+ */
+export const CACHE_HEADERS: unique symbol = Symbol.for('oriel:http.cacheHeaders')
+/** What `cache.headers` wrote: its Cache-Control and the one it replaced, its ETag, and the response a 304 replaced. */
+export interface CacheHeadersRecord {
+  cacheControl?: { written: string; replaced: string | null }
+  etag?: string
+  /** The response a 304 replaced, with the headers it had before `cache.headers` ran. */
+  full?: { status: number; statusText: string; headers: Headers; body: Uint8Array<ArrayBuffer> }
+}
 export const HttpRequest = token<HttpRequest>('Http.Request')
 
 export type Next = (request: HttpRequest) => Promise<Response>
@@ -108,6 +120,8 @@ export interface MiddlewareConfigurator {
   api(options: { append?: MiddlewareClass[]; prepend?: MiddlewareClass[]; remove?: MiddlewareClass[] }): this
   /** Takes middleware out of the global list. */
   remove(...middleware: MiddlewareClass[]): this
+  /** A copy of the global list, in order (Laravel 11's getGlobalMiddleware()). */
+  getGlobalMiddleware(): MiddlewareClass[]
   /** Fields TrimStrings leaves as sent (dotted keys), and callbacks that leave a whole request untouched. */
   trimStrings(options: { except?: Array<string | ((request: HttpRequest) => boolean)> }): this
   /** Callbacks that leave a whole request's empty strings as sent. */

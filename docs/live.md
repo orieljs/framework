@@ -377,7 +377,8 @@ const form = (
 | `passive`, `capture` | Accepted, and change nothing: Live listens once for each type of event |
 | A key, such as `enter`, `escape`, `space`, `tab` or `down` | On a key event, runs only for that key |
 
-`o:submit` always prevents the form's own submission.
+`o:submit` always prevents the form's own submission, `-once` included. With `-self`, a form inside the element is
+left to submit as usual.
 
 > [!NOTE]
 > In TSX, modifiers are joined by `-`, as in `o:click-prevent`; in plain HTML, Livewire's `.` works too
@@ -850,8 +851,10 @@ action redirects: then it is there on the next page.
 Each update runs the `auth`, `verified`, `guest`, `can` and `password.confirm` middleware of the route that rendered
 the page again, with that route's parameters, before the component's actions. A user who signed out in another tab gets
 a 401, one who lost an ability a 403, and one whose [password confirmation](authentication.md#password-confirmation)
-ran out a 423. On a 401 or a 423 the page reloads, so its middleware sends the browser to log in or to confirm the
-password. The list is `live.persistent_middleware`.
+ran out a 423. On a 401, or on the 423 `password.confirm` answers, the page reloads, so its middleware sends the browser
+to log in or to confirm the password. Any other 423 fails the request (`live:request-failed`). It reloads once: a second
+401 or 423 within ten minutes, before an update succeeds, leaves the page as it is, and stops an `o:poll` on a 401. The
+list is `live.persistent_middleware`.
 
 ## Announcing status messages
 

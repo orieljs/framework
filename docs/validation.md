@@ -792,7 +792,7 @@ safe.collect('tags')
 ```
 
 `only()` and `except()` take dotted keys too, `has()` says whether every key given is there, and `input()` reads one
-key, with a default. A validator's `safe()` gives the same, typed from its rules: `(await validator.safe()).only('name')`
+key, with a default. `collect()` gives a [collection](collections.md) of the values, or of the list at a key. A validator's `safe()` gives the same, typed from its rules: `(await validator.safe()).only('name')`
 is `{ name: string }`. Called before any `validate()`, `request().safe()` throws.
 
 ### The validated data's type

@@ -59,14 +59,17 @@ declare module '../app/Models/Book' {
       author_id: number
       co_author_id: number | null
       title: string
+      pages: number
     }
     $self?: Book
     $hidden?: 'author_id'
     $appends?: 'label'
+    $accessors?: 'pages'
     id: number
     author_id: number
     co_author_id: number | null
     title: string
+    pages: ReturnType<Book['getPagesAttribute']>
     label: ReturnType<Book['getLabelAttribute']>
   }
 }

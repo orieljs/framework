@@ -139,6 +139,9 @@ export interface ScheduledEvent {
   /** Uses a cache lock so only one server runs it. */
   onOneServer(): this
   runInBackground(): this
+  /** Runs even while the app is down for maintenance (Laravel's evenInMaintenanceMode()). */
+  evenInMaintenanceMode(): this
+  runsInMaintenanceMode(): boolean
   name(name: string): this
   description(description: string): this
   /** Runs before the event, once its filters and locks let it run. */
@@ -157,7 +160,8 @@ export interface ScheduledEvent {
    * or of the name for call() and job() events (Laravel's mutexName()). schedule:clear-cache deletes it.
    */
   mutexName(): string
-  isDue(now: Date): boolean
+  /** Due at `now`; never while `downForMaintenance`, unless evenInMaintenanceMode(). */
+  isDue(now: Date, downForMaintenance?: boolean): boolean
   run(): Promise<void>
 }
 
@@ -166,7 +170,8 @@ export interface Schedule {
   job(job: Job, queue?: string, connection?: string): ScheduledEvent
   call(callback: () => unknown | Promise<unknown>): ScheduledEvent
   events(): ScheduledEvent[]
-  dueEvents(now: Date): ScheduledEvent[]
+  /** The events due at `now`; while `downForMaintenance`, only the evenInMaintenanceMode() ones. */
+  dueEvents(now: Date, downForMaintenance?: boolean): ScheduledEvent[]
   /** The events with a due minute after `from` and up to `to`, each once: what a trigger that runs now and then owes. */
   dueBetween(from: Date, to: Date): ScheduledEvent[]
 }

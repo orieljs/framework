@@ -12,19 +12,24 @@ const LINES: Record<string, string> = {
 
 /**
  * Laravel's __(): the line for `key` with `:placeholders` filled (`:name`, `:Name` capitalized, `:NAME` upper-cased),
- * longest placeholder first. A key with no line comes back as is, so a sentence can be its own key:
+ * in one pass, as Laravel's `strtr()`: the longest placeholder first, and a value that holds a placeholder stays as
+ * given. A key with no line comes back as is, so a sentence can be its own key:
  * __('auth.failed'), __('auth.throttle', { seconds: 30 }), __('A reset link will be sent if the account exists.').
  */
 export function __(key: string, replace: Record<string, string | number> = {}): string {
-  let line = LINES[key] ?? key
-  const names = Object.keys(replace).sort((a, b) => b.length - a.length)
-  for (const name of names) {
-    const value = String(replace[name])
-    const capitalized = name.charAt(0).toUpperCase() + name.slice(1)
-    line = line
-      .replaceAll(`:${capitalized}`, value.charAt(0).toUpperCase() + value.slice(1))
-      .replaceAll(`:${name.toUpperCase()}`, value.toUpperCase())
-      .replaceAll(`:${name}`, value)
+  const line = LINES[key] ?? key
+  const replacements = new Map<string, string>()
+  // Laravel's order, so `:key` wins a tie with `:Key` or `:KEY` (a one-letter name).
+  for (const [name, raw] of Object.entries(replace)) {
+    const value = String(raw)
+    replacements.set(`:${name.charAt(0).toUpperCase()}${name.slice(1)}`, value.charAt(0).toUpperCase() + value.slice(1))
+    replacements.set(`:${name.toUpperCase()}`, value.toUpperCase())
+    replacements.set(`:${name}`, value)
   }
-  return line
+  if (replacements.size === 0) return line
+  const pattern = [...replacements.keys()]
+    .sort((a, b) => b.length - a.length)
+    .map((placeholder) => placeholder.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+    .join('|')
+  return line.replace(new RegExp(pattern, 'g'), (placeholder) => replacements.get(placeholder)!)
 }

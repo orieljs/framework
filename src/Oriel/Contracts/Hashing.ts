@@ -5,5 +5,10 @@ export interface Hasher {
   check(value: string, hashed: string): Promise<boolean>
   needsRehash(hashed: string): boolean
   info(hashed: string): { algorithm: string; options: Record<string, unknown> }
+  /**
+   * Whether a hash uses this hasher's algorithm with settings no stronger than its own (Laravel 11's
+   * verifyConfiguration()): the hashed cast keeps such a hash. Optional: without it, `!needsRehash()` decides.
+   */
+  verifyConfiguration?(hashed: string): boolean
 }
 export const Hasher = token<Hasher>('Hashing.Hasher')

@@ -24,7 +24,7 @@ export const byCustomer = orders.groupBy('customer')
 
 Documentation: https://orieljs.vercel.app/docs/collections
 
-Status: early alpha. APIs will change.
+Status: beta. APIs may still change before 1.0.
 
 ## License
 

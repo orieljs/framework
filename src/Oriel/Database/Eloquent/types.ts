@@ -106,8 +106,15 @@ type Setters<M> = {
 /** The keys a write of M takes: its attribute names, and the snake_case names of its public `set<Name>Attribute()`. */
 export type WritableKey<M> = (keyof Attributes<M> & string) | (keyof Setters<M> & string)
 
-/** The type a write gives a key: the attribute's, or what its set mutator takes. */
-type WriteType<M, K> = K extends keyof Attributes<M> ? Attributes<M>[K] : K extends keyof Setters<M> ? Setters<M>[K] : never
+/** What `model:types` says a write takes beyond a column's read type (`$writes`): a boolean for a tinyint(1), a Date for a timestamp cast. */
+type WriteExtras<M> = M extends { $writes?: infer W } ? NonNullable<W> : Record<never, never>
+
+/** The type a write gives a key: the attribute's (and its `$writes` extra), or what its set mutator takes. */
+type WriteType<M, K> = K extends keyof Attributes<M>
+  ? Attributes<M>[K] | (K extends keyof WriteExtras<M> ? WriteExtras<M>[K] : never)
+  : K extends keyof Setters<M>
+    ? Setters<M>[K]
+    : never
 
 /**
  * What a write of M (create(), fill(), update(), …) takes for the attributes T: any `Row` when M has no generated
@@ -118,6 +125,16 @@ export type WriteAttributes<M, T = Row> = string extends keyof T
   ? Row
   : HasGeneratedTypes<M> extends true
     ? { [K in keyof T]: K extends WritableKey<M> ? WriteCheck<T[K], WriteValue<WriteType<M, K>>> : never }
+    : Row
+
+/**
+ * The first argument of firstOrCreate(), firstOrNew(), updateOrCreate() and createOrFirst(): a search, then a write, so
+ * each key a column (a set mutator's key isn't one) and each value its `WriteValue`, an `unknown` one accepted.
+ */
+export type SearchAttributes<M, T = Row> = string extends keyof T
+  ? Row
+  : HasGeneratedTypes<M> extends true
+    ? { [K in keyof T]: K extends keyof Attributes<M> & string ? WriteCheck<T[K], WriteValue<WriteType<M, K>>> : never }
     : Row
 
 /**

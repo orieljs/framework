@@ -33,7 +33,7 @@ Precognition (`useForm('post', url, data).validate('title')`, `form.withPrecogni
 
 Documentation: https://orieljs.vercel.app/docs/inertia
 
-Status: early alpha. APIs will change.
+Status: beta. APIs may still change before 1.0.
 
 ## License
 

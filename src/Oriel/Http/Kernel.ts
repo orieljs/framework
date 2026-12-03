@@ -1,4 +1,5 @@
 import {
+  CACHE_HEADERS,
   ConfigRepository,
   CurrentRoute,
   ExceptionHandler,
@@ -12,10 +13,11 @@ import {
   type MiddlewareClass,
 } from '@orieljs/contracts'
 import { currentContainer } from '@orieljs/container'
+import { withoutCacheHeaders } from './cacheHeaders'
 import { HttpServerError } from './errors'
 import { IncomingRequest } from './IncomingRequest'
 import { ConvertEmptyStringsToNull } from './middleware/ConvertEmptyStringsToNull'
-import { HandleCors } from './middleware/HandleCors'
+import { addCorsHeaders, HandleCors } from './middleware/HandleCors'
 import { PreventRequestsDuringMaintenance } from './middleware/PreventRequestsDuringMaintenance'
 import { TrimStrings } from './middleware/TrimStrings'
 
@@ -88,10 +90,11 @@ export class Kernel implements HttpKernel {
       this.#requests.set(raw, state)
       await request.load()
       response = await this.#sendThroughGlobal(state)
+      response = this.#dropCacheHeadersForCookies(request, response)
     } catch (error) {
       request ??= this.#bareRequest(scope, raw)
       if (request !== undefined) {
-        response = await this.#renderLast(scope, request, error)
+        response = this.#withCors(request, await this.#renderLast(scope, request, error))
       } else {
         await this.#report(scope, error)
         response = plainServerError()
@@ -136,6 +139,25 @@ export class Kernel implements HttpKernel {
       return
     }
     await this.app.terminate()
+  }
+
+  /**
+   * The CORS headers on an answer the global middleware never saw (an error raised while the request was read), while
+   * HandleCors is one of them. It never throws: this is the last-resort path.
+   */
+  #withCors(request: HttpRequest, response: Response): Response {
+    if (!this.#middleware.includes(HandleCors)) return response
+    try {
+      return addCorsHeaders(request, response)
+    } catch {
+      return response
+    }
+  }
+
+  /** `cache.headers` promised to leave alone a response that sets a cookie: take back what it wrote when one was added later. */
+  #dropCacheHeadersForCookies(request: IncomingRequest, response: Response): Response {
+    const record = request[CACHE_HEADERS]
+    return record !== undefined && response.headers.has('set-cookie') ? withoutCacheHeaders(response, record) : response
   }
 
   #sendThroughGlobal(state: RequestState): Promise<Response> {

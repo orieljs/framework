@@ -2,6 +2,7 @@ import type {} from './fixtures/types-app/types/models'
 import type { Builder, Column, ModelBuilder } from '@orieljs/database'
 import { expectTypeOf, test } from 'vitest'
 import { Article, ArticleStatus } from './fixtures/types-app/app/Models/Article'
+import { Book } from './fixtures/types-app/app/Models/Book'
 
 // Article declares no attributes: every type below comes from the generated fixtures/types-app/types/models.d.ts,
 // which TypeGenerator.test.ts proves is exactly what `oriel model:types` writes.
@@ -40,4 +41,9 @@ test('static scope proxies are typed from the generated namespace', () => {
   expectTypeOf(Article.ofStatus(ArticleStatus.Live).first()).toEqualTypeOf<Promise<Article | undefined>>()
   // @ts-expect-error ofStatus needs a status
   Article.ofStatus()
+})
+
+test('an accessor over a column types the attribute as its return type; writes keep the column type', () => {
+  expectTypeOf(new Book().pages).toEqualTypeOf<string>()
+  void Book.create({ pages: 3 })
 })

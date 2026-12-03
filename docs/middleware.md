@@ -99,6 +99,12 @@ export class EnsureTokenIsValid implements Middleware {
 > your app runs, so Oriel builds middleware with no constructor arguments, and `inject()` reads what they need from
 > the container instead.
 
+A global middleware is resolved from the container on each request. To build yours once, bind it as a singleton in a
+service provider's `register()`, `this.app.singleton(EnsureTokenIsValid)`: then one instance handles every request,
+including requests running at the same time, so it must keep nothing per request on itself, and a field it fills with
+`inject()` must hold something every request shares, such as the config. Oriel's own global middleware are built once
+this way.
+
 ## Registering middleware
 
 ### Global middleware
@@ -113,8 +119,10 @@ Application.configure({ basePath: '.' }).withMiddleware((middleware) => {
 })
 ```
 
-`append()` adds it at the end of the global list, and `prepend()` at the start. The list starts with `HandleCors`, which
-answers [CORS](routing.md#cross-origin-resource-sharing-cors) on `api/*`, then `TrimStrings`, which trims every text
+`append()` adds it at the end of the global list, and `prepend()` at the start, after `RenameClasses`, which stays first
+so it renames every page that leaves. After it come `HandleCors`, which answers
+[CORS](routing.md#cross-origin-resource-sharing-cors) on `api/*`, `PreventRequestsDuringMaintenance`, which answers 503
+while the app is [down](configuration.md#maintenance-mode), then `TrimStrings`, which trims every text
 input except `password`, `password_confirmation` and `current_password`, and `ConvertEmptyStringsToNull`, which turns
 empty inputs into `null`. `remove()` takes a middleware out of the list, and `trimStrings()` and
 `convertEmptyStringsToNull()` give those two their exceptions, as
@@ -236,7 +244,7 @@ they own.
 | --- | --- | --- |
 | `auth` | `Authenticate` | Lets signed-in users through. A guest gets a 401 for JSON, or a redirect to the login page. `auth:token` names the guard; with several, the first that has a user wins |
 | `auth.session` | `AuthenticateSession` | Signs a session out once the user's password changed elsewhere, on every session driver (see [invalidating sessions on other devices](authentication.md#invalidating-sessions-on-other-devices)) |
-| `cache.headers` | `SetCacheHeaders` | Sets `Cache-Control` on GET and HEAD responses, as `cache.headers:public;max_age=3600;s_maxage=86400;etag` (`etag` adds an ETag and answers 304 when it matches); a response that sets a cookie is left alone, so a CDN never stores one visitor's page |
+| `cache.headers` | `SetCacheHeaders` | Sets `Cache-Control` on GET and HEAD responses, as `cache.headers:public;max_age=3600;s_maxage=86400;etag` (`etag` adds an ETag and answers 304 when it matches); a response that sets a cookie, itself or on its way out (the `web` group's session cookie), gets neither header, so a CDN never stores one visitor's page |
 | `can` | `Authorize` | Checks an ability with the gate, as `can:update,post`; a parameter that names a route parameter passes the bound model. A denial is a 403 |
 | `guest` | `RedirectIfAuthenticated` | Lets guests through, and redirects signed-in users |
 | `inertia.encrypt` | `EncryptHistory` | Encrypts the browser history state of the Inertia pages behind it |
@@ -354,7 +362,9 @@ user.
 
 > [!NOTE]
 > Laravel calls `terminate()` on a fresh instance unless you register the middleware as a singleton. Oriel calls it
-> on the instance that handled the request, so `handle()` can leave it what it needs in a field.
+> on the instance that handled the request, so `handle()` can leave it what it needs in a field, unless you bound the
+> middleware as a singleton: then one instance serves every request, and what `terminate()` needs goes with the
+> request instead.
 
 ## Precognitive requests
 

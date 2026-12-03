@@ -1,4 +1,5 @@
 import { existsSync } from 'node:fs'
+import { createRequire } from 'node:module'
 import { join } from 'node:path'
 
 /** A driver the app hasn't installed: says which package, what wants it, and the command for the app's package manager. */
@@ -39,6 +40,19 @@ function isMissing(error: unknown, packageName: string): boolean {
   if (!notFound) return false
   const name = packageName.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')
   return new RegExp(`(?:package|module|url) ['"]?${name}(?:['"\\s]|$)`).test(error.message)
+}
+
+/**
+ * Whether `packageName` resolves from `from` (a resolve, never an import): false only when the package itself is
+ * missing, by the same test importOptional() uses, so a package that resolves only for `import` still counts.
+ */
+export function canResolve(packageName: string, from: string | URL = import.meta.url): boolean {
+  try {
+    createRequire(from).resolve(packageName)
+    return true
+  } catch (error) {
+    return !isMissing(error, packageName)
+  }
 }
 
 /**

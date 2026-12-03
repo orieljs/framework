@@ -22,7 +22,7 @@ export async function changePassword(user: User, current: string, next: string):
 
 Documentation: https://orieljs.vercel.app/docs/hashing
 
-Status: early alpha. APIs will change.
+Status: beta. APIs may still change before 1.0.
 
 ## License
 

@@ -13,6 +13,9 @@ export default {
       database: env('DB_DATABASE', join(basePath, 'database/database.sqlite')),
       prefix: '',
       foreign_key_constraints: true,
+      journal_mode: 'wal',
+      synchronous: 'normal',
+      busy_timeout: 5000,
     },
     pgsql: {
       driver: 'pgsql',

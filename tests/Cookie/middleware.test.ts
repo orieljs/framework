@@ -7,9 +7,9 @@ import { fakeRequest, type FakeRequestOptions } from './support'
 
 const encrypter = new Encrypter(new Uint8Array(32).fill(5))
 
-function setup(options: FakeRequestOptions = {}) {
+function setup(options: FakeRequestOptions = {}, using: Encrypter = encrypter) {
   const root = new Container()
-  root.instance(EncrypterToken, encrypter)
+  root.instance(EncrypterToken, using)
   root.scoped(CookieJarToken, () => new CookieJar())
   const scope = root.createScope()
   const request = fakeRequest(options)
@@ -169,6 +169,89 @@ describe('EncryptCookies', () => {
     const { scope, request } = setup()
     const response = new Response('x')
     expect(await scope.run(() => new EncryptCookies().handle(request, async () => response))).toBe(response)
+  })
+})
+
+describe('EncryptCookies across requests', () => {
+  const SESSION = 'Kq3vT0d6Rk2yW8pN1bX5sZ7fH9jL4mC6aE2gU0iO'
+  // What the code wrote before cookie encryption got cheaper, for oriel_session = SESSION: under the test key (5s),
+  // and under a second key (6s). The format stays, so these keep reading.
+  const UNDER_KEY_5 = 'eyJpdiI6IjZMVmlhNGpLSUpBWTRxTEEiLCJ2YWx1ZSI6IjZKQkFIK1FmNVA2MEJ2UVYxOTVqaDI1b2NpODU0aXNJSHZLYmN4R2FwK0dEYzNsc0tmZGxQWGh3VFdTNEYvVlIvOHFxT1Fsc0JGc0F3OG5Qc2I0S2s4c29PRTZPeU5vUVAwTzJxWDExcm9iaSIsIm1hYyI6IiIsInRhZyI6InJTVVNQdUU2d3cwUjYvMDdoaVlCVVE9PSJ9'
+  const UNDER_KEY_6 = 'eyJpdiI6InpyZ2s5YWVDU3o2YnBmcnYiLCJ2YWx1ZSI6Iks1ZWZDMHY1eXQ3aWdMRkNRMEQwWk1YbHJFaGZnU2N3RjdjR2U2b1h3L2FhZmNYUnBySi9Mak9kTmlrUDEzZXZCeTc0TnQ0SHVEbDU3OUFzYlExVjExVWNQVE5IRTdIZHQxR0s0eEpnbWJPUCIsIm1hYyI6IiIsInRhZyI6InBDcE00WmpVNzhTd09oOVJPMmFmR2c9PSJ9'
+
+  /** One request carrying `cookie`: what oriel_session read as, and the Set-Cookie the app's `write` produced. */
+  async function visit(cookie: string, using: Encrypter = encrypter, write?: (read: string | undefined) => string | undefined) {
+    const { scope, request } = setup({ headers: { cookie } }, using)
+    let read: string | undefined
+    const response = await scope.run(() =>
+      new EncryptCookies().handle(request, async (r) => {
+        read = r.cookie('oriel_session')
+        const value = write?.(read)
+        return new Response('ok', value === undefined ? {} : { headers: { 'Set-Cookie': `oriel_session=${value}; Path=/; HttpOnly; SameSite=Lax` } })
+      }),
+    )
+    const header = response.headers.getSetCookie()[0]
+    return { read, sent: header === undefined ? undefined : parseSetCookie(header) }
+  }
+
+  test('a cookie written before this change still reads', async () => {
+    expect((await visit(`oriel_session=${UNDER_KEY_5}`)).read).toBe(SESSION)
+  })
+
+  test('a cookie under a previous key reads, and goes back encrypted under the current key', async () => {
+    const rotated = new Encrypter(new Uint8Array(32).fill(5)).previousKeys([new Uint8Array(32).fill(6)])
+    const { read, sent } = await visit(`oriel_session=${UNDER_KEY_6}`, rotated, (value) => value)
+    expect(read).toBe(SESSION)
+    const currentOnly = new Encrypter(new Uint8Array(32).fill(5))
+    expect(CookieValuePrefix.validate('oriel_session', currentOnly.decrypt<string>(sent!.value, false), [currentOnly.getKey()])).toBe(SESSION)
+    expect(sent!.attributes).toBe('; Path=/; HttpOnly; SameSite=Lax')
+  })
+
+  test('a tampered cookie, or a valid one sent under another name, reads as absent, the second time too', async () => {
+    const tampered = `${UNDER_KEY_5.slice(0, 40)}${UNDER_KEY_5[40] === 'A' ? 'B' : 'A'}${UNDER_KEY_5.slice(41)}`
+    for (let time = 0; time < 2; time++) {
+      expect((await visit(`oriel_session=${tampered}`)).read).toBeUndefined()
+      const { scope, request } = setup({ headers: { cookie: `other=${UNDER_KEY_5}` } })
+      let other: string | undefined = 'unset'
+      await scope.run(() =>
+        new EncryptCookies().handle(request, async (r) => {
+          other = r.cookie('other')
+          return new Response('ok')
+        }),
+      )
+      expect(other).toBeUndefined()
+      // The genuine cookie under its own name reads in between, so a cache of it can't leak to the others.
+      expect((await visit(`oriel_session=${UNDER_KEY_5}`)).read).toBe(SESSION)
+    }
+  })
+
+  test('after previousKeys() drops a key on a running encrypter, a cookie under it reads as absent', async () => {
+    const rotated = new Encrypter(new Uint8Array(32).fill(5)).previousKeys([new Uint8Array(32).fill(6)])
+    expect((await visit(`oriel_session=${UNDER_KEY_6}`, rotated)).read).toBe(SESSION)
+    rotated.previousKeys([])
+    expect((await visit(`oriel_session=${UNDER_KEY_6}`, rotated)).read).toBeUndefined()
+  })
+
+  test('a changed value goes out freshly encrypted', async () => {
+    const { sent } = await visit(`oriel_session=${UNDER_KEY_5}`, encrypter, () => 'a-new-session-id')
+    expect(sent!.value).not.toBe(decodeURIComponent(UNDER_KEY_5))
+    expect(CookieValuePrefix.validate('oriel_session', encrypter.decrypt<string>(sent!.value, false), [encrypter.getKey()])).toBe('a-new-session-id')
+  })
+
+  test('an unchanged cookie read with the current key goes back with the ciphertext the browser sent', async () => {
+    const { sent } = await visit(`oriel_session=${UNDER_KEY_5}`, encrypter, (value) => value)
+    expect(sent!.value).toBe(decodeURIComponent(UNDER_KEY_5))
+    expect(sent!.attributes).toBe('; Path=/; HttpOnly; SameSite=Lax')
+  })
+
+  test('name prefixes stay right past the names each key keeps', () => {
+    const key = new Uint8Array(32).fill(9)
+    for (let i = 0; i < 150; i++) {
+      const name = `made_up_${i}`
+      const prefixed = `${CookieValuePrefix.create(name, key)}value`
+      expect(CookieValuePrefix.validate(name, prefixed, [key])).toBe('value')
+      expect(CookieValuePrefix.validate(`other_${i}`, prefixed, [key])).toBeUndefined()
+    }
   })
 })
 

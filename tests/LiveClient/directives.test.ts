@@ -184,3 +184,28 @@ describe('o:poll and o:offline', () => {
     expect($('#offline').style.display).toBe('none')
   })
 })
+
+test('o:submit-once prevents every native submission and runs its action once', async () => {
+  await open('/shortcuts')
+  const submit = () => {
+    const event = new window.Event('submit', { bubbles: true, cancelable: true })
+    $('#once-form').dispatchEvent(event)
+    return event
+  }
+  const first = submit()
+  await Live.settled()
+  const second = submit()
+  await Live.settled()
+  expect([first.defaultPrevented, second.defaultPrevented]).toEqual([true, true])
+  expect($('#log').textContent).toBe('submit')
+  expect(server.updates).toHaveLength(1)
+})
+
+test("o:submit-self leaves a form inside it alone: its native submission isn't prevented", async () => {
+  await open('/shortcuts')
+  const event = new window.Event('submit', { bubbles: true, cancelable: true })
+  $('#plain-form').dispatchEvent(event)
+  await Live.settled()
+  expect(event.defaultPrevented).toBe(false)
+  expect(server.updates).toHaveLength(0)
+})

@@ -421,9 +421,9 @@ A parameter takes a string, a number, a boolean or a model. A model's `getKey()`
 model itself or its typed `id`.
 
 `route:types` writes two files, both ignored by git: `types/routes.d.ts` for your server code, and
-`resources/js/oriel/routes.ts` for your pages. `--server` and `--output` write them somewhere else. The Inertia and
-API starter kits run it in `npm run typecheck`. The Inertia kits' Vite plugin also runs it when Vite starts, and again
-whenever a file in `routes/` or `app/Http/Controllers/` changes while `npm run dev` runs. In the Live kit, run it
+`resources/js/oriel/routes.ts` for your pages. `--server` and `--output` write them somewhere else. Every starter kit
+runs it in `npm run typecheck`. The Inertia kits' Vite plugin also runs it when Vite starts, and again whenever a file
+in `routes/` or `app/Http/Controllers/` changes while `npm run dev` runs. In an app made without a kit, run it
 yourself. Until the first run, any name is accepted.
 
 #### Route URLs in your pages
@@ -535,7 +535,8 @@ nested group adds its middleware after its parent's, and its prefixes after its 
 ### Middleware
 
 `middleware()` before `group()` gives every route in the group its middleware, which run in the order you list them,
-except that `auth` and `guest` run first ([Sorting middleware](middleware.md#sorting-middleware) has the rule):
+except that `auth` and `guest` run first, then `throttle` ([Sorting middleware](middleware.md#sorting-middleware) has
+the rule):
 
 ```ts
 Route.middleware(['auth', 'verified']).group(() => {
@@ -740,7 +741,9 @@ RateLimiter.for('uploads', async (request) =>
 )
 ```
 
-The function may return several limits, each counted on its own: past any of them, the request is refused.
+The function may return several limits: past any of them, the request is refused. Limits with the same `by()` key, or
+with none, share one count, so give each its own key, for example by prefixing it, as Laravel's docs advise. Each
+limit counts a request before it compares, so requests that arrive at the same moment can't pass it together.
 
 ```ts
 RateLimiter.for('login', (request) => [Limit.perMinute(500), Limit.perMinute(3).by(String(request.input('email')))])
@@ -774,7 +777,8 @@ Route.middleware('throttle:60,1').group(() => {
 ```
 
 It counts per signed-in user, on any route, and per IP address for a guest. The counts are kept in your
-cache's default store, or in the store that a `limiter` key in `config/cache.ts` names. Each response carries
+cache's default store, or in the store that a `limiter` key in `config/cache.ts` names; with
+[`serve --workers`](deployment.md#every-core), one the workers share, not `array` or `memory`. Each response carries
 `X-RateLimit-Limit` and `X-RateLimit-Remaining` headers. Past the limit, the route answers 429 ("Too Many Attempts.")
 with `Retry-After`, the seconds to wait, and `X-RateLimit-Reset`, the Unix time the window ends.
 
@@ -824,7 +828,8 @@ link.
 
 Oriel answers CORS `OPTIONS` requests with the values you configure, as Laravel does. The `HandleCors` middleware,
 in the global list, answers a browser's preflight request at once, and adds the CORS headers to every other response
-on the paths it covers, errors included.
+on the paths it covers, errors included, among them the 413 and the 400 for a body too large or input nested too
+deeply.
 
 By default it covers `api/*`: any origin may call your API routes, with any method and header, but without cookies or
 other credentials. To change that, publish the configuration with `node oriel install:api`, which writes

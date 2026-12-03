@@ -49,7 +49,8 @@ node oriel migrate --force --no-interaction
 node oriel -n db:seed
 ```
 
-A command that declares one of these names itself, such as a `{--env=}` option, keeps it. After `--`, they reach the
+A command that declares one of these names itself, such as a `{--env=}` option, keeps it, but `--env=<e>` also runs the
+app under that environment, loading `.env.<e>`, as the [upgrade guide](upgrade.md) says. After `--`, they reach the
 command as arguments.
 
 On Node, the script loads your TypeScript with `tsx`, which a new app has among its dependencies; Bun runs it as it
@@ -81,7 +82,7 @@ These are the commands every app has. A new app adds one of its own, `inspire`, 
 | `export` | Saves your app's pages as files any static host serves ([Static export](export.md)) |
 | `help` | Shows a command's help screen |
 | `list` | Lists the commands, all of them or one group's |
-| `serve` | Serves your app on Oriel's server; `--watch` restarts it when your code changes |
+| `serve` | Serves your app on Oriel's server; `--workers=auto` serves on every core, `--watch` restarts it when your code changes |
 | `test` | Runs your tests with Vitest |
 | `tinker` | Opens Node's REPL with your app in it |
 | `up` | Brings your app out of maintenance mode |
@@ -594,8 +595,8 @@ command, the one registered last, so a command of yours can take the place of on
 
 > [!WARNING]
 > Your commands in `app/Console/Commands` and `routes/console.ts` are loaded only when your app runs in the console:
-> under `oriel`, which `node oriel serve` is too, and in your tests. An app served by `public/index.ts` doesn't load
-> them, so `Artisan.call()` from one of its routes can't find them. A command registered in a service provider's
+> under `oriel`, except `oriel serve`, which runs your app as `public/index.ts` does, and in your tests. A served app
+> doesn't load them, so `Artisan.call()` from one of its routes can't find them. A command registered in a service provider's
 > `boot()` is there in both.
 
 ## Programmatically executing commands

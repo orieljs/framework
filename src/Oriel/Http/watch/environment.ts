@@ -69,3 +69,17 @@ export function serverEnvironment(options: ServerEnvironmentOptions = {}): NodeJ
   }
   return env
 }
+
+/**
+ * `--env=<e>` or `--env <e>` among a command's arguments, before `--`: the rule of Config's `loadEnvironment()`, copied
+ * here because Http may not import Config.
+ */
+export function envArgument(argv: readonly string[]): string | undefined {
+  for (let i = 0; i < argv.length; i++) {
+    const token = argv[i]!
+    if (token === '--') return undefined
+    if (token.startsWith('--env=')) return token.slice('--env='.length) || undefined
+    if (token === '--env' && argv[i + 1] !== undefined && !argv[i + 1]!.startsWith('-')) return argv[i + 1]
+  }
+  return undefined
+}

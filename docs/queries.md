@@ -243,8 +243,9 @@ const users = await DB.table('users').where('votes', '=', 100).where('age', '>',
 const same = await DB.table('users').where('votes', 100).get()
 ```
 
-The operators are `=`, `<`, `>`, `<=`, `>=`, `<>`, `!=`, `like`, `not like`, `ilike` and `not ilike`. Any other throws
-"Illegal operator [...].", so an operator can never carry SQL.
+The operators are `=`, `<`, `>`, `<=`, `>=`, `<>`, `!=`, `like`, `not like`, `ilike` and `not ilike`, and `in` and
+`not in`, which take a list as `whereIn()` and `whereNotIn()` do. Any other throws "Illegal operator [...].", so an
+operator can never carry SQL.
 
 An object gives several `=` conditions at once:
 

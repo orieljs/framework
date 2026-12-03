@@ -42,8 +42,10 @@ follow, and `with()` and `load()` type their results with the relations they loa
 With those types, a write is checked too: `create()`, `make()`, `fill()`, `forceFill()`, `update()`, `forceCreate()`,
 `firstOrNew()`, `firstOrCreate()` and `updateOrCreate()` refuse a key that is neither a column nor a set mutator's
 (`setHeadlineAttribute()` makes `headline` one), and a value of the wrong type, such as a list for a `string` column.
-A value Oriel turns into the column's type when it saves is accepted: a date as text or a timestamp, a number as text,
-`0` or `1` for a boolean, an enum member for its value. A key known only when the app runs goes in a
+The first argument of `firstOrNew()`, `firstOrCreate()` and `updateOrCreate()`, a search, takes columns only.
+A value Oriel turns into the column's type when it saves is accepted: a date as text or as Unix seconds, a number as text,
+`0`, `1` or a boolean for a boolean column, a `Date` for a `timestamp` cast, an enum member for its value. On SQLite and
+MySQL a boolean column is a `tinyint(1)` and reads back as `0` or `1`; the `bool` cast reads it as a boolean. A key known only when the app runs goes in a
 `Record<string, unknown>`, and a validated field without a type rule, typed `unknown`, is accepted as it is. A model
 without generated types takes any attributes, as before.
 
@@ -197,7 +199,8 @@ const flights = await Flight.where('active', 1).orderBy('name').limit(10).get()
 #### Refreshing models
 
 `fresh()` reads the model again from the database and returns a new one, and `refresh()` reads it into the model
-itself, its loaded relations included:
+itself, its loaded relations included; a model loaded through a many-to-many relation keeps its `pivot` as it was, as
+in Laravel:
 
 ```ts
 const flight = await Flight.where('number', 'FR 900').firstOrFail()
@@ -279,7 +282,8 @@ const flightOver = await Flight.where('legs', '>', 3).firstOrFail()
 
 ### Retrieving or creating models
 
-`firstOrCreate()` finds the model that matches its first argument, or creates it with both arguments. `firstOrNew()`
+`firstOrCreate()` finds the model that matches its first argument (a search, so its keys are columns: a set mutator's
+goes in the second), or creates it with both arguments. `firstOrNew()`
 does the same, but leaves the new model unsaved:
 
 ```ts
@@ -353,7 +357,9 @@ await flight.update({ delayed: 1 })
 await Flight.where('active', 1).where('destination', 'San Diego').update({ delayed: 1 })
 ```
 
-A query's `update()` writes the rows directly: their models aren't read, and their events don't fire.
+A query's `update()` writes the rows directly: their models aren't read, and their events don't fire. It stores a
+date-cast column's value as a save would (a number is Unix seconds); the model's other casts, `hashed` included, aren't
+applied.
 
 `updateOrCreate()` updates the model that matches its first argument, or creates one:
 

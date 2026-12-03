@@ -61,3 +61,8 @@ test('the base template depends on nodemailer at the repository\'s version: its 
   expect(base.dependencies.nodemailer).toBe('catalog:')
   expect(root.devDependencies.nodemailer).toBe('10.3.1')
 })
+
+test("the base app's config/database.ts names SQLite's journal_mode, synchronous and busy_timeout", () => {
+  const config = readFileSync(base('config/database.ts'), 'utf8')
+  expect(config).toMatch(/foreign_key_constraints: true,\n\s+journal_mode: 'wal',\n\s+synchronous: 'normal',\n\s+busy_timeout: 5000,/)
+})

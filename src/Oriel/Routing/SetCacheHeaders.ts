@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import type { HttpRequest, Middleware, Next } from '@orieljs/contracts'
+import { CACHE_HEADERS, type CacheHeadersRecord, type HttpRequest, type Middleware, type Next } from '@orieljs/contracts'
 
 /** The Cache-Control directives `cache.headers` takes, written with `_` as Laravel's are. */
 const DIRECTIVES = new Set([
@@ -21,7 +21,8 @@ const DIRECTIVES = new Set([
  * Laravel's SetCacheHeaders (`cache.headers:public;max_age=3600;s_maxage=86400;etag`): a GET or HEAD response gets
  * the Cache-Control directives, and with `etag` an ETag from the body's MD5, answering 304 to a matching
  * If-None-Match. A response that sets a cookie, or already says `no-store`, is left alone, so a CDN never stores a
- * page made for one visitor.
+ * page made for one visitor. So is one that gains a cookie on its way out (the `web` group's session cookie): what this
+ * middleware wrote is recorded on the request, and the kernel then takes it back.
  */
 export class SetCacheHeaders implements Middleware {
   async handle(request: HttpRequest, next: Next, ...parameters: string[]): Promise<Response> {
@@ -48,13 +49,25 @@ export class SetCacheHeaders implements Middleware {
       const directive = name.replace(/_/g, '-')
       directives.push(value === undefined ? directive : `${directive}=${value}`)
     }
-    if (directives.length > 0) headers.set('cache-control', directives.join(', '))
+    const holder = request as { [CACHE_HEADERS]?: CacheHeadersRecord }
+    const record: CacheHeadersRecord = { ...holder[CACHE_HEADERS] }
+    if (directives.length > 0) {
+      const written = directives.join(', ')
+      // A second cache.headers on the same request keeps the first one's replaced value: that is the page's own.
+      const replaced = record.cacheControl !== undefined ? record.cacheControl.replaced : response.headers.get('cache-control')
+      headers.set('cache-control', written)
+      record.cacheControl = { written, replaced }
+      holder[CACHE_HEADERS] = record
+    }
     if (!etag) return new Response(response.body, { status: response.status, statusText: response.statusText, headers })
 
     const body = new Uint8Array(await response.arrayBuffer())
     const tag = `"${createHash('md5').update(body).digest('hex')}"`
     headers.set('etag', tag)
+    record.etag = tag
+    holder[CACHE_HEADERS] = record
     if (matches(request.header('if-none-match'), tag)) {
+      record.full = { status: response.status, statusText: response.statusText, headers: new Headers(response.headers), body }
       const notModified = new Headers({ etag: tag })
       const cacheControl = headers.get('cache-control')
       if (cacheControl !== null) notModified.set('cache-control', cacheControl)

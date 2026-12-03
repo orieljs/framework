@@ -23,7 +23,7 @@ Route.middleware(['auth', 'verified']).group(() => {
 
 Documentation: https://orieljs.vercel.app/docs/routing
 
-Status: early alpha. APIs will change.
+Status: beta. APIs may still change before 1.0.
 
 ## License
 

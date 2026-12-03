@@ -1,4 +1,5 @@
-import { ConfigRepository, DatabaseManager, EventDispatcher, FailedJobProvider, QueueManager as QueueManagerToken } from '@orieljs/contracts'
+import { Dispatcher as Bus } from '@orieljs/bus'
+import { BusDispatcher, ConfigRepository, DatabaseManager, EventDispatcher, FailedJobProvider, QueueManager as QueueManagerToken } from '@orieljs/contracts'
 import { Repository } from '@orieljs/config'
 import type { Container } from '@orieljs/container'
 import { Dispatcher } from '@orieljs/events'
@@ -15,7 +16,7 @@ import {
 } from '@orieljs/queue'
 import { beforeEach, describe, expect, test } from 'vitest'
 import { FakeDatabaseManager } from './support/FakeDatabase'
-import { makeContainer } from './support/fixtures'
+import { FakeModel, makeContainer } from './support/fixtures'
 
 const log: string[] = []
 let container: Container
@@ -33,6 +34,13 @@ class Greet {
   }
 }
 
+class Member extends FakeModel {}
+class Welcome {
+  constructor(public member: Member) {}
+  handle() {
+    log.push(`welcome ${String(this.member.getKey())}`)
+  }
+}
 class Explode {
   tries = 2
   handle() {
@@ -123,5 +131,36 @@ describe('queue job events', () => {
     await plain.connection('sync').push(new Greet('Bo'))
     expect(log).toEqual(['hello Bo'])
     expect(seen).toEqual([])
+  })
+})
+
+describe('chains', () => {
+  test("a chain's next job dispatches JobQueued when the first hands it on", async () => {
+    const bus = new Bus(container)
+    container.instance(BusDispatcher, bus)
+    await bus.chain([new Greet('Ada'), new Greet('Bo')]).dispatch()
+    expect(seen).toEqual(['queued database:default #1 Greet delay undefined'])
+    seen.length = 0
+    await worker.runNextJob('database', 'default', options())
+    expect(seen).toEqual(['processing database Greet', 'queued database:default #2 Greet delay undefined', 'processed database Greet'])
+  })
+
+  test('a chain on the sync queue dispatches no JobQueued', async () => {
+    const bus = new Bus(container)
+    container.instance(BusDispatcher, bus)
+    await bus.chain([new Greet('Ada'), new Greet('Bo')]).onConnection('sync').dispatch()
+    expect(log).toEqual(['hello Ada', 'hello Bo'])
+    expect(seen.filter((line) => line.startsWith('queued'))).toEqual([])
+  })
+
+  test('a next job whose model is gone is still queued, without JobQueued', async () => {
+    const bus = new Bus(container)
+    container.instance(BusDispatcher, bus)
+    await bus.chain([new Greet('Ada'), new Welcome(await Member.create({ id: 7 }))]).dispatch()
+    Member.forget(7)
+    seen.length = 0
+    await worker.runNextJob('database', 'default', options())
+    expect(seen).toEqual(['processing database Greet', 'processed database Greet'])
+    expect(await manager.connection('database').size()).toBe(1)
   })
 })

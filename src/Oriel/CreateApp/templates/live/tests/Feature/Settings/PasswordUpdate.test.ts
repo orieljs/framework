@@ -1,4 +1,4 @@
-import { Hash, Live, ThrottleRequestsError } from '@orieljs/framework'
+import { Hash, Live } from '@orieljs/framework'
 import { RefreshDatabase } from '@orieljs/framework/testing'
 import { expect, test } from 'vitest'
 import Password from '../../../app/Live/Settings/Password'
@@ -70,7 +70,8 @@ test('the password can be changed six times a minute; the seventh is refused', a
   }
 
   await component.set({ current_password: current, password: 'new-password-7', password_confirmation: 'new-password-7' })
-  await expect(component.call('updatePassword')).rejects.toBeInstanceOf(ThrottleRequestsError)
+  await component.call('updatePassword')
+  component.assertHasErrors('current_password').assertSee('Too many attempts. Please try again in')
 
   expect(await Hash.check('new-password-6', (await user.fresh())!.password)).toBe(true)
 })
@@ -86,6 +87,7 @@ test('a wrong current password counts toward the six', async () => {
   }
 
   await component.set({ current_password: 'password', password: 'new-password', password_confirmation: 'new-password' })
-  await expect(component.call('updatePassword')).rejects.toBeInstanceOf(ThrottleRequestsError)
+  await component.call('updatePassword')
+  component.assertHasErrors('current_password').assertSee('Too many attempts. Please try again in')
   expect(await Hash.check('password', (await user.fresh())!.password)).toBe(true)
 })

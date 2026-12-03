@@ -2,7 +2,7 @@ import { importOptional } from '@orieljs/support'
 import { CompiledQuery, MysqlDialect, PostgresDialect, SqliteDialect, type Dialect } from 'kysely'
 import type { DriverName } from '@orieljs/contracts'
 import { DatabaseConfigError } from '../errors'
-import { openSqlite } from './SqliteDatabase'
+import { openSqlite, SQLITE_JOURNAL_MODES, SQLITE_SYNCHRONOUS, type SqliteJournalMode, type SqlitePragmas, type SqliteSynchronous } from './SqliteDatabase'
 
 /** One entry of `config('database.connections')`, in Laravel's config/database.php shape. */
 export interface ConnectionConfig {
@@ -19,6 +19,12 @@ export interface ConnectionConfig {
   search_path?: string
   /** sqlite only. Defaults to true, like Laravel's DB_FOREIGN_KEYS. */
   foreign_key_constraints?: boolean
+  /** sqlite only: SQLite's journal mode. Missing: 'wal'; null: SQLite's own. */
+  journal_mode?: SqliteJournalMode | null
+  /** sqlite only. Missing: 'normal' when the file is in WAL mode, else SQLite's own; null: SQLite's own. */
+  synchronous?: SqliteSynchronous | null
+  /** sqlite only: milliseconds to wait for a lock. Missing: 5000; null: the driver's own. */
+  busy_timeout?: number | null
   pool?: { max?: number }
 }
 
@@ -72,13 +78,38 @@ export function mysqlPoolOptions(config: ConnectionConfig): Record<string, unkno
   return options
 }
 
+const quoted = (values: readonly string[]) => `${values.slice(0, -1).map((value) => `'${value}'`).join(', ')} or '${values.at(-1)}'`
+
+/** A sqlite connection's journal_mode, synchronous and busy_timeout, checked: they go into the PRAGMA text. */
+function sqlitePragmas(config: ConnectionConfig): SqlitePragmas {
+  const pick = <T extends string>(key: 'journal_mode' | 'synchronous', allowed: readonly T[]): T | null | undefined => {
+    const value: unknown = config[key]
+    if (value === undefined || value === null) return value
+    const lower = typeof value === 'string' ? value.toLowerCase() : value
+    if (!allowed.includes(lower as T)) {
+      throw new DatabaseConfigError(`The sqlite connection's ${key} is ${JSON.stringify(value)}: it is ${quoted(allowed)}, or null for SQLite's own.`)
+    }
+    return lower as T
+  }
+  const busyTimeout: unknown = config.busy_timeout
+  if (busyTimeout !== undefined && busyTimeout !== null && !(Number.isInteger(busyTimeout) && (busyTimeout as number) >= 0)) {
+    throw new DatabaseConfigError(`The sqlite connection's busy_timeout is ${JSON.stringify(busyTimeout)}: it is milliseconds (a whole number, 0 or more), or null for the driver's own.`)
+  }
+  return {
+    journalMode: pick('journal_mode', SQLITE_JOURNAL_MODES),
+    synchronous: pick('synchronous', SQLITE_SYNCHRONOUS),
+    busyTimeout: busyTimeout as number | null | undefined,
+  }
+}
+
 /** Builds the Kysely dialect for a connection. Driver modules are imported lazily, on the first query. */
 export function createDialect(config: ConnectionConfig): Dialect {
   switch (config.driver) {
     case 'sqlite': {
       const foreignKeys = config.foreign_key_constraints ?? true
+      const pragmas = sqlitePragmas(config)
       return new SqliteDialect({
-        database: () => openSqlite(config.database ?? ':memory:'),
+        database: () => openSqlite(config.database ?? ':memory:', pragmas),
         onCreateConnection: async (connection) => {
           await connection.executeQuery(CompiledQuery.raw(`PRAGMA foreign_keys = ${foreignKeys ? 'ON' : 'OFF'}`))
         },

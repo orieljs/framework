@@ -21,7 +21,7 @@ import { Attempting, CurrentDeviceLogout, Failed, Login, Logout, OtherDeviceLogo
 import { matchesSessionPasswordHash, passwordHashKey, sessionPasswordHash } from '../passwordHash'
 
 export interface SessionGuardOptions {
-  /** Minutes the remember-me cookie lasts (default 576000, five years). */
+  /** Minutes the remember-me cookie lasts (default 576000, 400 days). */
   rememberDuration?: number
   /** Rehash the password after a successful attempt when the hasher's settings changed (hashing.rehash_on_login). */
   rehashOnLogin?: boolean

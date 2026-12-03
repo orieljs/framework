@@ -91,6 +91,16 @@ describe('JsonResource', () => {
     expect(JSON.parse(JSON.stringify(new AuthorResource({ id: 2, name: 'Bo' })))).toEqual({ id: 2, name: 'Bo' })
   })
 
+  test("whenCounted() finishes the name with _count, as Laravel's snake()->finish('_count')", () => {
+    class CountsResource extends JsonResource<{ getAttributes(): Record<string, unknown> }> {
+      override toArray(_request: HttpRequest) {
+        return { approved: this.whenCounted('approved_count'), comments: this.whenCounted('comments'), co_authors: this.whenCounted('coAuthors') }
+      }
+    }
+    const counted = { getAttributes: () => ({ approved_count: 2, comments_count: 5, co_authors_count: 1 }) }
+    expect(new CountsResource(counted).resolve(request())).toEqual({ approved: 2, comments: 5, co_authors: 1 })
+  })
+
   test('outside a request toArray() gets a request for APP_URL', () => {
     const container = new Container()
     container.instance(ConfigRepository, new Repository({ app: { url: 'https://app.test' } }))

@@ -1,6 +1,7 @@
 import { ConfigRepository, HttpRequest, Session } from '@orieljs/contracts'
 import { Container } from '@orieljs/container'
 import { Repository } from '@orieljs/config'
+import { IncomingRequest } from '@orieljs/http'
 import { BaseRouter, BaseUrlGenerator, buildQuery, RouteNotDefinedError, UrlGenerationError } from '@orieljs/routing'
 import { afterEach, describe, expect, test } from 'vitest'
 import { fakeRequest } from './support'
@@ -118,4 +119,15 @@ describe('current() and previous()', () => {
     expect(inRequest(root, 'http://app.local/x').run(() => url.previous())).toBe('http://app.local')
     expect(url.previous()).toBe('https://example.test')
   })
+})
+
+test("buildQuery and to() encode !'()* (RFC 3986, as PHP's http_build_query)", () => {
+  expect(buildQuery({ q: "it's (big)*!" })).toBe('q=it%27s%20%28big%29%2A%21')
+  expect(setup().url.to('/search', { q: "it's (big)*!" })).toBe('https://example.test/search?q=it%27s%20%28big%29%2A%21')
+})
+
+// Guard (Review Focus 2).
+test('the value reads back the same through a real request', () => {
+  const href = setup().url.to('/search', { q: "it's (big)*!" })
+  expect(new IncomingRequest(new Request(href)).query('q')).toBe("it's (big)*!")
 })

@@ -26,7 +26,7 @@ A model extends `Model`, and its static methods query its table: `where()` start
 
 Documentation: https://orieljs.vercel.app/docs/database
 
-Status: early alpha. APIs will change.
+Status: beta. APIs may still change before 1.0.
 
 ## License
 

@@ -48,7 +48,8 @@ empty, the installer asks before it removes the files in it.
 ### Choosing a starter kit
 
 The kits with pages come with registration, login, email verification, password reset, a dashboard, and profile,
-password and appearance settings. The API kit has registration, login, logout and password reset as JSON endpoints,
+password, two-factor (an authenticator app, with recovery codes) and appearance settings, and a password confirmation
+before the two-factor settings. The API kit has registration, login, logout and password reset as JSON endpoints,
 with personal access tokens and no pages. Pick one in the prompt, or name it with an option:
 
 | Option | The kit |

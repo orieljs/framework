@@ -28,8 +28,10 @@ export class User extends Model {
 }
 ```
 
-`user.getAttribute('first_name')` then calls it, and so does reading `user.first_name`. `model:types` keeps the column's
-type for it; an accessor with no column, below, is typed from its return type.
+`user.getAttribute('first_name')` then calls it, and so does reading `user.first_name`. `model:types` types the attribute
+as what the accessor returns, on the model and in [Inertia page props](inertia.md), as it types an accessor with no
+column, below. `create()`, `fill()` and `setAttribute()` still take the column's type; an assignment to the property
+takes the accessor's.
 
 An accessor can also make an attribute that has no column, computed from others:
 
@@ -100,7 +102,8 @@ A model with `model:types` types each attribute from its cast: `is_admin` as a `
 | `decimal:2` | A string with that many decimals, `'9.50'` | The number |
 | `hashed` | The hash | A hash of the value, made when the model is saved |
 
-A built-in cast of `null` stays `null`; a custom cast's `get()` receives it. The incrementing key is always cast as an
+A number given to a date cast (`date`, `datetime`, their `immutable_` forms, `timestamp`) is a Unix time in seconds, as
+in Laravel. A built-in cast of `null` stays `null`; a custom cast's `get()` receives it. The incrementing key is always cast as an
 integer, and `created_at` and `updated_at` (and `deleted_at` with soft deletes) as datetimes.
 
 A cast string Oriel doesn't know, such as Laravel's `datetime:Y-m-d` with a format, throws an `InvalidCastError` when
@@ -155,8 +158,9 @@ export class User extends Model {
 }
 ```
 
-Until `save()`, reading the attribute gives what you set. A value that is already a hash made with your current
-settings is kept as it is; one made with other settings is refused. A new app's `User` casts `password` this way, so
+Until `save()`, reading the attribute gives what you set. A value that is already a hash is kept when it uses your
+driver's algorithm with settings no stronger than your current ones, such as a bcrypt hash of a lower cost, as Laravel
+keeps it. A hash of another algorithm, or of a higher cost, is refused. A new app's `User` casts `password` this way, so
 `User.create({ password: 'secret' })` stores a hash, and a password hashed with `Hash.make()` first is kept.
 
 > [!NOTE]

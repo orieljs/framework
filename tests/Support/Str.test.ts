@@ -6,6 +6,10 @@ test.each([
   ['camel', 'blog_post-title', 'blogPostTitle'],
   ['snake', 'BlogPostTitle', 'blog_post_title'],
   ['snake', 'blogPost', 'blog_post'],
+  ['snake', 'latestPDF', 'latest_pdf'],
+  ['snake', 'userURL', 'user_url'],
+  ['snake', 'ownerAPIKey', 'owner_api_key'],
+  ['snake', 'address2Line', 'address2_line'],
   ['kebab', 'BlogPostTitle', 'blog-post-title'],
   ['title', 'hello big world', 'Hello Big World'],
   ['slug', ' Héllo, World! 2026 ', 'hello-world-2026'],
@@ -57,4 +61,9 @@ test('random and uuid', () => {
   expect(Str.random(32)).toMatch(/^[A-Za-z0-9]{32}$/)
   expect(Str.random()).toHaveLength(16)
   expect(Str.uuid()).toMatch(/^[0-9a-f-]{36}$/)
+})
+
+test('limit counts characters, so an emoji is never cut in half', () => {
+  expect(Str.limit('Nice 😀 day', 6)).toBe('Nice 😀...')
+  expect(Str.limit('Nice 😀', 6)).toBe('Nice 😀')
 })

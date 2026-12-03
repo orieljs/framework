@@ -12,7 +12,7 @@ const programs = [
   ['tsc', ['-p', 'tsconfig.json']],
   ...['InertiaClient', 'InertiaReact', 'InertiaVue', 'InertiaSvelte', 'InertiaSolid', 'LiveClient'].map((name) => ['tsc', ['-p', `src/Oriel/${name}/tsconfig.json`]]),
   ['ngc', ['-p', 'src/Oriel/InertiaAngular/tsconfig.json', '--noEmit']],
-  ...['InertiaReact', 'InertiaSolid', 'LiveClient', 'Integration/Live', 'Appearance'].map((name) => ['tsc', ['-p', `tests/${name}/tsconfig.json`]]),
+  ...['InertiaReact', 'InertiaSolid', 'LiveClient', 'Integration/Live', 'Appearance', 'KitScripts'].map((name) => ['tsc', ['-p', `tests/${name}/tsconfig.json`]]),
   ['vue-tsc', ['-p', 'tests/InertiaVue/tsconfig.json']],
   ['svelte-check', ['--tsconfig', './tsconfig.json', '--threshold', 'error'], 'tests/InertiaSvelte'],
   ['ngc', ['-p', 'tests/InertiaAngular/tsconfig.json', '--noEmit']],

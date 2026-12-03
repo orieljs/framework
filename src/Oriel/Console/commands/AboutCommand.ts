@@ -1,5 +1,7 @@
+import { availableParallelism } from 'node:os'
 import { Application, ConfigRepository } from '@orieljs/contracts'
 import { currentContainer, inject } from '@orieljs/container'
+import { bootWarnings } from '@orieljs/support'
 import { Command } from '../Command'
 
 export class AboutCommand extends Command {
@@ -21,8 +23,11 @@ export class AboutCommand extends Command {
         ['Environment', app.environment()],
         ['Debug Mode', String(read('app.debug', false))],
         ['URL', String(read('app.url', '(none)'))],
+        // A running server is another process: this is what `serve --workers=auto` starts on this machine.
+        ['Workers (serve --workers=auto)', String(availableParallelism())],
       ],
     )
+    for (const warning of bootWarnings(app)) this.warn(warning)
     return 0
   }
 }

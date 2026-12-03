@@ -48,7 +48,8 @@ its own `prefix`.
 > [!NOTE]
 > Laravel's `array` store is empty at the start of each request. Oriel's process outlives each request, so an `array`
 > or `memory` store keeps its entries for as long as the process runs, and loses them when it restarts. Each process
-> has its own: two servers, or a server and a queue worker, don't share them.
+> has its own: two servers, or a server and a queue worker, don't share them, and nor do the workers of
+> [`serve --workers`](deployment.md#every-core).
 
 ### Driver prerequisites
 
@@ -157,7 +158,10 @@ if (await Cache.has('key')) {
 #### Incrementing / decrementing values
 
 `increment()` and `decrement()` change the number stored under a key, by 1 or by the amount you give, and return the
-new value. A missing key counts as 0, and is then stored with no expiry; a key that has one keeps it:
+new value. A missing key counts as 0, and is then stored with no expiry; a key that has one keeps it. Every store
+counts atomically, so increments of one key at the same moment all count: `database` and `redis` in the database or
+Redis, for every process and server that shares them; `file` with a lock on the key, which holds for the processes of
+one machine; `array` within one process:
 
 ```ts
 declare const amount: number
@@ -550,6 +554,11 @@ if (!sent) {
 }
 ```
 
+It counts first and runs the function only while the count is within the maximum, so attempts made at the same moment
+can't pass it together. A refused attempt, or one whose function throws, is taken back; inside the function,
+`attempts()` already includes it. The `throttle` middleware counts the same way, so requests that arrive at the same
+moment can't pass a route's limit together (Laravel's checks first). `decrement()` takes back a hit yourself.
+
 `RateLimiter.for()` names a limiter for routes, which [Rate limiting](routing.md#rate-limiting) covers.
 
 ## Adding custom cache drivers
@@ -632,7 +641,8 @@ export class MapStore implements CacheStore {
 
 `get()` returns `undefined` for a missing or expired key, and `many()` leaves those keys out. `add()` must be atomic,
 since locks are built on it: this one checks and writes with no `await` in between. `increment()` starts a missing
-key at 0 and keeps an existing key's expiry. The repository deals with a missing number of seconds, and with zero or
+key at 0 and keeps an existing key's expiry, and must count atomically too, since the rate limiter and two-factor's
+count of wrong codes rely on it. The repository deals with a missing number of seconds, and with zero or
 less, before your `put()` is called.
 
 ### Registering the driver

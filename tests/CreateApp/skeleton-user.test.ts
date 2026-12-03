@@ -1,4 +1,5 @@
 import { Hasher } from '@orieljs/contracts'
+import { Factory, Model } from '@orieljs/database'
 import { HashManager } from '@orieljs/hashing'
 import { afterAll, beforeAll, beforeEach, expect, test } from 'vitest'
 import { User } from '../../src/Oriel/CreateApp/templates/base/app/Models/User'
@@ -19,11 +20,17 @@ beforeAll(async () => {
     table.string('password')
     table.rememberToken()
     table.timestamps()
+    table.unsignedBigInteger('team_id').nullable()
+  })
+  await t.schema.create('teams', (table) => {
+    table.id()
+    table.string('name')
   })
 })
 afterAll(() => t.close())
 beforeEach(async () => {
   await t.db.table('users').truncate()
+  await t.db.table('teams').truncate()
   t.app.instance(Hasher, hasher)
 })
 
@@ -45,4 +52,30 @@ test("the factory's default password is hashed once and kept", async () => {
   const [first, second] = await passwords()
   expect(first).toBe(second)
   expect(await hasher.check('password', first!)).toBe(true)
+})
+
+class Team extends Model {
+  protected override table = 'teams'
+  override timestamps = false
+}
+class TeamFactory extends Factory<Team> {
+  model = Team
+  definition() {
+    return { name: 'Team' }
+  }
+}
+class TeamMember extends User {
+  protected override table = 'users'
+  team() {
+    return this.belongsTo(Team, 'team_id')
+  }
+}
+class TeamMemberFactory extends UserFactory {
+  override model = TeamMember
+}
+
+test("the factory's attributesFor() override keeps one for() parent for all the users it makes", async () => {
+  await TeamMemberFactory.new().count(3).for(TeamFactory.new()).create()
+  expect(await t.db.table('teams').count()).toBe(1)
+  expect(new Set((await t.db.table('users').pluck('team_id')).all()).size).toBe(1)
 })

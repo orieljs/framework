@@ -9,6 +9,7 @@ import {
   ConfigRepository,
   DatabaseManager,
   FailedJobProvider,
+  MaintenanceMode,
   QueueManager as QueueManagerToken,
   type CommandContext,
   type ConsoleKernel,
@@ -356,7 +357,29 @@ describe('queue:work', () => {
       maxJobs: 10,
       maxTime: 0,
       rest: 0,
+      force: false,
     })
+    expect(workerOptionsFrom((name) => ({ force: true })[name as 'force']).force).toBe(true)
+  })
+
+  test('queue:work and queue:listen take --force', () => {
+    for (const name of ['queue:work', 'queue:listen']) {
+      expect(kernel.commands.get(name)!.signature).toContain('{--force : Force the worker to run even in maintenance mode}')
+    }
+  })
+
+  test('queue:work --once while the app is down sleeps and takes no job; with --force it works it', async () => {
+    container.instance(MaintenanceMode, {
+      active: async () => true,
+      data: async () => ({ status: 503 }),
+      activate: async () => {},
+      deactivate: async () => {},
+    })
+    await manager.push(new Greet('Ada'))
+    expect(await kernel.run('queue:work', { once: true, sleep: '0', memory: '0' })).toBe(0)
+    expect(await manager.size()).toBe(1)
+    expect(await kernel.run('queue:work', { once: true, sleep: '0', memory: '0', force: true })).toBe(0)
+    expect(await manager.size()).toBe(0)
   })
 })
 
@@ -386,6 +409,12 @@ describe('queue:listen', () => {
     const signature = kernel.commands.get('queue:listen')!.signature
     for (const option of ['{--sleep=3 ', '{--tries=1 ', '{--timeout=60 ', '{--backoff=0 ', '{--rest=0 ', '{--memory=512 ', '{--stop-when-empty ']) expect(signature).toContain(option)
   })
+})
+
+test('queue:listen --force passes it on', async () => {
+  vi.spyOn(manager.connection('database'), 'size').mockResolvedValueOnce(1).mockResolvedValue(0)
+  expect(await kernel.run('queue:listen', { 'stop-when-empty': true, sleep: '0', force: true })).toBe(0)
+  expect(spawned[0]!.args.at(-1)).toBe('--force')
 })
 
 describe('queue:restart', () => {

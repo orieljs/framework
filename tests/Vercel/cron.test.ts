@@ -64,6 +64,18 @@ describe('the Vercel Cron route', () => {
     expect((await get('Bearer the-secret')).status).toBe(404)
   })
 
+  // Guard: pins the docs' claim that evenInMaintenanceMode() can't run on Vercel while the app is down.
+  test('while the app is down the cron route answers 503 and runs nothing', async () => {
+    vi.setSystemTime(new Date('2026-11-02T03:20Z'))
+    await app.maintenanceMode().activate({ status: 503 })
+    try {
+      expect((await get('Bearer the-secret')).status).toBe(503)
+      expect(globalThis.cronRuns).toEqual([])
+    } finally {
+      await app.maintenanceMode().deactivate()
+    }
+  })
+
   test('a wrong or missing bearer token is 401 and runs nothing', async () => {
     vi.setSystemTime(new Date('2026-11-02T03:20Z'))
     expect((await get('Bearer nope')).status).toBe(401)

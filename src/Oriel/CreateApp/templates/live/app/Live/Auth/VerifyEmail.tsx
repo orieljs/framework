@@ -20,7 +20,7 @@ export default class VerifyEmail extends Component {
     const user = (await request().user<User>())!
 
     // Six links a minute, counted with the profile page's.
-    await throttle(`verification-notification|${user.id}`)
+    await throttle(`verification-notification|${user.id}`, 'email')
 
     if (user.hasVerifiedEmail()) {
       this.redirect(request().session().pull('url.intended', route('dashboard', undefined, false)), { navigate: true })
@@ -41,6 +41,8 @@ export default class VerifyEmail extends Component {
   }
 
   render() {
+    const error = this.errors.first('email')
+
     return (
       <AuthPage
         title="Verify email"
@@ -52,9 +54,14 @@ export default class VerifyEmail extends Component {
         }
       >
         <form class="grid gap-5" o:submit="sendVerification">
-          <button type="submit" class="btn w-full">
+          <button type="submit" class="btn w-full" aria-describedby={error ? 'email-error' : undefined}>
             Resend verification email
           </button>
+          {error ? (
+            <p class="error" id="email-error">
+              {error}
+            </p>
+          ) : null}
         </form>
 
         <button type="button" class="btn btn-ghost mx-auto" o:click="logout">

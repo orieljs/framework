@@ -1,7 +1,7 @@
 # Upgrade guide
 
-Oriel is in alpha, so a release can change something your app relies on. Each release's breaking changes are listed
-below, newest first, each with what to do about it.
+Oriel is in beta, so a release can still change something your app relies on before 1.0. Each release's breaking
+changes are listed below, newest first, each with what to do about it.
 
 ## Moving to a new version
 
@@ -10,7 +10,7 @@ nothing in your app until you move to it. To move, set every `@orieljs/*` packag
 new version, exactly:
 
 ```sh
-npm install --save-exact @orieljs/framework@0.1.0-alpha.15 @orieljs/vite@0.1.0-alpha.15
+npm install --save-exact @orieljs/framework@0.1.0-beta.0 @orieljs/vite@0.1.0-beta.0
 ```
 
 List your kit's own packages in the same command: `@orieljs/inertia-client` and your framework's adapter
@@ -24,6 +24,94 @@ node oriel migrate
 
 An app made before 0.1.0-alpha.15 has `^` ranges, which take a later release by themselves the next time the
 dependencies are installed without a lockfile. Pinning its packages as above stops that.
+
+## 0.1.0-beta.0
+
+- **`cache.headers` leaves a page alone when a cookie is added on its way out**, as its docs said: a `web` route, whose
+  session and `XSRF-TOKEN` cookies come after it, no longer sends its `Cache-Control` or `ETag`, so a shared cache can't
+  hand one visitor's session to another. To let a CDN keep a page, serve it from a route outside the `web` group.
+- **URLs Oriel builds encode `!`, `'`, `(`, `)` and `*` in their query strings** (`%21`, `%27`, `%28`, `%29`, `%2A`), as
+  Laravel's do, so a signed URL with an apostrophe in a value now validates. Your routes read the same values; only code
+  that compares URL strings sees the change. Signed links sent before still validate.
+- **Queue workers and scheduled tasks pause while the app is down**, as in Laravel 11: during `oriel down`,
+  `queue:work` takes no job. It sleeps for `--sleep` seconds and checks again; `--once` sleeps, then exits; and
+  `queue:listen` pauses with it. A worker that must keep working takes `--force` (`queue:work --force`, `queue:listen
+  --force`). `schedule:run` and `schedule:work` skip every task, and a task that must keep running calls
+  `evenInMaintenanceMode()`. On Vercel nothing changes: the cron route already answers 503 while the app is down.
+- **A dotted `doesntHave()` and `whereDoesntHave()` mean what Laravel's do**: `User.doesntHave('posts.comments')` gives
+  the users with no post that has comments; it gave the users with a post without comments. For the old meaning, write
+  `User.whereHas('posts', (query) => query.doesntHave('comments'))`.
+- **A factory's own attributes win over `for()`**: a `state()`, or an attribute given to `create()` or `make()`, that
+  sets the parent's key is kept, and the `for()` factory then creates no parent, as in Laravel.
+- **`createMany()` makes one `for()` parent for all its records**, as `count(n).create()` does.
+- **A `UserFactory` that overrides `attributesFor()` passes its third argument on**, or `for()` makes a parent for every
+  user: `attributesFor(overrides: Attributes, index: number, parents?: FactoryParents)` and
+  `super.attributesFor(overrides, index, parents)`, with `type FactoryParents` from `@orieljs/framework`. A new app's
+  factory does this.
+- **A number written to a `date` or `datetime` attribute is Unix seconds**, as the `timestamp` cast and Laravel read it:
+  it was read as milliseconds. Where you wrote `Date.now()`, write `new Date()`. A query's `update()` now applies the
+  model's date casts too, so a number, a `Date` or a date string there is stored as a save stores it.
+- **`associate()` loads the parent under the relation method's name**: `post.author().associate(user)` sets `author` (in
+  `getRelation()`, `relationLoaded()` and `toJSON()`), not `user`, the related class's name.
+- **Types: an accessor over a column types the attribute as its return type**, on the model and in page props, as that
+  is the value both get: with `getPriceAttribute(): string` over an integer `price`, `post.price` is a `string`. Run
+  `node oriel model:types` (or `migrate`) to rewrite `types/models.d.ts`. Code that used the column's type fails to
+  typecheck where it failed at run time. `create()`, `fill()` and `setAttribute()` still take the column's type, but an
+  assignment to the property takes the accessor's: write `post.price = 1999` as `post.setAttribute('price', 1999)`.
+- **Types: the first argument of `firstOrCreate()`, `firstOrNew()`, `updateOrCreate()` and `createOrFirst()` takes columns
+  only**: it is a search, so a set mutator's key there failed as an unknown column. Move it to the second argument.
+- **`TwoFactor.disableApp()` forgets the user's recovery codes, and `confirmApp()` always makes new ones**, as Fortify
+  does: codes printed for an app the user removed stop working. After `confirmApp()`, show
+  `TwoFactor.recoveryCodes(user)`; a call to `regenerateRecoveryCodes()` there can go.
+- **The code that confirmed an authenticator app can't also complete a login**, as in Fortify: `confirmApp()` spends its
+  30-second step. A test that confirms the app and then signs in with a code takes the app's next code: call
+  `t.travel(30).seconds()` before it, as a new app's `tests/Feature/Auth/TwoFactorChallenge.test.ts` does.
+- **`collect()` on validated input returns a Collection**, as Laravel's: `request().safe().collect('tags')` and a
+  validator's `safe().collect()` give a `Collection` of the same values. Add `.all()` where you need the array. Code
+  typed against the `HttpRequest` contract gets an `Enumerable` (`all()`, `count()`, `isEmpty()`, `toArray()` and
+  iteration): call `.all()` there before an array method.
+- **The Inertia kits' Settings → Two-factor page fetches its QR code, setup key and recovery codes as JSON**, from
+  `two-factor.qr-code`, `two-factor.secret-key` and `two-factor.recovery-codes` (behind `auth` and `password.confirm`,
+  answered with `Cache-Control: no-store`). None of them is in the page's props, its HTML, the session or the browser's
+  history, and the page works on plain http away from `localhost`. An app made from an Inertia kit keeps its alpha.16
+  page, which encrypts its history and so needs https or `localhost`, flashes new recovery codes into the session in
+  plain text, and can show them again on Back. To move to the new page, copy these from a new app of the same stack:
+  - `app/Http/Controllers/Settings/TwoFactorController.ts`;
+  - the two-factor group of `routes/settings.ts`, with three new routes and no `inertia.encrypt`;
+  - `resources/js/lib/two-factor.ts`;
+  - `resources/js/pages/Settings/TwoFactor.*`;
+  - the three new names in `KIT_ROUTES` (`app/Support/GettingStarted.ts`);
+  - `tests/Feature/Settings/TwoFactorAuthentication.test.ts`, whose old copy reads the props the page no longer gets.
+- **Page types name a relation with capitals in a row as `toJSON()` does**: a loaded `latestPDF` is typed `latest_pdf`,
+  no longer `latest_p_d_f`, a key that never arrives. Read it under the new key; a `visible` or `hidden` list naming
+  `latest_pdf` now applies to its type too.
+- **The Live client reloads the page on a 423 only for `password.confirm`'s answer**
+  (`{"message":"Password confirmation required."}`). An action of yours that answers 423 for its own reason no longer
+  reloads the page: the request fails with `live:request-failed`, as other refusals do.
+- **An unchanged encrypted cookie goes back with the value the browser sent**, instead of a fresh encryption of the same
+  value; a cookie read with a key from `previous_keys` is still encrypted again with the current key.
+- **SQLite file databases run in WAL mode**, with `synchronous: 'normal'` and a 5 s `busy_timeout`, unless the
+  connection in `config/database.ts` sets those keys (a new app's lists them): a write no longer waits on a full disk
+  sync, and several processes can share the file. SQLite keeps `database.sqlite-wal` and `database.sqlite-shm` beside
+  it (a new app's `.gitignore` covers them): back it up with `.backup`, not by copying the file while the app runs. Set
+  `journal_mode: 'delete'` and `synchronous: 'full'` for the old behaviour. A database file stays in WAL mode once
+  opened in it, and SQLite can't open such a file in a read-only folder: to ship one read-only, open it once with
+  `journal_mode: 'delete'` where it can be written, which turns it back.
+- **`serve --workers=<n|auto>`** (and `serve()`'s `workers`) runs one process per core. Each process has its own
+  `array` cache, `memory` rate limits and `array` sessions: with more than one, keep them in a shared store.
+  `RunningServer` has `workers`, and so does `ResolvedServeOptions` (code that builds one for `serveNode()` or
+  `serveBun()` adds `workers: 1`); `about` shows the processes `--workers=auto` starts.
+- **In production, `oriel down` and `oriel up` take effect within a second** with the `file` driver: each server
+  process reads `storage/framework/down` at most once a second. The `cache` driver reads its store on every request,
+  as before.
+- **In production, a new build's scrambled class names are picked up within a second**: each server process checks
+  `bootstrap/cache/classes.json` at most once a second.
+- **In production, a new file at the top of `public` is served within a second**; files inside its folders, such as
+  `public/build` and `public/storage`, are found at once, as before.
+- **Contracts gained members**: `MiddlewareConfigurator` has `getGlobalMiddleware()`, and `ScheduledEvent` has
+  `evenInMaintenanceMode()` and `runsInMaintenanceMode()` (`isDue()` and `Schedule.dueEvents()` take an optional
+  `downForMaintenance`), and `RateLimiter` has `decrement()`. A test double of one in your app
+  must add them; TypeScript lists what's missing.
 
 ## 0.1.0-alpha.16
 
@@ -97,8 +185,9 @@ dependencies are installed without a lockfile. Pinning its packages as above sto
   `ThrottleRequests.handle()` takes its parameters as a rest; `MailManager.sendNow()` and `PendingMail.sendNow()`
   resolve `SentMessage | undefined`; and the auth mixin no longer declares `getKey()`, so a model's own is used. A
   subclass or a test stub of one takes the new shape.
-- **The Live client reloads the page when an update answers 423**, as it does on 401: that is `password.confirm`'s
-  answer once a confirmation runs out. An action of yours that answers 423 for its own reason gets a reload.
+- **The Live client reloads the page when an update answers 423**, as it does on 401, once: another 401 or 423 within
+  ten minutes, before an update succeeds, leaves the page as it is. That is `password.confirm`'s answer once a
+  confirmation runs out. An action of yours that answers 423 for its own reason gets a reload.
 - **A new app's `User` casts `password` as `hashed`.** To do the same in yours, add `password: 'hashed'` to the
   model's `casts`: your `Hash.make()` calls keep working, as a hash is kept as it is.
 - **An eager-load `limit()` on a `hasManyThrough` applies to each model too**, as on the other relations: each country

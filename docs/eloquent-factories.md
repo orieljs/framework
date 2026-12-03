@@ -9,7 +9,7 @@ Each factory is a class in `database/factories` that describes one model's defau
 `UserFactory`:
 
 ```ts title="database/factories/UserFactory.ts"
-import { Factory, Hash, fake } from '@orieljs/framework'
+import { Factory, Hash, fake, type FactoryParents } from '@orieljs/framework'
 import { User } from '../../app/Models/User'
 
 type Attributes = Record<string, unknown>
@@ -35,14 +35,17 @@ export default class UserFactory extends Factory<User> {
     return this.state({ email_verified_at: null })
   }
 
-  /** Hashes the default password (the model has no hashed cast). */
-  protected override async attributesFor(overrides: Attributes, index: number): Promise<Attributes> {
-    const attributes = await super.attributesFor(overrides, index)
+  /** Hashes the default password once, for every user: the hashed cast keeps a hash, so each save skips a bcrypt. */
+  protected override async attributesFor(overrides: Attributes, index: number, parents?: FactoryParents): Promise<Attributes> {
+    const attributes = await super.attributesFor(overrides, index, parents)
     if (attributes.password === 'password') attributes.password = password ??= await Hash.make('password')
     return attributes
   }
 }
 ```
+
+An `attributesFor()` override passes all three arguments to `super`: the third holds the `for()` parents the call
+shares.
 
 `model` names the model, and `definition()` returns the attributes every model gets, unless you give others. `fake()`
 makes the values: names, email addresses, sentences, numbers and dates.
@@ -59,10 +62,10 @@ Factories set every attribute they are given, whatever the model's `fillable` sa
 node oriel make:factory PostFactory
 ```
 
-Oriel finds the factories in `database/factories` by itself when your app runs through `oriel`, as a command or under
-`oriel serve`, and in your tests: every factory class a file there exports. An app started another way, such as with
-`public/index.ts`, registers its factories with `Factory.register()`, or `User.factory()` throws "No factory registered
-for [User].".
+Oriel finds the factories in `database/factories` by itself when your app runs a command through `oriel`, and in your
+tests: every factory class a file there exports. `oriel serve` boots your app as `public/index.ts` does, without them.
+An app that makes models with factories while it serves, or started another way, registers them with
+`Factory.register()`, or `User.factory()` throws "No factory registered for [User]".
 
 A model's `factory()` returns its factory. To have its own methods, such as `unverified()`, typed, declare it, as a new
 app's `User` does:
@@ -212,7 +215,9 @@ const writer = await User.factory().has(Post.factory().count(3), 'posts').create
 
 ### Belongs to relationships
 
-`for()` sets the parent of the models it makes, a model you have or one its factory creates once for all of them:
+`for()` sets the parent of the models it makes, a model you have or one its factory creates once for all of them,
+`createMany()` included. A state or an attribute that sets the parent's key wins over `for()`, and the parent's factory
+then doesn't run:
 
 ```ts
 const user = await User.factory().createOne()
@@ -253,7 +258,8 @@ generator hasn't given before, and `seed()` makes the values repeat from one run
 | Text | `word()`, `words()`, `sentence()`, `sentences()`, `paragraph()`, `paragraphs()`, `text()`, `title()`, `slug()`, `url()`, `city()`, `country()` |
 | Numbers | `numberBetween()`, `randomNumber()`, `randomFloat()`, `randomDigit()`, `random()` (a number from 0 to 1), `boolean()`, `uuid()` |
 | Patterns and dates | `numerify('###')`, `lexify('???')`, `bothify('##??')`, `hexColor()`, `dateTime()`, `dateTimeBetween('-1 year', 'now')`, `date()` |
+| Lists | `randomElement(list)`, `randomElements(list, count)` (none twice), `shuffle(list)` |
 
 > [!NOTE]
 > Laravel's factories use the full Faker library, with its locales. Oriel's `fake()` has the methods above, in
-> English. To pick from a list, use `fake().numberBetween()` as an index.
+> English.

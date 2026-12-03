@@ -256,7 +256,7 @@ are taken out for 100 ms, so a button or input inside it would lose focus.
 
 Documentation: https://orieljs.vercel.app/docs/live
 
-Status: early alpha. APIs will change.
+Status: beta. APIs may still change before 1.0.
 
 ## License
 

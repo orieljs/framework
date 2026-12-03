@@ -5,7 +5,7 @@ const allowed = ['!@orieljs/contracts', '!@orieljs/container', '!@orieljs/suppor
 export default tseslint.config(
   // Kit templates and the extension's fixture app are application code with their own style; .e2e-work holds the apps
   // the matrix generates.
-  { ignores: ['**/dist/**', '**/node_modules/**', '**/.turbo/**', 'src/Oriel/CreateApp/templates/**', 'src/Oriel/VSCode/test-integration/fixture-app/**', '.e2e-work/**', '.vercel-check/**', '.oriel-packs/**', 'e2e/test-results/**', 'e2e/playwright-report/**', 'tests/Obfuscate/fixtures/**'] },
+  { ignores: ['**/dist/**', '**/node_modules/**', '**/.turbo/**', 'src/Oriel/CreateApp/templates/**', 'src/Oriel/VSCode/test-integration/fixture-app/**', '.e2e-work/**', '.vercel-check/**', '.oriel-packs/**', 'e2e/test-results/**', 'e2e/playwright-report/**', 'tests/Obfuscate/fixtures/**', '.bench-work/**', 'bench/apps/**'] },
   ...tseslint.configs.recommended,
   {
     rules: {

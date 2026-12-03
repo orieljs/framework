@@ -9,7 +9,7 @@ import { Book } from '../Database/fixtures/types-app/app/Models/Book'
 // Book hides author_id and appends label.
 
 type AuthorJson = { id: number; name: string }
-type BookJson = { id: number; co_author_id: number | null; title: string; label: string }
+type BookJson = { id: number; co_author_id: number | null; title: string; pages: string; label: string }
 /** An intersection written as one object, as the page types give it. */
 type Flat<T> = { [K in keyof T]: T[K] }
 
@@ -66,4 +66,30 @@ class Untyped extends Model {
 
 test('without generated types nothing changes', () => {
   expectTypeOf<Serialized<WithLoaded<Untyped, { related: LoadedLeaf }>>>().toEqualTypeOf<Serialized<Untyped>>()
+})
+
+test("an accessor over a column gives the accessor's type", () => {
+  expectTypeOf<Serialized<Book>['pages']>().toEqualTypeOf<string>()
+})
+
+class Report extends Model {
+  declare $attributes?: { id: number }
+
+  latestPDF() {
+    return this.hasOne(Report)
+  }
+  userURL() {
+    return this.hasOne(Report)
+  }
+  ownerAPIKey() {
+    return this.hasOne(Report)
+  }
+  address2Line() {
+    return this.hasOne(Report)
+  }
+}
+
+test('a relation named with capitals in a row takes the key Str.snake() gives it in toJSON()', () => {
+  type Json = Serialized<WithLoaded<Report, { latestPDF: LoadedLeaf; userURL: LoadedLeaf; ownerAPIKey: LoadedLeaf; address2Line: LoadedLeaf }>>
+  expectTypeOf<keyof Json>().toEqualTypeOf<'id' | 'latest_pdf' | 'user_url' | 'owner_api_key' | 'address2_line'>()
 })

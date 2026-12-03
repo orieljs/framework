@@ -21,7 +21,7 @@ project's settings.
 
 Documentation: https://orieljs.vercel.app/docs/deployment
 
-Status: early alpha. APIs will change.
+Status: beta. APIs may still change before 1.0.
 
 ## License
 

@@ -1,9 +1,12 @@
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { CacheManager as CacheManagerToken, ConfigRepository, RateLimiter as RateLimiterToken } from '@orieljs/contracts'
 import { Container } from '@orieljs/container'
 import { Repository as ConfigRepositoryImpl } from '@orieljs/config'
 import { Application } from '@orieljs/foundation'
-import { CacheRateLimiter, CacheServiceProvider, DatabaseStore, MemoryStore, RateLimiter, Repository } from '@orieljs/cache'
-import { afterEach, describe, expect, test, vi } from 'vitest'
+import { CacheRateLimiter, CacheServiceProvider, DatabaseStore, FileStore, MemoryStore, RateLimiter, Repository } from '@orieljs/cache'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { FakeDatabaseManager } from './support/FakeDatabase'
 
 afterEach(() => {
@@ -104,4 +107,58 @@ test('attempt() runs the callback while the count allows it', async () => {
   expect(calls).toBe(2)
   expect(await limiter.attempt('async', 1, async () => 'later', 30)).toBe('later')
   expect(await limiter.availableIn('async')).toBeGreaterThan(25)
+})
+
+describe('counting first', () => {
+  let dir: string
+  beforeEach(() => void (dir = mkdtempSync(join(tmpdir(), 'oriel-limiter-'))))
+  afterEach(() => rmSync(dir, { recursive: true, force: true }))
+
+  describe.each([
+    ['memory', () => memoryLimiter()],
+    ['file', () => over(new Repository(new FileStore(dir)))],
+  ])('attempt() over the %s store', (_name, make) => {
+    test('20 attempts at once run the callback 5 times, every round', async () => {
+      const limiter = make()
+      for (let round = 0; round < 10; round++) {
+        let calls = 0
+        const results = await Promise.all(Array.from({ length: 20 }, () => limiter.attempt('burst', 5, () => void calls++)))
+        expect([calls, results.filter((result) => result === true).length, await limiter.attempts('burst')]).toEqual([5, 5, 5])
+        await limiter.clear('burst')
+      }
+    })
+  })
+
+  test('a refused attempt, and one whose callback throws, are taken back', async () => {
+    const limiter = memoryLimiter()
+    expect(await limiter.attempt('k', 2, () => 'one')).toBe('one')
+    await expect(
+      limiter.attempt('k', 2, () => {
+        throw new Error('boom')
+      }),
+    ).rejects.toThrow('boom')
+    expect(await limiter.attempts('k')).toBe(1)
+    expect(await limiter.attempt('k', 2, () => 'two')).toBe('two')
+    expect(await limiter.attempt('k', 2, () => 'three')).toBe(false)
+    expect(await limiter.attempts('k')).toBe(2)
+  })
+
+  test("hit()'s first count can't be put back to 1 by a hit that lost the race", async () => {
+    let release!: () => void
+    const gate = new Promise<void>((resolve) => (release = resolve))
+    let first = true
+    class SlowFirstIncrement extends MemoryStore {
+      override async increment(key: string, by: number): Promise<number> {
+        if (first) {
+          first = false
+          await gate
+        }
+        return super.increment(key, by)
+      }
+    }
+    const limiter = over(new Repository(new SlowFirstIncrement()))
+    let done = 0
+    await Promise.all(Array.from({ length: 20 }, () => limiter.hit('burst').then(() => void (++done === 19 && release()))))
+    expect(await limiter.attempts('burst')).toBe(20)
+  })
 })

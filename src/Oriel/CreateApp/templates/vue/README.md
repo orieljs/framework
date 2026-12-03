@@ -32,6 +32,7 @@ browser only, while `@inertiajs/vite` warms up (it says "SSR skipped").
 - `resources/js/components`: `NavLink`, `SidebarNav`, `UserMenu`, `AppearanceSwitch`, `Icon`, `Brand`, `CopyButton`,
   `InputError`, `HeadingSmall` and `DeleteUser`; `resources/js/composables/useAppearance.ts` holds the Light / Dark /
   System setting.
+- `resources/js/lib/two-factor.ts`: the two-factor page's requests for its QR code, setup key and recovery codes.
 - `resources/views/app.tsx`: the root view, the HTML document of the first visit.
 - `app/Http/Controllers`, `routes/auth.ts`, `routes/settings.ts`: the server side.
 

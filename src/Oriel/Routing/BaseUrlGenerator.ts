@@ -14,7 +14,14 @@ const isPlainObject = (value: unknown): value is Record<string, unknown> => {
   return prototype === Object.prototype || prototype === null
 }
 
-/** PHP's http_build_query: nested objects and arrays become a[b]=1&a[0]=2; null/undefined are skipped. */
+/** encodeURIComponent with `!'()*` encoded too: RFC 3986, as PHP's rawurlencode. */
+const rfc3986 = (text: string): string =>
+  encodeURIComponent(text).replace(/[!'()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`)
+
+/**
+ * PHP's `http_build_query()` with RFC 3986 (Laravel's `Arr::query()`): `!'()*` encoded too. Nested objects and arrays
+ * become a[b]=1&a[0]=2; null/undefined are skipped.
+ */
 export function buildQuery(values: Record<string, unknown>): string {
   const pairs: string[] = []
   const add = (key: string, value: unknown): void => {
@@ -24,7 +31,7 @@ export function buildQuery(values: Record<string, unknown>): string {
       return
     }
     const text = value === true ? '1' : value === false ? '0' : String(value)
-    pairs.push(`${encodeURIComponent(key)}=${encodeURIComponent(text)}`)
+    pairs.push(`${rfc3986(key)}=${rfc3986(text)}`)
   }
   for (const [key, value] of Object.entries(values)) add(key, value)
   return pairs.join('&')

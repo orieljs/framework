@@ -106,10 +106,12 @@ Application.configure({ basePath: '.' })
 
 `app.handle()` opens a request scope, and the kernel binds the request in it: everything resolved for this request,
 such as the request, its session and its cookie jar, lives in the scope and is dropped with it. The global middleware
-run first: `RenameClasses`, outermost, which renames the classes of a [scrambled](vite.md#class-name-scrambling) build
-in the pages that leave, then `HandleCors`, which answers [CORS](routing.md#cross-origin-resource-sharing-cors) on the
-API's paths, `TrimStrings`, `ConvertEmptyStringsToNull`, and those you add with
-[`withMiddleware()`](middleware.md#global-middleware).
+run first: `RenameClasses`, outermost whatever you prepend, which renames the classes of a
+[scrambled](vite.md#class-name-scrambling) build in the pages that leave; those you `prepend()` with
+[`withMiddleware()`](middleware.md#global-middleware); `HandleCors`, which answers
+[CORS](routing.md#cross-origin-resource-sharing-cors) on the API's paths; `PreventRequestsDuringMaintenance`, which
+answers 503 while the app is [down](configuration.md#maintenance-mode); `TrimStrings`; `ConvertEmptyStringsToNull`; and
+those you `append()`.
 
 The router then finds the route. A path no route matches is a 404, and a path whose routes don't take the request's
 method is a 405 with an `Allow` header. The router records the route as the current one, then runs the route's
@@ -123,8 +125,8 @@ which gives them their cookies, their session and CSRF protection:
 | `StartSession` | Loads the session, and saves it once the response is ready |
 | `VerifyCsrfToken` | Refuses a form without the CSRF token |
 
-The `web` and `api` groups' middleware, `auth` and `guest` run before the route's other middleware, then route model
-binding replaces the parameters that name a model, then the rest run ([Sorting
+The `web` and `api` groups' middleware, `auth` and `guest` run before the route's other middleware, then `throttle`,
+then route model binding replaces the parameters that name a model, then the rest run ([Sorting
 middleware](middleware.md#sorting-middleware) has the rule). Last, the action runs: a closure is called with the
 route's parameters, in URI order, and a controller is built by the container for this request. Whatever the action
 returns becomes the response, as [Responses](responses.md) describes.

@@ -330,4 +330,41 @@ describeEachDriver('relations', (driver, config) => {
     expect((await User.has('posts.comments').get()).all().map((user) => user.name)).toEqual(['Taylor'])
     expect((await User.whereHas('posts', (query) => query.has('comments')).get()).count()).toBe(1)
   })
+
+  test("associate() loads the parent under the relation method's name, with the relation guard on and off", async () => {
+    try {
+      for (const guard of [true, false]) {
+        Model.warnOnRelationPropertyAccess(guard)
+        const comment = await first.comments().create({ body: `guard ${String(guard)}`, user_id: taylor.id })
+        comment.author().associate(abigail)
+        expect(comment.relationLoaded('author')).toBe(true)
+        expect(comment.relationLoaded('user')).toBe(false)
+        expect(comment.toJSON()).toHaveProperty('author.name', 'Abigail')
+        expect(comment.toJSON()).not.toHaveProperty('user')
+        await comment.save()
+        await expect(comment.refresh()).resolves.toBe(comment)
+        expect(comment.getRelation('author')?.name).toBe('Abigail')
+      }
+    } finally {
+      Model.warnOnRelationPropertyAccess(true)
+    }
+  })
+
+  test('a relation named after its class, or in the fourth argument, keeps that name (guard)', async () => {
+    const profile = (await taylor.profile().getResults())!
+    profile.user().associate(abigail)
+    expect(Object.keys(profile.getRelations())).toEqual(['user'])
+    orphan.author().associate(abigail)
+    expect(orphan.relationLoaded('author')).toBe(true)
+  })
+
+  test('a dotted doesntHave() means no first-level related row that has the rest (Laravel)', async () => {
+    const names = async (query: Promise<Collection<User>>) => (await query).all().map((user) => user.name).sort()
+    expect(await names(User.doesntHave('posts.comments').get())).toEqual(['Abigail'])
+    expect(await names(User.whereDoesntHave('posts.comments', (query) => query.where('approved', true)).get())).toEqual(['Abigail'])
+    expect(await names(User.where('name', 'Taylor').orDoesntHave('posts.comments').get())).toEqual(['Abigail', 'Taylor'])
+    expect(await names(User.doesntHave('posts.comments.author').get())).toEqual(['Abigail'])
+    // guard: another operator still applies to the last relation
+    expect(await names(User.has('posts.comments', '<', 2).get())).toEqual(['Taylor'])
+  })
 })

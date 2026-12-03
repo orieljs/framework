@@ -12,6 +12,8 @@ import { afterEach, describe, expect, test, vi } from 'vitest'
 import { nodeTimeouts } from '../../src/Oriel/Http/server/node'
 
 const servers: RunningServer[] = []
+/** What the streaming routes saw: bytes pulled from a large body, and whether a body was cancelled. */
+const probe = { pulled: 0, cancelled: false }
 afterEach(async () => {
   await Promise.all(servers.splice(0).map((server) => server.close()))
   Container.setInstance(undefined)
@@ -50,6 +52,91 @@ async function makeApp(config: Record<string, unknown> = {}) {
       }),
     )
   })
+  router.get('/two-chunks', () => {
+    const encoder = new TextEncoder()
+    return new Response(
+      new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(encoder.encode('<p>renamed '))
+          controller.enqueue(encoder.encode('page</p>'))
+          controller.close()
+        },
+      }),
+      { headers: { 'content-type': 'text/html' } },
+    )
+  })
+  router.get('/gap', () => {
+    const encoder = new TextEncoder()
+    return new Response(
+      new ReadableStream<Uint8Array>({
+        async start(controller) {
+          controller.enqueue(encoder.encode('first,'))
+          await sleep(300)
+          controller.enqueue(encoder.encode('second'))
+          controller.close()
+        },
+      }),
+    )
+  })
+  router.get('/large', () => {
+    const chunk = new Uint8Array(64 * 1024)
+    return new Response(
+      new ReadableStream<Uint8Array>({
+        pull(controller) {
+          if (probe.pulled >= 32 * 1024 * 1024) return controller.close()
+          probe.pulled += chunk.byteLength
+          controller.enqueue(chunk)
+        },
+        cancel() {
+          probe.cancelled = true
+        },
+      }),
+    )
+  })
+  router.get('/endless', () => {
+    const chunk = new TextEncoder().encode('tick\n')
+    return new Response(
+      new ReadableStream<Uint8Array>({
+        async pull(controller) {
+          await sleep(5)
+          controller.enqueue(chunk)
+        },
+        cancel() {
+          probe.cancelled = true
+        },
+      }),
+    )
+  })
+  router.get('/late-stream', async () => {
+    // Answers after the client below has gone: a stream whose first write meets a closed connection.
+    await sleep(300)
+    const chunk = new TextEncoder().encode('tick\n')
+    return new Response(
+      new ReadableStream<Uint8Array>({
+        async pull(controller) {
+          await sleep(5)
+          controller.enqueue(chunk)
+        },
+        cancel() {
+          probe.cancelled = true
+        },
+      }),
+    )
+  })
+  router.get('/broken', () => {
+    const encoder = new TextEncoder()
+    return new Response(
+      new ReadableStream<Uint8Array>({
+        async start(controller) {
+          controller.enqueue(encoder.encode('part of it,'))
+          await sleep(20)
+          controller.error(new Error('The body failed.'))
+        },
+      }),
+    )
+  })
+  router.get('/no-content', () => new Response(null, { status: 204, headers: { 'x-kind': 'none' } }))
+  router.get('/not-modified', () => new Response(null, { status: 304, headers: { etag: '"v1"' } }))
   router.get('/slow', async () => {
     await sleep(150)
     return 'finally'
@@ -190,7 +277,7 @@ describe('the host and the timeouts', () => {
   })
 
   test('nodeTimeouts() is 65 s, 66 s and 300 s by default and follows the options', () => {
-    const base = { port: 0, hostname: '127.0.0.1', signals: false, shutdownTimeout: 10 }
+    const base = { port: 0, hostname: '127.0.0.1', signals: false, shutdownTimeout: 10, workers: 1 }
     expect(nodeTimeouts({ ...base, keepAliveTimeout: 65, requestTimeout: 300 })).toEqual({ keepAliveTimeout: 65_000, headersTimeout: 66_000, requestTimeout: 300_000 })
     expect(nodeTimeouts({ ...base, keepAliveTimeout: 5, requestTimeout: 30 })).toEqual({ keepAliveTimeout: 5_000, headersTimeout: 6_000, requestTimeout: 30_000 })
     expect(nodeTimeouts({ ...base, keepAliveTimeout: 120, requestTimeout: 60 })).toEqual({ keepAliveTimeout: 120_000, headersTimeout: 60_000, requestTimeout: 60_000 })
@@ -212,5 +299,111 @@ describe('the host and the timeouts', () => {
     expect(idle).toBeGreaterThan(700)
     expect(idle).toBeLessThan(4000)
     void (socket.address() as AddressInfo)
+  })
+})
+
+/** A raw HTTP/1.1 exchange on its own connection, closed after the answer: the bytes the server sent. */
+function rawExchange(port: number, request: string): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const socket = connect(port, '127.0.0.1', () => socket.write(request))
+    const chunks: Buffer[] = []
+    socket.on('data', (chunk: Buffer) => chunks.push(chunk))
+    socket.on('end', () => resolve(Buffer.concat(chunks).toString('latin1')))
+    socket.on('error', reject)
+  })
+}
+
+/** The status line and headers (names lower-cased) of a raw answer, and its body bytes as sent. */
+async function rawGet(port: number, path: string, method = 'GET') {
+  const text = await rawExchange(port, `${method} ${path} HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n`)
+  const end = text.indexOf('\r\n\r\n')
+  const [status, ...lines] = text.slice(0, end).split('\r\n')
+  const headers = Object.fromEntries(lines.map((line) => [line.slice(0, line.indexOf(':')).toLowerCase(), line.slice(line.indexOf(':') + 1).trim()]))
+  return { status: status!, headers, body: text.slice(end + 4) }
+}
+
+describe.skipIf(detectRuntime() !== 'node')('writing the response (node:http)', () => {
+  afterEach(() => {
+    probe.pulled = 0
+    probe.cancelled = false
+  })
+
+  test('a body complete at once has a Content-Length and no chunked encoding', async () => {
+    const { server } = await start('node')
+    const answer = await rawGet(server.port, '/')
+    expect([answer.headers['content-length'], answer.headers['transfer-encoding'], answer.body]).toEqual(['5', undefined, 'hello'])
+  })
+
+  test('two chunks ready at once, as a renamed page sends them, go out the same way', async () => {
+    const { server } = await start('node')
+    const answer = await rawGet(server.port, '/two-chunks')
+    expect([answer.headers['content-length'], answer.headers['transfer-encoding'], answer.body]).toEqual(['19', undefined, '<p>renamed page</p>'])
+  })
+
+  test("a stream's first chunk arrives before the stream ends", async () => {
+    const { server } = await start('node')
+    const started = Date.now()
+    const reader = (await fetch(`${server.url}/gap`)).body!.getReader()
+    const first = await reader.read()
+    const firstAt = Date.now() - started
+    let rest = ''
+    for (let read = await reader.read(); !read.done; read = await reader.read()) rest += new TextDecoder().decode(read.value)
+    expect([new TextDecoder().decode(first.value), rest]).toEqual(['first,', 'second'])
+    expect(firstAt).toBeLessThan(200)
+    expect(Date.now() - started).toBeGreaterThanOrEqual(290)
+  })
+
+  test('a slow reader holds a large stream back', async () => {
+    const { server } = await start('node')
+    const socket = connect(server.port, '127.0.0.1', () => socket.write('GET /large HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n'))
+    socket.pause()
+    await sleep(300)
+    expect(probe.pulled).toBeGreaterThan(0)
+    expect(probe.pulled).toBeLessThan(8 * 1024 * 1024)
+    socket.destroy()
+  })
+
+  test("a client that goes away mid-stream cancels the app's stream, and the server answers the next request", async () => {
+    const { server } = await start('node')
+    await new Promise<void>((resolve, reject) => {
+      const socket = connect(server.port, '127.0.0.1', () => socket.write('GET /endless HTTP/1.1\r\nHost: localhost\r\n\r\n'))
+      socket.once('data', () => {
+        socket.destroy()
+        resolve()
+      })
+      socket.on('error', reject)
+    })
+    await vi.waitFor(() => expect(probe.cancelled).toBe(true), { timeout: 2000 })
+    expect(await (await fetch(`${server.url}/`)).text()).toBe('hello')
+  })
+
+  test("a client that goes away before the stream starts cancels it, and the request is terminated", async () => {
+    const { server, terminated } = await start('node')
+    const socket = connect(server.port, '127.0.0.1', () => socket.write('GET /late-stream HTTP/1.1\r\nHost: localhost\r\n\r\n'))
+    socket.on('error', () => undefined)
+    await sleep(100)
+    socket.destroy()
+    await vi.waitFor(() => expect([probe.cancelled, terminated]).toEqual([true, ['done']]), { timeout: 2000 })
+  })
+
+  test('a stream that fails mid-body cuts the connection', async () => {
+    const { server } = await start('node')
+    const response = await fetch(`${server.url}/broken`)
+    await expect(response.text()).rejects.toThrow()
+    expect(await (await fetch(`${server.url}/`)).text()).toBe('hello')
+  })
+})
+
+describe.each(runtimes)('bodiless answers on the %s adapter', (runtime) => {
+  test("HEAD answers GET's status and headers with no body; a 204 and a 304 have no body", async () => {
+    const { server } = await start(runtime)
+    const get = await fetch(`${server.url}/`)
+    const head = await fetch(`${server.url}/`, { method: 'HEAD' })
+    expect([head.status, head.headers.get('content-type'), await head.text()]).toEqual([get.status, get.headers.get('content-type'), ''])
+    await get.text()
+    const none = await fetch(`${server.url}/no-content`)
+    expect([none.status, none.headers.get('x-kind'), await none.text()]).toEqual([204, 'none', ''])
+    const same = await fetch(`${server.url}/not-modified`)
+    expect([same.status, same.headers.get('etag'), await same.text()]).toEqual([304, '"v1"', ''])
   })
 })

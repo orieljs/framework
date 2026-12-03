@@ -49,7 +49,8 @@ to render in the browser only.
 - `resources/js/components`: `NavLink` (a link marked `aria-current="page"` on its route, or `aria-current="true"`
   within its section, as Settings is on the settings pages), `SidebarNav`, `UserMenu`, `AppearanceSwitch`, `Icon`,
   `Brand`, `CopyButton`, `InputError`, `HeadingSmall` and the `DeleteUser` section.
-  `lib/appearance.ts` holds the Light / Dark / System setting as a signal (`useAppearance()`).
+  `lib/appearance.ts` holds the Light / Dark / System setting as a signal (`useAppearance()`), and `lib/two-factor.ts`
+  the two-factor page's requests for its QR code, setup key and recovery codes.
 - `resources/css/app.css`: Tailwind CSS v4 with Oriel's theme and the component classes the pages use (`btn`,
   `card`, `field`, `input`, …). The pages use only these classes and the theme's utilities, with no `style`
   attributes.

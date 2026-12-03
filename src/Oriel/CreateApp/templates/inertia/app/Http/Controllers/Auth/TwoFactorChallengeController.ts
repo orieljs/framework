@@ -12,6 +12,14 @@ export class TwoFactorChallengeController extends Controller {
    * the challenge sends the next try to log in again.
    */
   async store() {
+    // Nothing typed in either field (blanks are trimmed away): refused on both, whichever is shown, and not counted.
+    if (!request().filled('code') && !request().filled('recovery_code')) {
+      throw ValidationException.withMessages({
+        code: 'The provided two-factor authentication code was invalid.',
+        recovery_code: 'The provided two-factor recovery code was invalid.',
+      })
+    }
+
     const recovery = request().filled('recovery_code')
 
     if (!(await TwoFactor.verify(String(request().input(recovery ? 'recovery_code' : 'code', ''))))) {

@@ -62,6 +62,13 @@ export class ArgonHasher implements Hasher {
     )
   }
 
+  /** A hash of this algorithm whose memory, time and threads are each at most this hasher's (Laravel's verifyConfiguration()). */
+  verifyConfiguration(hashed: string): boolean {
+    const { algorithm, options } = hashInfo(hashed)
+    const atMost = (value: unknown, limit: number) => typeof value === 'number' && value <= limit
+    return algorithm === this.algorithm && atMost(options.memory_cost, this.#memory) && atMost(options.time_cost, this.#time) && atMost(options.threads, this.#threads)
+  }
+
   info(hashed: string): HashInfo {
     return hashInfo(hashed)
   }

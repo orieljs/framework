@@ -1,5 +1,5 @@
-import { ClassNames, Container, type HttpRequest, type Middleware, type Next } from '@orieljs/contracts'
-import { inject } from '@orieljs/container'
+import { ClassNames, type HttpRequest, type Middleware, type Next } from '@orieljs/contracts'
+import { currentContainer } from '@orieljs/container'
 
 /** Elements whose content isn't markup: a chunk is never cut inside one, so its text is never read as tags. */
 const RAW_TEXT = /<(script|style|textarea|title|xmp|noembed|noframes)\b[^>]*>(?![\s\S]*<\/\1)/i
@@ -10,13 +10,13 @@ const RAW_TEXT = /<(script|style|textarea|title|xmp|noembed|noframes)\b[^>]*>(?!
  * scrambled build. A streamed page is renamed chunk by chunk, each chunk cut after its last whole tag.
  */
 export class RenameClasses implements Middleware {
-  readonly #container = inject(Container)
-
   async handle(request: HttpRequest, next: Next): Promise<Response> {
     const response = await next(request)
     if (response.body === null || !/^text\/html\b/i.test(response.headers.get('content-type') ?? '') || response.headers.has('content-encoding')) return response
-    if (!this.#container.bound(ClassNames)) return response
-    const classNames = this.#container.make(ClassNames)
+    // The request's container, read as it runs: one instance serves every request.
+    const container = currentContainer()
+    if (container === undefined || !container.bound(ClassNames)) return response
+    const classNames = container.make(ClassNames)
     if (!classNames.active) return response
     const headers = new Headers(response.headers)
     headers.delete('content-length')

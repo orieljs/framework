@@ -37,6 +37,7 @@ sent. Set `MAIL_MAILER` (and the SMTP settings) in `.env` to send real mail.
 - `resources/js/services/`: `AppearanceService` (the Light / Dark / System setting as a signal) and
   `PageTitleService` (the document's title and the breadcrumb).
 - `resources/js/appearance.ts`, `menus.ts`, `names.ts`, `checklist.ts`: the browser code every kit shares.
+- `resources/js/lib/two-factor.ts`: the two-factor page's requests for its QR code, setup key and recovery codes.
 - `resources/views/app.tsx`: the HTML page every Inertia response starts from.
 - `app/Http/Controllers/`, `routes/` and `tests/Feature/`: the server side of the pages.
 

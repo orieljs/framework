@@ -30,7 +30,7 @@ Send it with `await Mail.to(user).send(new PostPublished(post))`, or with `queue
 
 Documentation: https://orieljs.vercel.app/docs/mail
 
-Status: early alpha. APIs will change.
+Status: beta. APIs may still change before 1.0.
 
 ## License
 

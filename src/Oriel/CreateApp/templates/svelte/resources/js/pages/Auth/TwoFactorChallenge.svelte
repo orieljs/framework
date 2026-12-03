@@ -1,5 +1,6 @@
 <script lang="ts">
   import { page, route, useForm } from '@orieljs/inertia-svelte'
+  import { tick } from 'svelte'
   import AppHead from '@/components/AppHead.svelte'
   import InputError from '@/components/InputError.svelte'
   import AuthLayout from '@/layouts/AuthLayout.svelte'
@@ -9,6 +10,9 @@
 
   const form = useForm({ code: '', recovery_code: '' })
 
+  let codeInput = $state<HTMLInputElement>()
+  let recoveryInput = $state<HTMLInputElement>()
+
   function submit(event: SubmitEvent) {
     event.preventDefault()
     form.post(route('two-factor.login.store'), {
@@ -16,10 +20,14 @@
     })
   }
 
-  function toggle() {
+  // The other field replaces this one: focus it once it's there (autofocus applies on a document load only).
+  async function toggle() {
     recovery = !recovery
     form.clearErrors()
     form.reset()
+    await tick()
+    const shown = recovery ? recoveryInput : codeInput
+    shown?.focus()
   }
 </script>
 
@@ -43,6 +51,7 @@
           autocomplete="off"
           required
           autofocus
+          bind:this={recoveryInput}
           bind:value={form.recovery_code}
           aria-invalid={form.errors.recovery_code ? 'true' : undefined}
           aria-describedby={form.errors.recovery_code ? 'recovery_code-error' : undefined}
@@ -61,6 +70,7 @@
           autocomplete="one-time-code"
           required
           autofocus
+          bind:this={codeInput}
           bind:value={form.code}
           aria-invalid={form.errors.code ? 'true' : undefined}
           aria-describedby={form.errors.code ? 'code-error' : undefined}

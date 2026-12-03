@@ -63,7 +63,7 @@ export class PreventRequestsDuringMaintenance implements Middleware {
     return headers
   }
 
-  /** A 302 to `/` with the bypass cookie, on the session's path and domain. */
+  /** A 302 to `/` with the bypass cookie, on the session's path and domain, `Secure` on an https request. */
   protected bypassResponse(request: HttpRequest, secret: string, container: Container): Response {
     const config = container.bound(ConfigRepository) ? container.make(ConfigRepository) : undefined
     const path = config?.get<string>('session.path', '/') ?? '/'
@@ -75,6 +75,7 @@ export class PreventRequestsDuringMaintenance implements Middleware {
       `Max-Age=${BYPASS_SECONDS}`,
       `Path=${path}`,
       ...(domain ? [`Domain=${domain}`] : []),
+      ...(request.url().startsWith('https:') ? ['Secure'] : []),
       'HttpOnly',
       'SameSite=Lax',
     ].join('; ')

@@ -76,7 +76,7 @@ rules, views and actions).
 
 ## Feedback
 
-The extension follows Oriel's releases, and Oriel is in alpha. Report a problem or an idea to orieljs.team@gmail.com.
+The extension follows Oriel's releases, and Oriel is in beta. Report a problem or an idea to orieljs.team@gmail.com.
 
 ## License
 

@@ -383,3 +383,13 @@ describe('mutex keys (same as Laravel)', () => {
     await container.run(() => e.run())
   })
 })
+
+test('a due task is not due while the app is down, unless it runs evenInMaintenanceMode()', () => {
+  const noon = new Date(Date.UTC(2026, 11, 1, 12, 0))
+  const schedule = new ScheduleImpl()
+  const paused = schedule.call(() => {}).everyMinute()
+  const kept = schedule.call(() => {}).everyMinute().evenInMaintenanceMode()
+  expect([paused.isDue(noon), paused.isDue(noon, true), kept.isDue(noon, true)]).toEqual([true, false, true])
+  expect([paused.runsInMaintenanceMode(), kept.runsInMaintenanceMode()]).toEqual([false, true])
+  expect([schedule.dueEvents(noon, true), schedule.dueEvents(noon)]).toEqual([[kept], [paused, kept]])
+})

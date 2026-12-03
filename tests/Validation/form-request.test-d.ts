@@ -1,3 +1,4 @@
+import type { Collection } from '@orieljs/collections'
 import type { NumericValue, Rules } from '@orieljs/contracts'
 import { FormRequest, ValidationFactoryImpl } from '@orieljs/validation'
 import { expectTypeOf, test } from 'vitest'
@@ -67,4 +68,9 @@ test("safe()'s only() and except() are typed from the rules", async () => {
   expectTypeOf(safe.all()).toEqualTypeOf<{ title: string; views: NumericValue }>()
   // @ts-expect-error: not one of the validated keys
   safe.only('nope')
+})
+
+test("safe()'s collect() is a Collection", async () => {
+  const validator = new ValidationFactoryImpl().make({}, { tags: 'array' } as const)
+  expectTypeOf((await validator.safe()).collect('tags')).toEqualTypeOf<Collection<unknown>>()
 })

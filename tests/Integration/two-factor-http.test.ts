@@ -62,3 +62,13 @@ test('a login goes password → emailed code → dashboard, and the dashboard is
   ;(await t.get('/dashboard')).assertOk().assertSee('Ann')
   ;(await t.get('/two-factor-challenge')).assertRedirect('/login')
 })
+
+test('once the pending login has ended, the challenge sends the browser to log in and keeps the page it asked for', async () => {
+  await t.user({ email: 'ann@example.com' })
+  ;(await t.get('/dashboard')).assertRedirect('/login').assertSessionHas('url.intended', '/dashboard')
+  ;(await t.post('/two-factor/login', { email: 'ann@example.com', password: 'secret' })).assertRedirect('/two-factor-challenge')
+  t.travel(11).minutes() // past pending_ttl (600 s)
+
+  ;(await t.get('/two-factor-challenge')).assertRedirect('/login').assertSessionHas('url.intended', '/dashboard')
+  ;(await t.getJson('/two-factor-challenge')).assertUnauthorized().assertJson({ message: 'Log in first.' })
+})

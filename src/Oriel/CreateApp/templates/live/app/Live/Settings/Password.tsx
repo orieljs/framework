@@ -16,7 +16,7 @@ export default class Password extends Component {
 
   /** Update the password for the currently authenticated user. */
   async updatePassword(): Promise<void> {
-    await throttle(`password-update|${(await request().user<User>())!.id}`)
+    await throttle(`password-update|${(await request().user<User>())!.id}`, 'current_password')
 
     let validated: { password: string }
 

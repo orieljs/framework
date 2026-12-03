@@ -8,7 +8,8 @@ your colleagues' and your servers', builds the same tables.
 A migration is a class with an `up()` method, which changes the database, and a `down()` method, which undoes it.
 They describe tables with the `Schema` facade, which writes the SQL for SQLite, PostgreSQL and MySQL. Your migrations
 are in `database/migrations`, and a new app has five: its users, sessions and password reset tokens, its cache, its
-jobs, its personal access tokens and its notifications.
+jobs, its personal access tokens and its notifications. The six browser kits (every kit but `api`) add a sixth, the
+two-factor columns on `users`.
 
 ## Generating migrations
 

@@ -1,4 +1,4 @@
-import { createCipheriv, createDecipheriv, createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
+import { createCipheriv, createDecipheriv, createHmac, createSecretKey, type KeyObject, randomBytes, timingSafeEqual } from 'node:crypto'
 import type { Encrypter as EncrypterContract } from '@orieljs/contracts'
 import { DecryptError, EncryptError, MissingAppKeyError, UnsupportedCipherError } from './errors'
 
@@ -54,10 +54,14 @@ export class Encrypter implements EncrypterContract {
   readonly #key: Uint8Array
   readonly #cipher: CipherName
   #previousKeys: Uint8Array[] = []
+  // Each key as a KeyObject, made once: handing raw bytes to node:crypto checks and copies them on every call.
+  readonly #keyObject: KeyObject
+  #previousKeyObjects: KeyObject[] = []
 
   constructor(key: Uint8Array, cipher: string = 'aes-256-gcm') {
     if (!Encrypter.supported(key, cipher)) throw new UnsupportedCipherError()
     this.#key = key
+    this.#keyObject = createSecretKey(key)
     this.#cipher = cipher.toLowerCase() as CipherName
   }
 
@@ -82,7 +86,7 @@ export class Encrypter implements EncrypterContract {
     let encrypted: string
     let tagBytes: Buffer | undefined
     try {
-      const cipher = createCipheriv(this.#cipher, this.#key, ivBytes)
+      const cipher = createCipheriv(this.#cipher, this.#keyObject, ivBytes)
       encrypted = cipher.update(plain, 'utf8', 'base64') + cipher.final('base64')
       if (spec.aead) tagBytes = (cipher as unknown as { getAuthTag(): Buffer }).getAuthTag()
     } catch {
@@ -90,7 +94,7 @@ export class Encrypter implements EncrypterContract {
     }
     const iv = ivBytes.toString('base64')
     const tag = tagBytes?.toString('base64') ?? ''
-    const mac = spec.aead ? '' : this.#hash(iv, encrypted, this.#key)
+    const mac = spec.aead ? '' : this.#hash(iv, encrypted, this.#keyObject)
     return Buffer.from(JSON.stringify({ iv, value: encrypted, mac, tag })).toString('base64')
   }
 
@@ -110,7 +114,7 @@ export class Encrypter implements EncrypterContract {
 
     let foundValidMac = false
     let decrypted: string | undefined
-    for (const key of this.getAllKeys()) {
+    for (const key of [this.#keyObject, ...this.#previousKeyObjects]) {
       if (!spec.aead) {
         foundValidMac = foundValidMac || equals(this.#hash(data.iv, data.value, key), data.mac)
         if (!foundValidMac) continue
@@ -149,14 +153,15 @@ export class Encrypter implements EncrypterContract {
   previousKeys(keys: Uint8Array[]): this {
     for (const key of keys) if (!Encrypter.supported(key, this.#cipher)) throw new UnsupportedCipherError()
     this.#previousKeys = [...keys]
+    this.#previousKeyObjects = keys.map((key) => createSecretKey(key))
     return this
   }
 
-  #hash(iv: string, value: string, key: Uint8Array): string {
+  #hash(iv: string, value: string, key: KeyObject): string {
     return createHmac('sha256', key).update(iv + value).digest('hex')
   }
 
-  #decryptWith(key: Uint8Array, iv: Buffer, value: string, tag: Buffer | undefined): string | undefined {
+  #decryptWith(key: KeyObject, iv: Buffer, value: string, tag: Buffer | undefined): string | undefined {
     try {
       const decipher = createDecipheriv(this.#cipher, key, iv)
       if (tag !== undefined) (decipher as unknown as { setAuthTag(tag: Buffer): void }).setAuthTag(tag)

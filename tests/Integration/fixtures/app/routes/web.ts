@@ -28,6 +28,7 @@ import { User } from '../app/Models/User'
 const providersBooted = config('fixture.booted') === true
 
 Route.get('/booted-before-routes', () => ({ providersBooted }))
+Route.get('/cache-headers', () => 'cached page').middleware('cache.headers:public;max_age=3600;etag')
 
 Route.get('/', () => view('home', { name: 'Oriel' }))
 

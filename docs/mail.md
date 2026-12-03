@@ -48,7 +48,8 @@ Oriel has four transports:
 To send real mail, set `MAIL_MAILER=smtp` and the `MAIL_*` variables of your mail server in `.env`. The `smtp`
 transport sends through `nodemailer`, which a new app lists in its dependencies; an app made before 0.1.0-alpha.16
 installs it with `npm install nodemailer`. It's loaded when the first mail goes out, so an app that only logs its mail
-never needs it.
+never needs it. Without it, an app whose default mailer sends by SMTP (itself or through `failover`) logs a warning at
+boot, and `node oriel about` shows it.
 
 > [!NOTE]
 > Laravel also has transports for Mailgun, Postmark, Resend, Amazon SES and `sendmail`, and a `roundrobin` mailer.

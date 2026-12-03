@@ -1,8 +1,9 @@
-import { randomBytes } from 'node:crypto'
+import { createHmac, randomBytes } from 'node:crypto'
 import { ConfigRepository, Encrypter as EncrypterToken, HttpRequest, UrlGenerator, type Middleware } from '@orieljs/contracts'
 import { Container } from '@orieljs/container'
 import { Repository } from '@orieljs/config'
 import { Encrypter } from '@orieljs/encryption'
+import { IncomingRequest } from '@orieljs/http'
 import { BaseRouter, BaseUrlGenerator, InvalidUrlSignatureError, RoutingError, ValidateSignature } from '@orieljs/routing'
 import { afterEach, describe, expect, test } from 'vitest'
 import { ExceptionHandler, fakeRequest, makeRouterApp, recordingHandler, send } from './support'
@@ -148,4 +149,26 @@ describe('the signed middleware', () => {
     const middleware: Middleware = new ValidateSignature()
     expect(typeof middleware.handle).toBe('function')
   })
+})
+
+/** As valid(), through the request the kernel builds: the WHATWG parser encodes ' in a query. */
+function validAsServed(root: Container, url: BaseUrlGenerator, href: string): boolean {
+  const scope = root.createScope()
+  const request = new IncomingRequest(new Request(href))
+  scope.instance(HttpRequest, request)
+  return scope.run(() => url.hasValidSignature(request))
+}
+
+test("a query value with ' or !()* validates", () => {
+  const { root, url } = setup()
+  const signed = url.signedRoute('unsubscribe', { user: 1, email: "o'brien@example.com", q: 'a!b(c)*' })
+  expect(signed).toMatch(/\/unsubscribe\/1\?email=o%27brien%40example\.com&q=a%21b%28c%29%2A&signature=[0-9a-f]{64}$/)
+  expect(validAsServed(root, url, signed)).toBe(true)
+})
+
+// Guard (Review Focus 2).
+test('a link signed before, with ( ) in a query value, still validates', () => {
+  const { root, url } = setup()
+  const old = 'https://example.test/unsubscribe/1?q=a(b)'
+  expect(validAsServed(root, url, `${old}&signature=${createHmac('sha256', KEY).update(old).digest('hex')}`)).toBe(true)
 })

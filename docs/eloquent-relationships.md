@@ -359,6 +359,9 @@ const clean = await Post.whereDoesntHave('comments', (query) => {
 }).get()
 ```
 
+A dotted name reaches through relations as `has()`'s does, and means its opposite: `User.doesntHave('posts.comments')`
+gives the users with no post that has comments. A `whereDoesntHave()` callback constrains the last relation.
+
 `has()` and its kin don't work on a `morphTo()` relation, whose related table isn't known in advance.
 
 ## Aggregating related models
@@ -539,6 +542,11 @@ await phone.save()
 phone.user().dissociate()
 await phone.save()
 ```
+
+`associate()` also loads the parent under the relation's name (`phone.user()` loads `user`, `post.author()` loads
+`author`). `belongsTo()` takes that name from the method that calls it. A method that calls another of the model's own
+methods before `belongsTo()` names the relation in its fourth argument: `this.belongsTo(User, this.authorColumn(), 'id',
+'author')`.
 
 ### Many to many relationships
 

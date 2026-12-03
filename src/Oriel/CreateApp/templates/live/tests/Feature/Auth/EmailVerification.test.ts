@@ -1,4 +1,4 @@
-import { Live, Notification, ThrottleRequestsError, VerifyEmail } from '@orieljs/framework'
+import { Live, Notification, VerifyEmail } from '@orieljs/framework'
 import { RefreshDatabase } from '@orieljs/framework/testing'
 import { expect, test } from 'vitest'
 import VerifyEmailPrompt from '../../../app/Live/Auth/VerifyEmail'
@@ -76,7 +76,9 @@ test('a new verification link can be asked for six times a minute, from either p
     await profile.call('resendVerificationNotification')
   }
 
-  await expect(prompt.call('sendVerification')).rejects.toBeInstanceOf(ThrottleRequestsError)
-  await expect(profile.call('resendVerificationNotification')).rejects.toBeInstanceOf(ThrottleRequestsError)
+  await prompt.call('sendVerification')
+  prompt.assertHasErrors('email').assertSee('Too many attempts.')
+  await profile.call('resendVerificationNotification')
+  profile.assertHasErrors('email')
   notifications.assertSentTimes(VerifyEmail, 6)
 })

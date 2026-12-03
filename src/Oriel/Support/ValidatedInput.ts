@@ -1,3 +1,4 @@
+import { collect, type Collection } from '@orieljs/collections'
 import type { ValidatedInput as ValidatedInputContract } from '@orieljs/contracts'
 import { Arr } from './Arr'
 
@@ -52,13 +53,16 @@ export class ValidatedInput<T extends object = Record<string, unknown>> implemen
     return new ValidatedInput({ ...this.all(), ...values } as T & U)
   }
 
-  /** Laravel's collect(), as a list: the input's values, or those of the list (or object) at `key`; a value alone is a list of one. */
-  collect(key?: string): unknown[] {
+  /**
+   * Laravel's collect(): a collection of the input's values, or of those of the list (or object) at `key`; a value
+   * alone is a collection of one.
+   */
+  collect(key?: string): Collection<unknown> {
     const value = key === undefined ? this.#input : Arr.get(this.#input, key)
-    if (value === undefined || value === null) return []
-    if (Array.isArray(value)) return copy(value)
-    if (isPlainObject(value)) return Object.values(copy(value))
-    return [value]
+    if (value === undefined || value === null) return collect<unknown>([])
+    if (Array.isArray(value)) return collect<unknown>(copy(value))
+    if (isPlainObject(value)) return collect<unknown>(Object.values(copy(value)))
+    return collect<unknown>([value])
   }
 
   /** Whether every key given is there. */

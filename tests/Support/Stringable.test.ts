@@ -83,3 +83,7 @@ describe("Str.of() and Laravel's Stringable", () => {
     expect(JSON.stringify({ name })).toBe('{"name":"Ada"}')
   })
 })
+
+test('limit() counts characters, as Str.limit()', () => {
+  expect(Str.of('Nice 😀 day').limit(6).toString()).toBe('Nice 😀...')
+})

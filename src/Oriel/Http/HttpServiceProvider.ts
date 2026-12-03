@@ -7,7 +7,11 @@ import { HttpRedirector } from './HttpRedirector'
 import { HttpResponseFactory } from './HttpResponseFactory'
 import { Kernel } from './Kernel'
 import { applyMiddlewareCallbacks } from './MiddlewareConfiguration'
-import { CORS_DEFAULTS } from './middleware/HandleCors'
+import { ConvertEmptyStringsToNull } from './middleware/ConvertEmptyStringsToNull'
+import { CORS_DEFAULTS, HandleCors } from './middleware/HandleCors'
+import { PreventRequestsDuringMaintenance } from './middleware/PreventRequestsDuringMaintenance'
+import { TrimStrings } from './middleware/TrimStrings'
+import { TrustHosts } from './middleware/TrustHosts'
 import { HttpServerError } from './errors'
 import { CacheMaintenanceMode } from './maintenance/CacheMaintenanceMode'
 import { FileMaintenanceMode } from './maintenance/FileMaintenanceMode'
@@ -35,6 +39,10 @@ export class HttpServiceProvider extends ServiceProvider {
       'http',
     )
     this.mergeConfigFrom({ ...CORS_DEFAULTS }, 'cors')
+    // Oriel's global middleware keep nothing per request (they read the request's container as they run): one each.
+    for (const middleware of [HandleCors, PreventRequestsDuringMaintenance, TrimStrings, ConvertEmptyStringsToNull, TrustHosts]) {
+      this.app.singleton(middleware)
+    }
     this.app.singleton(HttpKernel, () => new Kernel(this.app))
     this.app.singleton(ExceptionHandler, () => {
       const handler = new ErrorHandler(this.app)
@@ -63,7 +71,8 @@ export class HttpServiceProvider extends ServiceProvider {
     const config = this.app.bound(ConfigRepository) ? this.app.make(ConfigRepository) : undefined
     const settings = config?.get<{ driver?: string; store?: string }>('app.maintenance', {}) ?? {}
     const driver = settings.driver ?? 'file'
-    if (driver === 'file') return new FileMaintenanceMode(this.app.storagePath('framework/down'))
+    // In production each server process reads storage/framework/down at most once a second.
+    if (driver === 'file') return new FileMaintenanceMode(this.app.storagePath('framework/down'), { recheckAfter: this.app.isProduction() ? 1000 : 0 })
     if (driver === 'cache') {
       return new CacheMaintenanceMode(() => {
         const cache = this.app.make(CacheManager)

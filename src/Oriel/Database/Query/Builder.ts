@@ -98,6 +98,12 @@ function dateWhereValue(part: DatePart, value: DateWhereValue): unknown {
   return typeof value === 'number' ? String(value) : value
 }
 
+/**
+ * The builders a method copied for itself (find(), value(), pluck(), a paginator): only that call holds them, so
+ * first(), runSelect() and the global scopes run on them without copying them again.
+ */
+const privateCopies = new WeakSet<object>()
+
 const isRow = (value: unknown): value is Row =>
   typeof value === 'object' && value !== null && !(value instanceof Expression) && !(value instanceof Builder) && !Array.isArray(value)
 
@@ -535,21 +541,21 @@ export class Builder<T = Row> implements QueryBuilder<T> {
   }
 
   async first(): Promise<T | undefined> {
-    const rows = await this.clone().limit(1).runSelect()
+    const rows = await this.copyForRun().limit(1).runSelect()
     return rows[0]
   }
 
   async find(id: unknown, keyName = 'id'): Promise<T | undefined> {
-    return this.clone().where(keyName, '=', id).first()
+    return this.privateCopy().where(keyName, '=', id).first()
   }
 
   async value<V = unknown>(column: string): Promise<V | undefined> {
-    const row = (await this.clone().select(column).first()) as Row | undefined
+    const row = (await this.privateCopy().select(column).first()) as Row | undefined
     return row?.[columnKey(column)] as V | undefined
   }
 
   async pluck<V = unknown>(column: string): Promise<Collection<V>> {
-    const rows = (await this.clone().select(column).runSelect()) as Row[]
+    const rows = (await this.privateCopy().select(column).runSelect()) as Row[]
     const key = columnKey(column)
     return new Collection(rows.map((row) => row[key] as V))
   }
@@ -670,8 +676,8 @@ export class Builder<T = Row> implements QueryBuilder<T> {
   async paginate(perPage?: number, columns: ColumnRef[] = ['*'], pageName = 'page', page?: number): Promise<LengthAwarePaginator<T>> {
     const size = perPage ?? this.defaultPerPage()
     const current = page ?? AbstractPaginator.resolveCurrentPage(pageName)
-    const total = await this.clone().count()
-    const items = total > 0 ? await this.clone().withColumns(columns).forPage(current, size).runSelect() : []
+    const total = await this.privateCopy().count()
+    const items = total > 0 ? await this.privateCopy().withColumns(columns).forPage(current, size).runSelect() : []
     return new LengthAwarePaginator(this.newCollection(items), total, size, current, { path: AbstractPaginator.resolveCurrentPath(), pageName })
   }
 
@@ -679,7 +685,7 @@ export class Builder<T = Row> implements QueryBuilder<T> {
   async simplePaginate(perPage?: number, columns: ColumnRef[] = ['*'], pageName = 'page', page?: number): Promise<Paginator<T>> {
     const size = perPage ?? this.defaultPerPage()
     const current = page ?? AbstractPaginator.resolveCurrentPage(pageName)
-    const items = await this.clone().withColumns(columns).offset((current - 1) * size).limit(size + 1).runSelect()
+    const items = await this.privateCopy().withColumns(columns).offset((current - 1) * size).limit(size + 1).runSelect()
     return new Paginator(this.newCollection(items), size, current, { path: AbstractPaginator.resolveCurrentPath(), pageName })
   }
 
@@ -690,7 +696,7 @@ export class Builder<T = Row> implements QueryBuilder<T> {
   async cursorPaginate(perPage?: number, columns: ColumnRef[] = ['*'], cursorName = 'cursor', cursor?: Cursor | string): Promise<CursorPaginator<T>> {
     const size = perPage ?? this.defaultPerPage()
     const current = cursor instanceof Cursor ? cursor : cursor === undefined ? CursorPaginator.resolveCurrentCursor(cursorName) : Cursor.fromEncoded(cursor)
-    const query = this.clone().withColumns(columns)
+    const query = this.privateCopy().withColumns(columns)
     const orders = query.ordersForCursor(current?.pointsToPreviousItems() ?? false)
     if (current) query.whereCursor(current, orders, 0)
     const items = await query.limit(size + 1).runSelect()
@@ -788,13 +794,16 @@ export class Builder<T = Row> implements QueryBuilder<T> {
     return this
   }
 
-  /** The column orders cursor pagination compares on; reversed (in the query too) when paging backwards. */
+  /**
+   * The column orders cursor pagination compares on; reversed (in the query too) when paging backwards. A list of its
+   * own: the global scopes run later on this same copy, and an orderBy() of theirs isn't one of the cursor's columns.
+   */
   private ordersForCursor(reverse: boolean): Array<{ column: ColumnRef; direction: Direction }> {
     this.enforceOrderBy()
     if (this.orders.some((order) => 'raw' in order)) throw new LogicError('cursorPaginate() only supports column orders, not orderByRaw() or inRandomOrder().')
     const orders = this.orders as Array<{ column: ColumnRef; direction: Direction }>
     if (reverse) this.orders = orders.map((order) => ({ column: order.column, direction: order.direction === 'asc' ? 'desc' : 'asc' }))
-    return this.orders as Array<{ column: ColumnRef; direction: Direction }>
+    return [...(this.orders as Array<{ column: ColumnRef; direction: Direction }>)]
   }
 
   /** (a > ?) or (a = ? and (b > ? or (b = ? and …))), Laravel's cursor conditions. */
@@ -820,6 +829,18 @@ export class Builder<T = Row> implements QueryBuilder<T> {
 
   getBindings(): unknown[] {
     return [...this.connection.compile(this.grammar.compileSelect(this)).parameters]
+  }
+
+  /** A copy of this query that only the calling method holds (see privateCopies). */
+  protected privateCopy(): this {
+    const copy = this.clone() as this
+    privateCopies.add(copy)
+    return copy
+  }
+
+  /** This query when a method copied it for itself, else a copy, for a method about to change what it runs. */
+  protected copyForRun(): this {
+    return privateCopies.has(this) ? this : (this.clone() as this)
   }
 
   clone(): Builder<T> {

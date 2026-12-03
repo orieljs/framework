@@ -148,3 +148,41 @@ describe('HandleCors', () => {
     expect(corsHeaders(await app.handle(get('/api/users')))).toEqual([])
   })
 })
+
+describe('errors raised while the request is read', () => {
+  const big = (path: string) =>
+    new Request(`http://localhost${path}`, {
+      method: 'POST',
+      headers: { Origin: 'https://app.example.com', 'content-type': 'application/json' },
+      body: JSON.stringify({ name: 'x'.repeat(64) }),
+    })
+
+  test('a body over http.max_body_size on api/* answers 413 with the CORS headers', async () => {
+    const { app } = await setup()
+    app.make(ConfigRepository).set('http.max_body_size', 16)
+    const response = await app.handle(big('/api/users'))
+    expect([response.status, response.headers.get('access-control-allow-origin')]).toEqual([413, '*'])
+  })
+
+  test('a query nested 65 levels on api/* answers 400 with them', async () => {
+    const { app } = await setup()
+    const response = await app.handle(get(`/api/users?a${'[x]'.repeat(65)}=1`))
+    expect([response.status, response.headers.get('access-control-allow-origin')]).toEqual([400, '*'])
+  })
+
+  // Guards (Review Focus 5).
+  test("a web path's 413 gets none, nor does an api one after m.remove(HandleCors)", async () => {
+    const { app, kernel } = await setup()
+    app.make(ConfigRepository).set('http.max_body_size', 16)
+    expect(corsHeaders(await app.handle(big('/dashboard')))).toEqual([])
+    kernel.removeMiddleware(HandleCors)
+    expect(corsHeaders(await app.handle(big('/api/users')))).toEqual([])
+  })
+
+  test('a cors config that throws leaves the 413 as it is', async () => {
+    const { app } = await setup({ allowed_origins: ['https://a.test', 'https://b.test'], allowed_origins_patterns: ['('] })
+    app.make(ConfigRepository).set('http.max_body_size', 16)
+    const response = await app.handle(big('/api/users'))
+    expect([response.status, corsHeaders(response)]).toEqual([413, []])
+  })
+})

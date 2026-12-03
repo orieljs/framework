@@ -82,6 +82,7 @@ export class ScheduledEventImpl implements ScheduledEventContract {
   private heldOverlapLock: Lock | undefined
   private oneServer = false
   private background = false
+  private maintenance = false
   private eventName: string | undefined
   private eventDescription: string | undefined
 
@@ -312,6 +313,13 @@ export class ScheduledEventImpl implements ScheduledEventContract {
     this.background = true
     return this
   }
+  evenInMaintenanceMode(): this {
+    this.maintenance = true
+    return this
+  }
+  runsInMaintenanceMode(): boolean {
+    return this.maintenance
+  }
   name(name: string): this {
     this.eventName = name
     return this
@@ -371,8 +379,11 @@ export class ScheduledEventImpl implements ScheduledEventContract {
   /**
    * Minute precision: `now` is truncated to the start of its minute, since cron-parser's includesDate() also
    * compares seconds. Without timezone(), expressions are read in app.timezone (UTC by default), as in Laravel.
+   * While the app is down for maintenance, only an evenInMaintenanceMode() event is due (Laravel's Event::isDue());
+   * the caller reads the driver, once, and passes the answer.
    */
-  isDue(now: Date): boolean {
+  isDue(now: Date, downForMaintenance = false): boolean {
+    if (downForMaintenance && !this.maintenance) return false
     const minute = new Date(Math.floor(now.getTime() / 60_000) * 60_000)
     const parsed = CronExpressionParser.parse(this.cronExpression, { tz: this.zone() })
     if (!parsed.includesDate(minute)) return false
@@ -580,8 +591,8 @@ export class ScheduleImpl implements ScheduleContract {
     return [...this.scheduledEvents]
   }
 
-  dueEvents(now: Date): ScheduledEventContract[] {
-    return this.scheduledEvents.filter((event) => event.isDue(now))
+  dueEvents(now: Date, downForMaintenance = false): ScheduledEventContract[] {
+    return this.scheduledEvents.filter((event) => event.isDue(now, downForMaintenance))
   }
 
   dueBetween(from: Date, to: Date): ScheduledEventContract[] {

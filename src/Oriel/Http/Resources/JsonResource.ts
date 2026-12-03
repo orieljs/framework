@@ -185,7 +185,8 @@ export class JsonResource<T = unknown> implements Responsable {
   protected whenCounted<V, D = MissingValue>(relation: string, value: (count: number) => V, fallback?: D | (() => D)): V | null | D
   protected whenCounted(relation: string, ...rest: unknown[]): unknown {
     const attributes = (this.resource as { getAttributes?(): Record<string, unknown> } | null | undefined)?.getAttributes?.() ?? {}
-    const key = `${Str.snake(relation)}_count`
+    // Laravel's snake()->finish('_count'): a name that already ends in _count (an alias) is used as it is.
+    const key = Str.finish(Str.snake(relation), '_count')
     if (!Object.hasOwn(attributes, key)) return rest.length >= 2 ? (typeof rest[1] === 'function' ? (rest[1] as () => unknown)() : rest[1]) : new MissingValue()
     const count = attributes[key] === null ? null : Number(attributes[key])
     if (rest.length === 0) return count

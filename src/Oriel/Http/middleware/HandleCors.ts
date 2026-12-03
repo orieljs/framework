@@ -48,20 +48,28 @@ export class HandleCors implements Middleware {
     const options = corsOptions()
     if (!options.paths.some((path) => matches(request, path))) return next(request)
 
-    const cors = new Cors(options)
     if (request.method() === 'OPTIONS' && request.header('access-control-request-method') !== undefined) {
       const headers = new Headers()
-      cors.preflightHeaders(request, headers)
+      new Cors(options).preflightHeaders(request, headers)
       vary(headers, 'Access-Control-Request-Method')
       return new Response(null, { status: 204, headers })
     }
 
-    const response = await next(request)
-    const headers = new Headers()
-    if (request.method() === 'OPTIONS') vary(headers, 'Access-Control-Request-Method')
-    cors.actualHeaders(request, headers)
-    return withHeaders(response, headers)
+    return addCorsHeaders(request, await next(request), options)
   }
+}
+
+/**
+ * HandleCors's header step: on a path in `cors.paths`, the response with the actual-request CORS headers (and `Vary:
+ * Access-Control-Request-Method` for an OPTIONS request); on any other path, the response as it is. The kernel also
+ * uses it for an error raised while the request is read, before the global middleware run.
+ */
+export function addCorsHeaders(request: HttpRequest, response: Response, options: CorsConfig = corsOptions()): Response {
+  if (!options.paths.some((path) => matches(request, path))) return response
+  const headers = new Headers()
+  if (request.method() === 'OPTIONS') vary(headers, 'Access-Control-Request-Method')
+  new Cors(options).actualHeaders(request, headers)
+  return withHeaders(response, headers)
 }
 
 function corsOptions(): CorsConfig {

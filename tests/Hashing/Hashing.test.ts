@@ -3,11 +3,19 @@ import { describe, expect, test } from 'vitest'
 
 /** Produced by PHP 8.4's password_hash() (what Laravel stores). */
 const PHP_BCRYPT = '$2y$04$Y.28TVBNUlY9GBqtH97dq.nxNrkjXTOsDQ3IsT4EOUat8aIFik0QG'
+const LARAVEL_COST_10 = '$2y$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi'
 const PHP_ARGON2ID = '$argon2id$v=19$m=1024,t=2,p=1$ZWRnZ0pBUC9VSlBNck8vaw$vmpsVagTSs/YvDI/2nVDs0w/ZDUdhcC1JnQ7eCBk/n4'
 
 const fastArgon = { memory: 1024, time: 2, threads: 1 }
 
 describe('bcrypt', () => {
+  test('verifyConfiguration() keeps a cost up to the configured one, as Laravel', () => {
+    expect(new BcryptHasher({ rounds: 12 }).verifyConfiguration(LARAVEL_COST_10)).toBe(true)
+    expect(new BcryptHasher({ rounds: 10 }).verifyConfiguration(LARAVEL_COST_10)).toBe(true)
+    expect(new BcryptHasher({ rounds: 9 }).verifyConfiguration(LARAVEL_COST_10)).toBe(false)
+    expect(new BcryptHasher({ rounds: 12 }).verifyConfiguration(PHP_ARGON2ID)).toBe(false)
+  })
+
   const hasher = new BcryptHasher({ rounds: 4 })
 
   test('make() produces a $2y$ hash with the configured cost that check() accepts', async () => {
@@ -58,6 +66,13 @@ describe('bcrypt', () => {
 })
 
 describe('argon', () => {
+  test('verifyConfiguration() keeps memory, time and threads up to the configured ones', () => {
+    expect(new ArgonHasher({ memory: 1024, time: 2, threads: 1 }, 'argon2id').verifyConfiguration(PHP_ARGON2ID)).toBe(true)
+    expect(new ArgonHasher({ memory: 65536, time: 4, threads: 2 }, 'argon2id').verifyConfiguration(PHP_ARGON2ID)).toBe(true)
+    expect(new ArgonHasher({ memory: 512, time: 2, threads: 1 }, 'argon2id').verifyConfiguration(PHP_ARGON2ID)).toBe(false)
+    expect(new ArgonHasher({ memory: 1024, time: 2, threads: 1 }, 'argon2i').verifyConfiguration(PHP_ARGON2ID)).toBe(false)
+  })
+
   test('argon2id: make, check, verify PHP hashes, needsRehash on changed options', async () => {
     const hasher = new ArgonHasher(fastArgon, 'argon2id')
     const hashed = await hasher.make('secret')
@@ -108,6 +123,17 @@ describe('info and verify helpers', () => {
 })
 
 describe('HashManager', () => {
+  test('verifyConfiguration() asks the default driver, or falls back to needsRehash()', () => {
+    expect(new HashManager(() => ({ driver: 'bcrypt', bcrypt: { rounds: 12 } })).verifyConfiguration(LARAVEL_COST_10)).toBe(true)
+    const legacy = new HashManager(() => ({ driver: 'legacy' })).extend('legacy', () => ({
+      make: async (value: string) => value,
+      check: async () => true,
+      needsRehash: () => true,
+      info: (hashed: string) => hashInfo(hashed),
+    }))
+    expect(legacy.verifyConfiguration(LARAVEL_COST_10)).toBe(false)
+  })
+
   test('delegates to the configured default driver and caches drivers', async () => {
     const manager = new HashManager(() => ({ driver: 'argon2id', argon: fastArgon }))
     const hashed = await manager.make('secret')

@@ -60,7 +60,7 @@ the database, the files or the memory. Redis and cookie sessions expire on their
 > [!NOTE]
 > Laravel's `array` driver keeps nothing between requests. Oriel's process outlives each request, so its `array`
 > driver keeps every session in memory for as long as the process runs, and loses them all when it restarts: use it
-> for tests, not in production.
+> for tests, not in production. Each of [`serve --workers`](deployment.md#every-core)' workers would have its own.
 
 ### Driver prerequisites
 

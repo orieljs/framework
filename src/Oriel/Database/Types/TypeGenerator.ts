@@ -47,6 +47,16 @@ function columnType(column: ColumnInfo): string {
   return 'string'
 }
 
+/**
+ * What a write may take for a column beyond its read type: a `Date` for the `timestamp` cast, a boolean for an uncast
+ * `tinyint(1)` (a boolean column on SQLite and MySQL, read back as 0 or 1); otherwise nothing.
+ */
+function writeExtra(column: ColumnInfo, cast: CastDefinition | undefined): string | undefined {
+  if (cast === 'timestamp') return 'Date'
+  if (cast === undefined && column.type === 'tinyint(1)') return 'boolean'
+  return undefined
+}
+
 /** The get<Name>Attribute accessors on a model class, as [attribute, method] pairs. */
 function accessors(model: typeof Model): Array<[string, string]> {
   const found = new Map<string, string>()
@@ -114,7 +124,13 @@ export class TypeGenerator {
       const type = castType(casts[column.name]) ?? columnType(column)
       return [column.name, column.nullable && type !== 'unknown' ? `${type} | null` : type] as const
     })
+    const writes = columns.flatMap((column) => {
+      const type = writeExtra(column, casts[column.name])
+      return type === undefined ? [] : [[column.name, type] as const]
+    })
     const members = attributes.filter(([column]) => !(column in instance))
+    // An accessor over a column: its member is what the accessor returns ($attributes keeps the column, for writes).
+    const overColumns = new Map(accessors(model).filter(([attribute]) => members.some(([column]) => column === attribute)))
     const extra = accessors(model).filter(([attribute]) => !columns.some((column) => column.name === attribute) && !(attribute in instance))
     const statics = scopes(model).filter(([method]) => !(method in Model))
     // What toJSON() leaves out, keeps, and adds (columns, appends and relations alike): page prop types follow them.
@@ -131,10 +147,16 @@ export class TypeGenerator {
       // The model itself, for its own methods: inside them `this` is a type parameter, and their writes and loads read
       // the attributes and relations they check from here.
       `    $self?: ${name}`,
+      // What a write takes beyond a column's read type (a boolean for a tinyint(1), a Date for a timestamp cast).
+      ...(writes.length ? ['    $writes?: {', ...writes.map(([column, type]) => `      ${this.key(column)}: ${type}`), '    }'] : []),
       ...(hidden.length ? [`    $hidden?: ${names(hidden)}`] : []),
       ...(visible.length ? [`    $visible?: ${names(visible)}`] : []),
       ...(appends.length ? [`    $appends?: ${names(appends)}`] : []),
-      ...members.map(([column, type]) => `    ${this.key(column)}: ${type}`),
+      ...(overColumns.size ? [`    $accessors?: ${names([...overColumns.keys()])}`] : []),
+      ...members.map(([column, type]) => {
+        const method = overColumns.get(column)
+        return `    ${this.key(column)}: ${method === undefined ? type : `ReturnType<${name}['${method}']>`}`
+      }),
       ...extra.map(([attribute, method]) => `    ${this.key(attribute)}: ReturnType<${name}['${method}']>`),
       '  }',
     ]

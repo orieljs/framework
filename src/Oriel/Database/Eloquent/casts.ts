@@ -125,11 +125,13 @@ export function castSet(model: object, key: string, cast: CastDefinition, value:
   if (isEnum(cast)) return castGet(model, key, cast, value, attributes, className)
   if (typeof cast !== 'string') return value
   if (JSON_CASTS.has(cast)) return JSON.stringify(value instanceof Collection ? value.all() : value)
-  if (cast === 'date' || cast === 'immutable_date') return formatDate(parseDateTime(value))
-  if (cast === 'datetime' || cast === 'immutable_datetime') return formatDateTime(parseDateTime(value))
-  if (cast === 'timestamp') return formatDateTime(typeof value === 'number' ? new Date(value * 1000) : parseDateTime(value))
+  if (cast === 'date' || cast === 'immutable_date') return formatDate(assignedDate(value))
+  if (cast === 'datetime' || cast === 'immutable_datetime' || cast === 'timestamp') return formatDateTime(assignedDate(value))
   return value
 }
+
+/** A value assigned to a date cast: a number is a Unix time in seconds, as Laravel's asDateTime() reads it. */
+const assignedDate = (value: unknown): Date => (typeof value === 'number' ? new Date(value * 1000) : parseDateTime(value))
 
 /**
  * Laravel's originalIsEquivalent(): does the stored value still mean the same thing as the original?

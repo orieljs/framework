@@ -17,6 +17,10 @@ export const URLS = {
   password: '/settings/password',
   appearance: '/settings/appearance',
   twoFactor: '/settings/two-factor',
+  /** The JSON the Inertia kits' two-factor page fetches. */
+  twoFactorQrCode: '/settings/two-factor/qr-code',
+  twoFactorSecretKey: '/settings/two-factor/secret-key',
+  twoFactorRecoveryCodes: '/settings/two-factor/recovery-codes',
   confirmPassword: '/confirm-password',
   twoFactorChallenge: '/two-factor-challenge',
   logout: '/logout',

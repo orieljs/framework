@@ -17,6 +17,14 @@ export default class Shortcuts extends Component {
         </section>
         <aside o:keydown-escape-document="record('document')" />
         <button id="once" o:click-once="record('once')">once</button>
+        <form id="once-form" o:submit-once="record('submit')">
+          <input name="q" />
+        </form>
+        <div id="self-wrapper" o:submit-self="record('wrapper')">
+          <form id="plain-form" action="/search">
+            <input name="q" />
+          </form>
+        </div>
         <video id="video" o:play="record('play')" o:resize="record('resize')" />
         <details id="details" o:toggle="record('toggle')">
           <summary>More</summary>

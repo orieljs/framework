@@ -124,6 +124,25 @@ describe('actions', () => {
 })
 
 describe('failures', () => {
+  test("an app's own 423 doesn't reload the page; only password.confirm's does", async () => {
+    window.sessionStorage.clear()
+    await open('/counter')
+    const reload = vi.spyOn(window.location, 'reload').mockImplementation(() => undefined)
+    const failed = vi.fn()
+    window.addEventListener('live:request-failed', failed)
+    vi.spyOn(window, 'fetch')
+      .mockResolvedValueOnce(new Response('{"message":"The record is locked."}', { status: 423, headers: { 'Content-Type': 'application/json' } }) as never)
+      .mockResolvedValueOnce(new Response('<h1>Locked</h1>', { status: 423, headers: { 'Content-Type': 'text/html' } }) as never)
+    await click('#inc')
+    await click('#inc')
+    expect(reload).not.toHaveBeenCalled()
+    expect(failed.mock.calls.map(([event]) => (event as CustomEvent).detail)).toEqual([{ status: 423 }, { status: 423 }])
+    expect(window.sessionStorage.getItem('oriel:live:401-reload')).toBeNull()
+    expect(text('#count')).toBe('0')
+    window.removeEventListener('live:request-failed', failed)
+    vi.restoreAllMocks()
+  })
+
   test('a 419 asks to reload the page', async () => {
     await open('/counter')
     const confirm = vi.fn(() => false)

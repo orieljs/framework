@@ -46,13 +46,14 @@ import { defineConfig } from 'vite'
 export default defineConfig({
   plugins: [
     tailwindcss(),
-    oriel({ framework: 'react', input: ['resources/css/app.css', 'resources/js/app.tsx'], ssr: 'resources/js/ssr.tsx' }),
+    oriel({ framework: 'react', input: ['resources/css/app.css', 'resources/js/app.tsx'], ssr: 'resources/js/ssr.tsx', obfuscate: true }),
   ],
 })
 ```
 
 `framework` is `'react'`, `'vue'`, `'svelte'`, `'solid'` or `'angular'`. The Live kit names none: its components render
-on the server.
+on the server. The kits' `obfuscate: true` shortens the class names in the build
+([Class name scrambling](#class-name-scrambling)).
 
 | Option | What it is |
 | --- | --- |
@@ -88,10 +89,10 @@ export default function App() {
 ```
 
 While the dev server runs, the tags point at it. Otherwise they point at the built files, with the scripts and styles
-they import preloaded. Each script and stylesheet tag carries `data-navigate-track`, so Live's `o:navigate` loads a
-page in full when it names a new build's files; `useScriptTagAttributes({ 'data-navigate-track': false })` leaves it
-out. A file that isn't in the build throws a `ViteError`: "Unable to locate file in Vite manifest:
-resources/js/app.ts.".
+they import preloaded. Each script and stylesheet tag carries `data-navigate-track`, so Live's `o:navigate` loads a page
+in full when it names a new build's files; `useScriptTagAttributes({ 'data-navigate-track': false })` leaves it off the
+script tags, and `useStyleTagAttributes({ 'data-navigate-track': false })` off the stylesheets. A file that isn't in the
+build throws a `ViteError`: "Unable to locate file in Vite manifest: resources/js/app.ts.".
 
 A React app also needs `viteReactRefresh()` before `vite()`, so that React's fast refresh works while you work:
 
@@ -182,8 +183,9 @@ export default defineConfig({
 download them and read your class names back. The SSR build reads them, so it runs after the client build, as the
 kits' `build` script does. Oriel reads them too, and renames the classes in every HTML page it sends: your views,
 Inertia's server-rendered pages, and Live's components and their updates, with Live's `o:loading-class` and
-`o:offline-class`. Deploy `bootstrap/cache/classes.json` with your built assets. While `npm run dev` runs
-(`public/hot` exists), and while your tests run, Oriel renames nothing.
+`o:offline-class`. Deploy `bootstrap/cache/classes.json` with your built assets: in production each server process
+checks it at most once a second, so a new build's names are picked up within a second, without a restart. While
+`npm run dev` runs (`public/hot` exists), and while your tests run, Oriel renames nothing.
 
 A class keeps the same short name from one build to the next, so a script that didn't change keeps its contents and
 its file name, and the browser's cached copy stays right.

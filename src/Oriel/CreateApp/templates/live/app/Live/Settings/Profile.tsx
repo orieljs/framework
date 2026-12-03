@@ -49,7 +49,7 @@ export default class Profile extends Component {
     const user = (await request().user<User>())!
 
     // Six links a minute, counted with the Verify email page's.
-    await throttle(`verification-notification|${user.id}`)
+    await throttle(`verification-notification|${user.id}`, 'email')
 
     if (user.hasVerifiedEmail()) {
       this.redirect(request().session().pull('url.intended', route('dashboard', undefined, false)), { navigate: true })

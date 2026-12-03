@@ -21,7 +21,7 @@ optional peer dependencies. The package also carries the docs of its own version
 
 Documentation: https://orieljs.vercel.app/docs/installation
 
-Status: early alpha. APIs will change.
+Status: beta. APIs may still change before 1.0.
 
 ## License
 

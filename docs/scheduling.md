@@ -203,10 +203,26 @@ ends:
 Schedule.command('analytics:report').daily().runInBackground()
 ```
 
+### Maintenance mode
+
+Your tasks don't run while your app is in [maintenance mode](configuration.md#maintenance-mode), so they don't meet a
+half-finished deploy: `schedule:run` and `schedule:work` skip them. A task that must run anyway calls
+`evenInMaintenanceMode()`:
+
+```ts
+Schedule.command('emails:send').evenInMaintenanceMode()
+```
+
+The scheduler reads maintenance mode once a minute, as it starts that minute's tasks, so a task repeating every few
+seconds stops at the end of the minute `down` ran in.
+
+On Vercel the cron route answers 503 while the app is down, like any other route, so no task runs there,
+`evenInMaintenanceMode()` ones included; the first call after `up` runs what fell due meanwhile, once each.
+
 > [!NOTE]
-> Laravel's scheduler can also run shell commands (`exec()`), group tasks, keep running in maintenance mode, write or
-> mail a task's output, ping URLs and dispatch scheduling events. Oriel's has none of these: run a shell command from
-> a closure with `node:child_process`, and write what you need to the log.
+> Laravel's scheduler can also run shell commands (`exec()`), group tasks, write or mail a task's output and ping
+> URLs. Oriel's has none of these: run a shell command from a closure with `node:child_process`, and write what you
+> need to the log. Scheduling events are dispatched, as in Laravel (see [Events](#events)).
 
 ## Running the scheduler
 

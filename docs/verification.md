@@ -93,7 +93,8 @@ Route.post('email/verification-notification', async () => {
   .name('verification.send')
 ```
 
-In the Live kit, the `VerifyEmail` component's action sends it, with no rate limit of its own.
+In the Live kit, the `VerifyEmail` component's action sends it six times a minute at most, counted with the profile
+page's (the kit's `throttle()` helper).
 
 ### Protecting routes
 

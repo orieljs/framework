@@ -76,7 +76,12 @@ export class ApplicationBuilder {
     this.app.instance(ConfigRepository, new Repository(await loadConfiguration(this.app.configPath())))
     if (this.routing) this.app.instance(RoutingPaths, this.routing)
     // Outermost, so it sees every page as it leaves: the classes of a scrambled build renamed.
-    const middleware = [(m: MiddlewareConfigurator) => void m.prepend(RenameClasses), ...this.middleware]
+    const prependRenameClasses = (m: MiddlewareConfigurator) => void m.prepend(RenameClasses)
+    // Last too, so a middleware the app prepends still runs inside it; only if the app didn't remove it.
+    const keepRenameClassesFirst = (m: MiddlewareConfigurator) => {
+      if (m.getGlobalMiddleware().includes(RenameClasses)) m.remove(RenameClasses).prepend(RenameClasses)
+    }
+    const middleware = [prependRenameClasses, ...this.middleware, keepRenameClassesFirst]
     this.app.instance(MiddlewareCallbacks, middleware as Array<(configurator: unknown) => void>)
     this.app.instance(ExceptionCallbacks, this.exceptions)
     for (const provider of this.providers) await this.app.register(provider)

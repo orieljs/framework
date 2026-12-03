@@ -40,7 +40,8 @@ test('a code from the app signs in, to the page that was asked for', async () =>
 
   ;(await t.get('/settings/password')).assertRedirect('/login')
   await t.post('/login', { email: user.email, password: 'password' })
-  // The code that confirmed the app works once more: confirming doesn't spend its step, the challenge does.
+  // The code that confirmed the app is spent, as in Fortify: the app's next one signs in.
+  t.travel(30).seconds()
   const response = await t.post('/two-factor-challenge', { code: totpCode(secret, Date.now()) })
 
   await t.assertAuthenticated()
@@ -76,4 +77,32 @@ test('a wrong code is refused; after five the challenge sends the next try to lo
   ;(await t.get('/two-factor-challenge')).assertRedirect('/login')
   await t.post('/two-factor-challenge', { code: right })
   await t.assertGuest()
+})
+
+test('when the pending login ends, logging in again lands on the page that was asked for', async () => {
+  const user = await User.factory().create()
+  const { secret } = await withAuthenticatorApp(user)
+
+  ;(await t.get('/settings/password')).assertRedirect('/login')
+  await t.post('/login', { email: user.email, password: 'password' })
+  t.travel(11).minutes()
+  ;(await t.get('/two-factor-challenge')).assertRedirect('/login')
+
+  await t.post('/login', { email: user.email, password: 'password' })
+  ;(await t.post('/two-factor-challenge', { code: totpCode(secret, Date.now()) })).assertRedirect('/settings/password')
+  await t.assertAuthenticated()
+})
+
+test("a blank recovery code is refused on its own field, and doesn't count toward the five", async () => {
+  const user = await User.factory().create()
+  const { secret } = await withAuthenticatorApp(user)
+
+  await t.post('/login', { email: user.email, password: 'password' })
+  for (let attempt = 0; attempt < 5; attempt++) {
+    ;(await t.post('/two-factor-challenge', { code: '', recovery_code: '   ' })).assertSessionHasErrors({ recovery_code: INVALID_RECOVERY_CODE })
+  }
+  // Past the two-factor limiter's minute, the same login still takes a code: none of the five counted.
+  t.travel(2).minutes()
+  ;(await t.post('/two-factor-challenge', { code: totpCode(secret, Date.now()), recovery_code: '' })).assertRedirect('/dashboard')
+  await t.assertAuthenticated()
 })

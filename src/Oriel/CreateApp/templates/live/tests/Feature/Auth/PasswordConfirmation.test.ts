@@ -1,4 +1,4 @@
-import { Live, ThrottleRequestsError } from '@orieljs/framework'
+import { Live } from '@orieljs/framework'
 import { RefreshDatabase } from '@orieljs/framework/testing'
 import { expect, test } from 'vitest'
 import ConfirmPassword from '../../../app/Live/Auth/ConfirmPassword'
@@ -50,5 +50,6 @@ test('the seventh confirmation in a minute is refused', async () => {
   }
 
   await component.set('password', 'password')
-  await expect(component.call('confirmPassword')).rejects.toBeInstanceOf(ThrottleRequestsError)
+  await component.call('confirmPassword')
+  component.assertHasErrors('password').assertSee('Too many attempts. Please try again in')
 })

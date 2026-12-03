@@ -1,4 +1,4 @@
-import { Cache, Connection, DatabaseLock, DatabaseStore, Str } from '@orieljs/framework'
+import { Cache, CacheRateLimiter, CacheRepositoryImpl, Connection, DatabaseLock, DatabaseStore, RateLimiter, Str } from '@orieljs/framework'
 import { ConfigRepository, DatabaseManager as DatabaseManagerToken, type Application as AppContract } from '@orieljs/framework/contracts'
 import { RefreshDatabase, RefreshDatabaseState } from '@orieljs/framework/testing'
 import { afterAll, beforeAll, describe, expect, test } from 'vitest'
@@ -54,6 +54,17 @@ class RedisCacheTest extends IntegrationTest {
 
 /** The same behaviour on every backend. */
 function suite(t: IntegrationTest): void {
+  test('increments at once all count', async () => {
+    await Promise.all(Array.from({ length: 20 }, () => Cache.increment('hits')))
+    expect(await Cache.get('hits')).toBe(20)
+  })
+
+  test('attempt() at once: 20 tries, 5 run', async () => {
+    let calls = 0
+    await Promise.all(Array.from({ length: 20 }, () => RateLimiter.attempt('burst', 5, () => void calls++)))
+    expect([calls, await RateLimiter.attempts('burst')]).toEqual([5, 5])
+  })
+
   test('two concurrent lock holders: only one gets the lock', async () => {
     const [a, b] = [Cache.lock('report', 10), Cache.lock('report', 10)]
     const results = await Promise.all([a.get(), b.get()])
@@ -153,7 +164,27 @@ function realRace(connect: () => Connection): void {
     await cleanup.table('cache_locks').where('key', name).delete()
     await cleanup.table('cache').where('key', name).delete()
     await cleanup.table('cache').where('key', `${name}_other`).delete()
+    await cleanup.table('cache').where('key', `${name}_count`).delete()
+    await cleanup.table('cache').where('key', `${name}_attempt`).delete()
+    await cleanup.table('cache').where('key', `${name}_attempt:timer`).delete()
     await Promise.all(connections.map((c) => c.disconnect()))
+  })
+
+  test('attempt() from independent connections: 20 tries, 5 run', async () => {
+    const limiters = Array.from({ length: 20 }, () => {
+      const store = new CacheRepositoryImpl(new DatabaseStore(open(), 'cache', ''))
+      return new CacheRateLimiter(() => store)
+    })
+    let calls = 0
+    await Promise.all(limiters.map((limiter) => limiter.attempt(`${name}_attempt`, 5, () => void calls++)))
+    expect(calls).toBe(5)
+  })
+
+  test('increment() from independent connections: 20 at once give 20, and none throws', async () => {
+    const stores = Array.from({ length: 20 }, () => new DatabaseStore(open(), 'cache', ''))
+    const counts = await Promise.all(stores.map((store) => store.increment(`${name}_count`, 1)))
+    expect([...counts].sort((a, b) => a - b)).toEqual(Array.from({ length: 20 }, (_, i) => i + 1))
+    expect(await stores[0]!.get(`${name}_count`)).toBe(20)
   })
 
   test('lock holders on independent connections: exactly one wins, every round', async () => {

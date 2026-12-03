@@ -204,7 +204,8 @@ export class UserResource extends JsonResource<User> {
 ### Conditional relationship counts
 
 `whenCounted('posts')` gives `posts_count` when `withCount('posts')` or `loadCount('posts')` set it, and leaves the
-key out otherwise.
+key out otherwise. A name that already ends in `_count`, such as an alias (`withCount('comments as approved_count')`,
+then `whenCounted('approved_count')`), is used as it is.
 
 ### Adding meta data
 

@@ -42,6 +42,11 @@ export class MiddlewareConfiguration implements MiddlewareConfigurator {
     return this
   }
 
+  /** A copy of the global list, in order (Laravel 11's getGlobalMiddleware()). */
+  getGlobalMiddleware(): MiddlewareClass[] {
+    return this.kernel.getGlobalMiddleware()
+  }
+
   /** Takes middleware out of the global list (Laravel 11's remove()); one that isn't there is ignored. */
   remove(...middleware: MiddlewareClass[]): this {
     this.kernel.removeMiddleware(...middleware)

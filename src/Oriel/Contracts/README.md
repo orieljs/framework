@@ -21,7 +21,7 @@ export async function changePassword(user: User, password: string): Promise<void
 
 Documentation: https://orieljs.vercel.app/docs/container
 
-Status: early alpha. APIs will change.
+Status: beta. APIs may still change before 1.0.
 
 ## License
 

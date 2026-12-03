@@ -5,14 +5,15 @@ import { ModelNotFoundError, QueryError } from '../errors'
 import { Builder as QueryBuilder, type ColumnRef, type DateWhereArgs, type Direction, type Where, type WhereBoolean } from '../Query/Builder'
 import { Expression } from '../Query/Expression'
 import { formatDateTime } from '../Query/values'
-import type { CastDefinition } from './casts'
+import { castSet, isDateCast, type CastDefinition } from './casts'
 import type { EloquentCollection } from './Collection'
 import type { Model } from './Model'
 import { withoutRelationConstraints } from './Relations/constraints'
 import type { Relation } from './Relations/Relation'
 import type { GlobalScope } from './Scope'
-import type { Aggregates, AggregateSpecs, EagerLoads, LoadedBuilder, LoadedTree, LooseSpec, ModelKey, RelationPath, RelationPathArg, UntypedModel, WithLoaded, WriteAttributes } from './types'
+import type { Aggregates, AggregateSpecs, EagerLoads, LoadedBuilder, LoadedTree, LooseSpec, ModelKey, RelationPath, RelationPathArg, SearchAttributes, UntypedModel, WithLoaded, WriteAttributes } from './types'
 import { SoftDeletingScope } from './SoftDeletingScope'
+import { studlyName } from './studly'
 import type { Column } from './types'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -67,7 +68,7 @@ export class Builder<M extends Model = Model> extends QueryBuilder<M> {
 
   /** The model class's static scope<Name> method for a builder method name, if any. */
   localScope(name: string): AnyFunction | undefined {
-    const scope: unknown = Reflect.get(this.model.constructor, `scope${Str.studly(name)}`)
+    const scope: unknown = Reflect.get(this.model.constructor, `scope${studlyName(name)}`)
     return typeof scope === 'function' ? (scope as AnyFunction) : undefined
   }
 
@@ -110,7 +111,7 @@ export class Builder<M extends Model = Model> extends QueryBuilder<M> {
   /** A copy of this query with every global scope applied (Laravel's applyScopes()). */
   applyScopes(): this {
     if (!this.scopes.size) return this
-    const query = this.clone() as this
+    const query = this.copyForRun()
     for (const scope of this.scopes.values()) {
       query.callScope((builder) => (typeof scope === 'function' ? scope(builder) : scope.apply(builder, this.model)))
     }
@@ -531,9 +532,17 @@ export class Builder<M extends Model = Model> extends QueryBuilder<M> {
     return this.doesntHave(relation as string, 'or', callback)
   }
 
-  /** has('comments.author'): whereHas('comments', q => q.has('author')) */
+  /**
+   * has('comments.author'): whereHas('comments', q => q.has('author')). A doesntHave ('<', 1) negates the first
+   * relation, as Laravel's hasNested(): doesntHave('posts.comments') is "no post that has comments".
+   */
   private hasNested(relation: string, operator: string, count: number, boolean: 'and' | 'or', callback?: RelationConstraint): this {
     const [first = '', ...rest] = relation.split('.')
+    if (operator === '<' && count === 1) {
+      return this.has(first, '<', 1, boolean, (query) => {
+        query.has(rest.join('.'), '>=', 1, 'and', callback)
+      })
+    }
     return this.has(first, '>=', 1, boolean, (query) => {
       query.has(rest.join('.'), operator, count, 'and', callback)
     })
@@ -590,13 +599,13 @@ export class Builder<M extends Model = Model> extends QueryBuilder<M> {
   override async find(id: unknown): Promise<M | undefined | EloquentCollection<M>> {
     if (Array.isArray(id)) return this.findMany(id)
     if (this.isMalformedKey(id)) return undefined
-    return this.clone().whereKey(id).first()
+    return this.privateCopy().whereKey(id).first()
   }
 
   async findMany(ids: readonly unknown[]): Promise<EloquentCollection<M>> {
     const keys = ids.filter((id) => !this.isMalformedKey(id))
     if (!keys.length) return this.model.newCollection<M>([])
-    return this.clone().whereKey(keys).get()
+    return this.privateCopy().whereKey(keys).get()
   }
 
   /** find(), or ModelNotFoundError (a 404). With an array, every id must exist. */
@@ -668,7 +677,7 @@ export class Builder<M extends Model = Model> extends QueryBuilder<M> {
   }
 
   /** The first match, or a new unsaved model with attributes + values. */
-  firstOrNew<const A extends object = Row, const V extends object = Row>(attributes: A & WriteAttributes<M, A>, values?: V & WriteAttributes<M, V>): Promise<M>
+  firstOrNew<const A extends object = Row, const V extends object = Row>(attributes: A & SearchAttributes<M, A>, values?: V & WriteAttributes<M, V>): Promise<M>
   firstOrNew(this: Builder<UntypedModel>, attributes: Row, values?: Row): Promise<M>
   async firstOrNew(attributes: Row, values?: Row): Promise<M> {
     const where = attributes as Row
@@ -676,14 +685,14 @@ export class Builder<M extends Model = Model> extends QueryBuilder<M> {
   }
 
   /** The first match, or a new saved model. A concurrent insert of the same unique key returns that row instead. */
-  firstOrCreate<const A extends object = Row, const V extends object = Row>(attributes: A & WriteAttributes<M, A>, values?: V & WriteAttributes<M, V>): Promise<M>
+  firstOrCreate<const A extends object = Row, const V extends object = Row>(attributes: A & SearchAttributes<M, A>, values?: V & WriteAttributes<M, V>): Promise<M>
   firstOrCreate(this: Builder<UntypedModel>, attributes: Row, values?: Row): Promise<M>
   async firstOrCreate(attributes: Row, values?: Row): Promise<M> {
     return (await this.clone().where(attributes as Row).first()) ?? this.createOrFirst(attributes as Row, (values ?? {}) as Row)
   }
 
   /** Tries to create; on a unique constraint violation, returns the existing row (Laravel's createOrFirst()). */
-  createOrFirst<const A extends object = Row, const V extends object = Row>(attributes: A & WriteAttributes<M, A>, values?: V & WriteAttributes<M, V>): Promise<M>
+  createOrFirst<const A extends object = Row, const V extends object = Row>(attributes: A & SearchAttributes<M, A>, values?: V & WriteAttributes<M, V>): Promise<M>
   createOrFirst(this: Builder<UntypedModel>, attributes: Row, values?: Row): Promise<M>
   async createOrFirst(attributes: Row, values?: Row): Promise<M> {
     const where = attributes as Row
@@ -702,7 +711,7 @@ export class Builder<M extends Model = Model> extends QueryBuilder<M> {
   }
 
   /** Updates the first match with values, or creates it. */
-  updateOrCreate<const A extends object = Row, const V extends object = Row>(attributes: A & WriteAttributes<M, A>, values?: V & WriteAttributes<M, V>): Promise<M>
+  updateOrCreate<const A extends object = Row, const V extends object = Row>(attributes: A & SearchAttributes<M, A>, values?: V & WriteAttributes<M, V>): Promise<M>
   updateOrCreate(this: Builder<UntypedModel>, attributes: Row, values?: Row): Promise<M>
   async updateOrCreate(attributes: Row, values?: Row): Promise<M> {
     const extra = (values ?? {}) as Row
@@ -715,7 +724,26 @@ export class Builder<M extends Model = Model> extends QueryBuilder<M> {
   override update<const T extends object = Row>(values: T & WriteAttributes<M, T>): Promise<number>
   override update(this: Builder<UntypedModel>, values: Row): Promise<number>
   override async update(values: Row): Promise<number> {
-    return QueryBuilder.prototype.update.call(this.applyScopes(), this.addUpdatedAtColumn(values as Row))
+    return QueryBuilder.prototype.update.call(this.applyScopes(), this.castDateColumns(this.addUpdatedAtColumn(values as Row)))
+  }
+
+  /**
+   * The values with the model's date casts applied, as a save stores them (a number is Unix seconds). Only the date
+   * casts: Laravel's query update casts nothing, a JSON string would be encoded twice, and `hashed` is asynchronous. An
+   * Expression, null and undefined pass as given.
+   */
+  private castDateColumns(values: Row): Row {
+    const casts = this.model.getCasts()
+    const cast: Row = {}
+    for (const [key, value] of Object.entries(values)) {
+      const definition = casts[key.split('.').at(-1)!]
+      const isDate = isDateCast(definition) || definition === 'timestamp'
+      cast[key] =
+        isDate && value !== null && value !== undefined && !(value instanceof Expression)
+          ? castSet(this.model, key, definition!, value, values, this.model.constructor.name)
+          : value
+    }
+    return cast
   }
 
   /** Mass delete (no model events). With soft deletes this sets deleted_at on the matching rows instead. */

@@ -1,8 +1,10 @@
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { inject } from '@orieljs/container'
 import { AuthFactory, Session as SessionToken, type StatefulGuard } from '@orieljs/contracts'
 import type { Application } from '@orieljs/foundation'
 import {
-  AuthenticationError,
   Login,
   RecoveryCodeUsed,
   totpCode,
@@ -34,6 +36,16 @@ const logout = () => (app.make(AuthFactory).guard() as StatefulGuard).logout()
 const store = () => storeOf(app)
 const lastCode = () => sent.at(-1)!.code
 const named = (cls: abstract new (...args: never[]) => object) => events.filter((event) => event instanceof cls)
+/** A user on the app method: secret set and confirmed. */
+async function appUser() {
+  const user = await createUser()
+  await app.run(async () => {
+    await store().setSecret(user, SECRET)
+    await store().confirm(user)
+    await store().setMethod(user, 'app')
+  })
+  return user
+}
 
 beforeEach(() => vi.useFakeTimers({ toFake: ['Date'] }))
 afterEach(() => vi.useRealTimers())
@@ -90,12 +102,25 @@ describe('TwoFactor challenge', () => {
     expect(named(TwoFactorAuthenticated)).toHaveLength(1)
   })
 
-  test('attempt() rehashes a password whose cost is out of date', async () => {
+  test("a challenge leaves the password's hash as it is, even once the code is right", async () => {
     await boot()
     await createUser()
+    const before = String(db.rows('users')[0]!.password)
     app.instance(Hasher, new BcryptHasher({ rounds: 5 }))
     await visit(async (twoFactor) => {
       expect(await twoFactor.attempt(credentials)).toBe('challenge')
+      expect(String(db.rows('users')[0]!.password)).toBe(before)
+      expect(await twoFactor.verify(lastCode())).toBe(true)
+    })
+    expect(String(db.rows('users')[0]!.password)).toBe(before)
+  })
+
+  test('attempt() rehashes when the password alone signs the user in', async () => {
+    await boot({ enabled: true, methods: ['app'] })
+    await createUser()
+    app.instance(Hasher, new BcryptHasher({ rounds: 5 }))
+    await visit(async (twoFactor) => {
+      expect(await twoFactor.attempt(credentials)).toBe('authenticated')
     })
     expect(String(db.rows('users')[0]!.password)).toMatch(/^\$2y\$05\$/)
   })
@@ -284,7 +309,10 @@ describe('TwoFactor challenge', () => {
     await createUser()
     await visit(async (twoFactor) => {
       const next = async () => new Response('challenge page')
-      await expect(new TwoFactorChallenge().handle({} as never, next)).rejects.toBeInstanceOf(AuthenticationError)
+      const page = await new TwoFactorChallenge().handle({ expectsJson: () => false } as never, next)
+      expect([page.status, page.headers.get('location')]).toEqual([302, expect.stringMatching(/\/login$/)])
+      const json = await new TwoFactorChallenge().handle({ expectsJson: () => true } as never, next)
+      expect([json.status, await json.json()]).toEqual([401, { message: 'Log in first.' }])
       await twoFactor.attempt(credentials)
       expect(await (await new TwoFactorChallenge().handle({} as never, next)).text()).toBe('challenge page')
     })
@@ -297,5 +325,149 @@ describe('TwoFactor challenge', () => {
     await visit(async (twoFactor) => {
       expect(await twoFactor.attempt(credentials)).toBe('authenticated')
     })
+  })
+})
+
+describe('on the file cache store', () => {
+  let dir: string
+  beforeEach(() => void (dir = mkdtempSync(join(tmpdir(), 'oriel-two-factor-'))))
+  afterEach(() => rmSync(dir, { recursive: true, force: true }))
+
+  test('wrong codes sent at once all count', async () => {
+    ;({ app, sent, events } = await bootTwoFactor({ enabled: true }, { default: 'file', stores: { file: { driver: 'file', path: dir } } }))
+    await createUser()
+    await visit(async (twoFactor) => {
+      await twoFactor.attempt(credentials)
+      const session = inject(SessionToken)
+      const kept = session.get('oriel.two_factor.login')
+      const wrong = lastCode() === '000000' ? '111111' : '000000'
+      await Promise.all(
+        Array.from({ length: 6 }, () => {
+          session.put('oriel.two_factor.login', structuredClone(kept))
+          return twoFactor.verify(wrong)
+        }),
+      )
+      session.put('oriel.two_factor.login', structuredClone(kept))
+      expect(await twoFactor.verify(lastCode())).toBe(false)
+      expect(await check()).toBe(false)
+    })
+  })
+})
+
+describe('codes sent at once', () => {
+  /** Verifies each code at once, every request with its own copy of the pending login read before any of them ran. */
+  const atOnce = async (twoFactor: TwoFactorManager, codes: string[]) => {
+    const session = inject(SessionToken)
+    const kept = session.get('oriel.two_factor.login')
+    return Promise.all(
+      codes.map((code) => {
+        session.put('oriel.two_factor.login', structuredClone(kept))
+        return twoFactor.verify(code)
+      }),
+    )
+  }
+
+  test('two recovery codes spent at once both stop working', async () => {
+    await boot()
+    const user = await createUser()
+    await app.run(() => store().setRecoveryCodes(user, ['aaaaa-bbbbb', 'ccccc-ddddd', 'eeeee-fffff']))
+    await visit(async (twoFactor) => {
+      await twoFactor.attempt(credentials)
+      expect(await atOnce(twoFactor, ['aaaaa-bbbbb', 'ccccc-ddddd'])).toContain(true)
+    })
+    const fresh = (await User.find(user.getKey()))!
+    expect(await app.run(async () => store().recoveryCodes(fresh))).toEqual(['eeeee-fffff'])
+  })
+
+  test('one recovery code sent twice at once is spent once', async () => {
+    await boot()
+    const user = await createUser()
+    await app.run(() => store().setRecoveryCodes(user, ['aaaaa-bbbbb', 'ccccc-ddddd']))
+    await visit(async (twoFactor) => {
+      await twoFactor.attempt(credentials)
+      expect((await atOnce(twoFactor, ['aaaaa-bbbbb', 'aaaaa-bbbbb'])).filter(Boolean)).toHaveLength(1)
+    })
+    expect(named(RecoveryCodeUsed)).toHaveLength(1)
+    const fresh = (await User.find(user.getKey()))!
+    expect(await app.run(async () => store().recoveryCodes(fresh))).toEqual(['ccccc-ddddd'])
+  })
+
+  test('one app code sent twice at once completes one login', async () => {
+    await boot()
+    const user = await createUser()
+    await app.run(async () => {
+      await store().setSecret(user, SECRET)
+      await store().confirm(user)
+      await store().setMethod(user, 'app')
+    })
+    await visit(async (twoFactor) => {
+      await twoFactor.attempt(credentials)
+      const code = totpCode(SECRET, Date.now())
+      expect((await atOnce(twoFactor, [code, code])).filter(Boolean)).toHaveLength(1)
+    })
+  })
+
+  test('one emailed code sent twice at once completes one login', async () => {
+    await boot()
+    await createUser()
+    await visit(async (twoFactor) => {
+      await twoFactor.attempt(credentials)
+      const code = lastCode()
+      expect((await atOnce(twoFactor, [code, code])).filter(Boolean)).toHaveLength(1)
+    })
+  })
+})
+
+describe('useMethod() and resend_after', () => {
+  test('switching back and forth inside resend_after mails one code, which still works', async () => {
+    await boot()
+    await appUser()
+    await visit(async (twoFactor) => {
+      expect(await twoFactor.attempt(credentials)).toBe('challenge')
+      await twoFactor.useMethod('email')
+      await twoFactor.useMethod('email')
+      await twoFactor.useMethod('app')
+      await twoFactor.useMethod('email')
+      expect(sent).toHaveLength(1)
+      expect((await twoFactor.challenge())!.method).toBe('email')
+      expect(await twoFactor.verify(sent[0]!.code)).toBe(true)
+    })
+  })
+
+  test('after resend_after, useMethod(email) mails a new code', async () => {
+    await boot()
+    await appUser()
+    await visit(async (twoFactor) => {
+      await twoFactor.attempt(credentials)
+      await twoFactor.useMethod('email')
+      vi.setSystemTime(Date.now() + 31_000)
+      await twoFactor.useMethod('email')
+      expect(sent).toHaveLength(2)
+    })
+  })
+
+  test('useMethod(email) right after an emailed challenge sends nothing more', async () => {
+    await boot()
+    await createUser()
+    await visit(async (twoFactor) => {
+      await twoFactor.attempt(credentials)
+      await twoFactor.useMethod('email')
+      expect(sent).toHaveLength(1)
+    })
+  })
+})
+
+test("the code that confirmed the app can't complete a login", async () => {
+  await boot()
+  const user = await createUser()
+  const twoFactor = () => app.make(TwoFactorManager)
+  const { secret } = await app.run(() => twoFactor().enableApp(user))
+  const code = totpCode(secret, Date.now())
+  expect(await app.run(() => twoFactor().confirmApp(user, code))).toBe(true)
+  await visit(async (manager) => {
+    expect(await manager.attempt(credentials)).toBe('challenge')
+    expect(await manager.verify(code)).toBe(false)
+    vi.setSystemTime(Date.now() + 30_000)
+    expect(await manager.verify(totpCode(secret, Date.now()))).toBe(true)
   })
 })

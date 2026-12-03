@@ -16,7 +16,7 @@ export function addProviderToBootstrap(source: string, className: string, specif
   const inner = list[1]!
   let items: string
   if (!inner.includes('\n')) {
-    items = listed.length === 0 ? className : `${inner.replace(/\s*$/, '')}, ${className}`
+    items = listed.length === 0 ? className : `${inner.replace(/[\s,]*$/, '')}, ${className}`
   } else {
     const lines = inner.split('\n')
     const closing = lines.pop()!

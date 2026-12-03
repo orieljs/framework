@@ -3,8 +3,10 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Application, Cache, DB, Mail, Mailable, Queue } from '@orieljs/framework'
 import { ConfigRepository, type Content, type Envelope, type OutgoingMessage } from '@orieljs/framework/contracts'
-import { SmtpTransport } from '@orieljs/mail'
-import { importOptional } from '@orieljs/support'
+import { Repository } from '@orieljs/config'
+import { LogManager } from '@orieljs/contracts'
+import { MailServiceProvider, SmtpTransport } from '@orieljs/mail'
+import { bootWarnings, importOptional } from '@orieljs/support'
 import { describe, expect, test, vi } from 'vitest'
 
 vi.mock('@orieljs/support', async (original) => {
@@ -16,6 +18,7 @@ vi.mock('@orieljs/support', async (original) => {
       if (packageName === 'ioredis' || packageName === 'nodemailer') throw new actual.MissingPackageError(packageName, neededFor, `npm install ${packageName}`)
       return load()
     }),
+    canResolve: (name: string, from?: string | URL) => name !== 'nodemailer' && name !== 'ioredis' && actual.canResolve(name, from),
   }
 })
 
@@ -85,4 +88,17 @@ describe('mail without nodemailer', () => {
     expect(asked).not.toContain('ioredis')
     expect(asked).not.toContain('nodemailer')
   })
+})
+
+test('an smtp default without nodemailer warns once at boot, through the log, and imports nothing', async () => {
+  const app = new Application(mkdtempSync(join(tmpdir(), 'oriel-mail-warn-')))
+  app.instance(ConfigRepository, new Repository({ mail: { default: 'smtp' } }))
+  const warning = vi.fn()
+  app.instance(LogManager, { warning } as never)
+  await app.register(MailServiceProvider)
+  await app.boot()
+  expect(warning).toHaveBeenCalledTimes(1)
+  expect(String(warning.mock.calls[0]![0])).toContain('The [smtp] mailer needs the nodemailer package')
+  expect(bootWarnings(app)).toHaveLength(1)
+  expect(vi.mocked(importOptional).mock.calls.map(([name]) => name)).not.toContain('nodemailer')
 })

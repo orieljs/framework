@@ -14,6 +14,7 @@ import { Container } from '@orieljs/container'
 import { ClassRegistry, Str } from '@orieljs/support'
 import { ApplicationBuilder } from './ApplicationBuilder'
 import { ClassNameMap } from './ClassNames'
+import { RenameClasses } from './Http/RenameClasses'
 import { ProviderBootError, ProviderRegisterError } from './errors'
 import { Vite } from './Vite'
 
@@ -33,6 +34,8 @@ export class Application extends Container implements ApplicationContract {
   private shutdownPromise: Promise<void> | undefined
   private bootPromise: Promise<void> | undefined
   private hasBooted = false
+  /** Whether runBoot() is walking the booted callbacks, so booted() leaves a new one to that pass. */
+  private firingBooted = false
   private inConsole = false
 
   constructor(private readonly base: string) {
@@ -45,6 +48,8 @@ export class Application extends Container implements ApplicationContract {
     // One per request: a CSP nonce set with vite().useCspNonce() must not leak into other requests.
     this.scoped(Vite, () => new Vite(this))
     this.singleton(ClassNames, () => new ClassNameMap(this))
+    // The global middleware every request runs first: it keeps nothing per request, so one is built.
+    this.singleton(RenameClasses)
   }
 
   /** Entry point used by bootstrap/app.ts. */
@@ -109,10 +114,13 @@ export class Application extends Container implements ApplicationContract {
     this.bootingCallbacks.push(callback)
   }
 
-  /** If already booted, the callback runs immediately (a rejection surfaces as an unhandled rejection). */
+  /**
+   * If already booted, the callback runs immediately (a rejection surfaces as an unhandled rejection). One added while
+   * the booted callbacks run is run by them, once.
+   */
   booted(callback: LifecycleCallback): void {
     this.bootedCallbacks.push(callback)
-    if (this.hasBooted) void callback(this)
+    if (this.hasBooted && !this.firingBooted) void callback(this)
   }
 
   terminating(callback: () => void | Promise<void>): void {
@@ -186,7 +194,13 @@ export class Application extends Container implements ApplicationContract {
     // Index loop on purpose: providers registered during boot are appended and booted in this pass.
     for (let i = 0; i < this.providers.length; i++) await this.bootProvider(this.providers[i]!)
     this.hasBooted = true
-    for (const callback of this.bootedCallbacks) await callback(this)
+    // The live array is walked, so a callback added during the pass is reached, in order, and awaited.
+    this.firingBooted = true
+    try {
+      for (const callback of this.bootedCallbacks) await callback(this)
+    } finally {
+      this.firingBooted = false
+    }
   }
 
   private async bootProvider(provider: ServiceProvider): Promise<void> {

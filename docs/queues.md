@@ -335,6 +335,11 @@ node oriel queue:work redis --queue=high,default
 | `--max-jobs=0`, `--max-time=0` | Stop after this many jobs, or seconds (0: never) |
 | `--sleep=3` | Seconds to wait when there is no job |
 | `--rest=0` | Seconds to wait between jobs |
+| `--force` | Work even while the app is down for maintenance |
+
+While the app is [down](configuration.md#maintenance-mode), the worker takes no job: it sleeps for `--sleep` seconds
+and checks again, and `--once` sleeps, then stops. `--force` keeps it working; `queue:listen --force` passes it to each
+process.
 
 A worker loads your code once, so it doesn't see your changes until it restarts. While you work, run
 `node oriel queue:listen` instead: it starts a fresh process for every job. In production, keep workers running with a
@@ -375,7 +380,7 @@ node oriel queue:flush
 
 The queue dispatches Laravel's job events through the [event dispatcher](events.md):
 
-- `JobQueued` once a job is on a queue, with its `connectionName`, `queue`, `id`, `job`, `payload` and `delay`;
+- `JobQueued` once a job is on a queue, a chain's next job included, with its `connectionName`, `queue`, `id`, `job`, `payload` and `delay`;
 - `JobProcessing` before a worker runs a job, and `JobProcessed` after one that ran without failing, each with the
   `connectionName` and the `job`;
 - `JobFailed` when a job has failed for good, with the `exception` too. An attempt that's released for a retry

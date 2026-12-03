@@ -52,6 +52,7 @@ the password reset link are in there. Set the `MAIL_*` variables in `.env` to se
 | `resources/js/layouts/` | `AuthLayout` (the guest pages), `AppLayout` (the sidebar and the top bar), `SettingsLayout` (the settings tabs) |
 | `resources/js/components/` | `Field`, `InputError`, `Status`, `TextLink`, `NavLink`, `SidebarNav`, `UserMenu`, `AppearanceSwitch`, `Icon`, `Brand`, `CopyButton`, `DeleteUser` |
 | `resources/js/hooks/useAppearance.ts` | the Light / Dark / System setting (`resources/js/appearance.ts`, kept in the `appearance` cookie) |
+| `resources/js/lib/two-factor.ts` | the two-factor page's requests for its QR code, setup key and recovery codes |
 | `resources/js/app.tsx`, `resources/js/ssr.tsx` | the browser and server entries |
 | `resources/views/app.tsx` | the root view every page is rendered into |
 | `resources/css/app.css` | Tailwind and the Oriel theme |
