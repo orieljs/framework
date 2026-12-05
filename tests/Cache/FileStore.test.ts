@@ -119,7 +119,11 @@ describe('add (Review Focus #2: exclusive create is the atomicity primitive)', (
   test('a lock left by a process that ended on this machine is taken at once, not after 10 seconds', async () => {
     const gone = spawnSync(process.execPath, ['-e', '']).pid!
     await mkdir(dirname(pathFor('crashed')), { recursive: true })
-    await writeFile(`${pathFor('crashed')}.lock`, `${hostname()}/${gone}/x`)
+    // The machine as this store names it in its locks (on Linux, the host name and the PID namespace).
+    const probe = `${pathFor('crashed')}.probe`
+    const token = (await (store as unknown as { acquireMutex(mutex: string): Promise<string | undefined> }).acquireMutex(probe))!
+    await rm(probe, { force: true })
+    await writeFile(`${pathFor('crashed')}.lock`, `${token.split('/')[0]}/${gone}/x`)
     const started = Date.now()
     expect(await store.increment('crashed', 1)).toBe(1)
     expect(Date.now() - started).toBeLessThan(2000)
