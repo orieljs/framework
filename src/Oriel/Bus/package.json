@@ -1,6 +1,6 @@
 {
   "name": "@orieljs/bus",
-  "version": "0.1.0-beta.1",
+  "version": "0.1.0-beta.2",
   "description": "The Oriel command bus, as Laravel's: dispatch jobs to a queue or run them now, with chains, batches and unique jobs.",
   "type": "module",
   "license": "Apache-2.0",

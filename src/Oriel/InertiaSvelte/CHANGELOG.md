@@ -1,5 +1,11 @@
 # @orieljs/inertia-svelte
 
+## 0.1.0-beta.2
+
+### Patch Changes
+
+- @orieljs/inertia-client@0.1.0-beta.2
+
 ## 0.1.0-beta.1
 
 ### Patch Changes

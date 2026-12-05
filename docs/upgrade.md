@@ -10,7 +10,7 @@ nothing in your app until you move to it. To move, set every `@orieljs/*` packag
 new version, exactly:
 
 ```sh
-npm install --save-exact @orieljs/framework@0.1.0-beta.1 @orieljs/vite@0.1.0-beta.1
+npm install --save-exact @orieljs/framework@0.1.0-beta.2 @orieljs/vite@0.1.0-beta.2
 ```
 
 List your kit's own packages in the same command: `@orieljs/inertia-client` and your framework's adapter

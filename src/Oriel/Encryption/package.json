@@ -1,6 +1,6 @@
 {
   "name": "@orieljs/encryption",
-  "version": "0.1.0-beta.1",
+  "version": "0.1.0-beta.2",
   "description": "Encryption for Oriel, as Laravel's encrypter: the Crypt facade, encrypt() and decrypt(), AES-256-GCM keyed by APP_KEY.",
   "type": "module",
   "license": "Apache-2.0",
