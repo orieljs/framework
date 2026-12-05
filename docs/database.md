@@ -36,7 +36,8 @@ const database = {
 
 Each connection takes `host`, `port`, `database`, `username` and `password`, read from the `DB_*` variables of your
 `.env` (see [Databases and migrations](installation.md#databases-and-migrations)). `pool.max` is the size of the
-connection pool, 10 unless you set it. A `pgsql` connection takes a `search_path`, and a `mysql` one a `charset`,
+connection pool, 10 unless you set it (`DB_POOL_MAX` in a new app; with several workers, see
+[Every core](deployment.md#every-core)). A `pgsql` connection takes a `search_path`, and a `mysql` one a `charset`,
 `utf8mb4` unless you set it.
 
 #### SQLite configuration

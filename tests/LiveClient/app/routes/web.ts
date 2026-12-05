@@ -9,6 +9,8 @@ import Counter from '../app/Live/Counter'
 import LazyPage from '../app/Live/LazyPage'
 import Pages from '../app/Live/Pages'
 import PageTwo from '../app/Live/PageTwo'
+import OwnFormOnce from '../app/Live/OwnFormOnce'
+import PageWideSubmit from '../app/Live/PageWideSubmit'
 import Poller from '../app/Live/Poller'
 import { ScriptsDeployed, ScriptsOne, ScriptsSlow, ScriptsThree, ScriptsTrackedOne, ScriptsTrackedTwo, ScriptsTwo } from '../app/Live/ScriptPages'
 import Shortcuts from '../app/Live/Shortcuts'
@@ -24,6 +26,8 @@ Route.get('/one', Pages)
 Route.get('/two', PageTwo)
 Route.get('/toggle', Toggle)
 Route.get('/shortcuts', Shortcuts)
+Route.get('/page-wide-submit', PageWideSubmit)
+Route.get('/own-form-once', OwnFormOnce)
 Route.get('/confirm', Confirmations)
 Route.get('/announce', Announcer)
 Route.get('/typed-actions', TypedActions)

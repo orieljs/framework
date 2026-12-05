@@ -25,6 +25,43 @@ node oriel migrate
 An app made before 0.1.0-alpha.15 has `^` ranges, which take a later release by themselves the next time the
 dependencies are installed without a lockfile. Pinning its packages as above stops that.
 
+## 0.1.0-beta.1
+
+- **A query's `update()` sends a string written to a date column as given**, as before beta.0: the database reads it
+  (`'2026-01-05 00:00:00'`, or PostgreSQL's `'infinity'`). Numbers (Unix seconds) and `Date`s are still stored as a
+  save stores them.
+- **A new app sizes its database pool from `DB_POOL_MAX`** (`pool: { max: Number(env('DB_POOL_MAX', 10)) || 10 }` on the
+  `pgsql` and `mysql` connections of `config/database.ts`). With `serve --workers`, each worker opens its own pool, so
+  an app serving on many cores can pass the database's connection limit (PostgreSQL's is 100): add the line to your
+  connections and set `DB_POOL_MAX` as [Every core](deployment.md#every-core) says.
+- **An app made from an Inertia kit can stop its recovery-codes route from making codes**: its
+  `TwoFactorController.recoveryCodes()` calls `TwoFactor.recoveryCodes(user)`, which makes new codes when the user has
+  spent them all, on a `GET` the user may never see. Call `TwoFactor.storedRecoveryCodes(user)` there instead, as a new
+  app's controller does: it answers `[]` until the user makes new ones.
+- **The Vue and Svelte kits' two-factor pages fetch their QR code and setup key only when their state changes**, not
+  on every props update (a wrong code at Confirm fetched both again). In an app made from the Vue kit, watch the three
+  values in `resources/js/pages/Settings/TwoFactor.vue`:
+  `watch([() => page.props.enabled, () => page.props.settingUp, () => page.props.showRecoveryCodes], load)`. In one
+  made from the Svelte kit, copy the `shown` value and the `$effect` after it from a new app's
+  `resources/js/pages/Settings/TwoFactor.svelte`.
+- **A session clean-up that fails no longer fails the request**: a `gc()` that throws (two processes deleting expired
+  sessions at once can deadlock, or SQLite answers busy) is reported, and the page is answered as usual.
+- **A chained job's announcement no longer fails the job that finished**: when a `JobQueued` listener throws for a
+  chain's next job, or that job can't be restored for its event, the error is reported and the finished job counts as
+  processed (it failed and was retried, which pushed the next job again).
+- **Relation names**: a `belongsTo()` called outside a relation method is named after the related model (`user`), and
+  so is one built by a method that calls another of the model's own methods first, or one wrapped by a decorator; name
+  those in the fourth argument. An override that calls `super.author()` keeps `author`.
+- **Live: once a page-wide `o:submit-window-once` or `o:submit-document-once` has run, other forms submit natively
+  again**; the directive's own form, or one inside its element, stays prevented.
+- **In a scrambled build, the page sent in place of a `cache.headers` 304** (because a cookie was added on its way out)
+  **has the renamed class names**, as every other page.
+- **Oriel's global middleware are built for each request again**, as before beta.0: an `app.resolving()` callback on
+  one of them runs on every request.
+- **The file cache store's lock files name their holder** (`host/pid/…`, and on Linux the PID namespace), and a lock
+  whose holder ended on this machine is taken over at once. During a rolling deploy, a lock a beta.0 process left
+  waits its 10 s as before.
+
 ## 0.1.0-beta.0
 
 - **`cache.headers` leaves a page alone when a cookie is added on its way out**, as its docs said: a `web` route, whose

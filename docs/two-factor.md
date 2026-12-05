@@ -183,7 +183,8 @@ In a test, `totpCode(secret, Date.now())` from `@orieljs/framework` gives the co
 
 `TwoFactor.recoveryCodes(user)` returns the user's codes, making them on first ask; show them once and ask the user to
 keep them somewhere safe. Each works once, in place of a code. `regenerateRecoveryCodes(user)` makes new ones, and the
-old ones stop working.
+old ones stop working. `storedRecoveryCodes(user)` only reads them (`[]` when there are none), for a page or a `GET`
+route that shows them and mustn't make new ones the user never sees.
 
 ## Choosing who is asked
 

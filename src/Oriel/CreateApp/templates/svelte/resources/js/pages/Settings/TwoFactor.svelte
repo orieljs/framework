@@ -1,6 +1,6 @@
 <script lang="ts">
   import { route, useForm, type PageProps } from '@orieljs/inertia-svelte'
-  import { flushSync, onMount } from 'svelte'
+  import { flushSync, onMount, untrack } from 'svelte'
   import HeadingSmall from '@/components/HeadingSmall.svelte'
   import InputError from '@/components/InputError.svelte'
   import AppLayout from '@/layouts/AppLayout.svelte'
@@ -23,9 +23,14 @@
     else codes = null
   }
 
-  // Runs in the browser only, again whenever the props it reads change.
+  // The three props as one value, compared as a whole: a props update that changes none of them (a wrong code at
+  // Confirm) fetches nothing.
+  let shown = $derived(`${enabled}|${settingUp}|${showRecoveryCodes}`)
+
+  // Runs in the browser only, again whenever that value changes.
   $effect(() => {
-    load()
+    void shown
+    untrack(load)
     return () => {
       asked++
     }

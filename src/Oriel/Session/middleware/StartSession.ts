@@ -1,5 +1,5 @@
 import { randomInt } from 'node:crypto'
-import { ConfigRepository, Container, Session, type HttpRequest, type Middleware, type Next } from '@orieljs/contracts'
+import { ConfigRepository, Container, ExceptionHandler, Session, type HttpRequest, type Middleware, type Next } from '@orieljs/contracts'
 import { inject } from '@orieljs/container'
 import type { SessionConfig } from '../SessionManager'
 import type { Store } from '../Store'
@@ -41,11 +41,18 @@ export class StartSession implements Middleware {
     return response
   }
 
-  /** Laravel's lottery: on average lottery[0] requests out of lottery[1] clean up expired sessions. */
+  /**
+   * Laravel's lottery: on average lottery[0] requests out of lottery[1] clean up expired sessions. A clean-up that
+   * fails (two processes deleting the same rows can deadlock, and the database picks one) is reported, and the request
+   * goes on: the next clean-up takes what this one left.
+   */
   async #collectGarbage(session: Partial<Pick<Store, 'getHandler'>>, config: SessionConfig): Promise<void> {
     const [chances, outOf] = config.lottery ?? [2, 100]
-    if (session.getHandler !== undefined && randomInt(1, outOf + 1) <= chances) {
+    if (session.getHandler === undefined || randomInt(1, outOf + 1) > chances) return
+    try {
       await session.getHandler().gc((config.lifetime ?? 120) * 60)
+    } catch (error) {
+      if (this.#container.bound(ExceptionHandler)) await this.#container.make(ExceptionHandler).report(error)
     }
   }
 

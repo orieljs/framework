@@ -66,3 +66,9 @@ test("the base app's config/database.ts names SQLite's journal_mode, synchronous
   const config = readFileSync(base('config/database.ts'), 'utf8')
   expect(config).toMatch(/foreign_key_constraints: true,\n\s+journal_mode: 'wal',\n\s+synchronous: 'normal',\n\s+busy_timeout: 5000,/)
 })
+
+test("the base app's PostgreSQL and MySQL connections read their pool size from DB_POOL_MAX, 10 by default or when empty", () => {
+  const config = readFileSync(base('config/database.ts'), 'utf8')
+  // An empty DB_POOL_MAX (compose passing an unset variable) is 0, which mysql2 reads as no limit: it falls back to 10.
+  expect(config.match(/pool: \{ max: Number\(env\('DB_POOL_MAX', 10\)\) \|\| 10 \}/g)).toHaveLength(2)
+})

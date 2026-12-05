@@ -14,7 +14,6 @@ import { Container } from '@orieljs/container'
 import { ClassRegistry, Str } from '@orieljs/support'
 import { ApplicationBuilder } from './ApplicationBuilder'
 import { ClassNameMap } from './ClassNames'
-import { RenameClasses } from './Http/RenameClasses'
 import { ProviderBootError, ProviderRegisterError } from './errors'
 import { Vite } from './Vite'
 
@@ -48,8 +47,6 @@ export class Application extends Container implements ApplicationContract {
     // One per request: a CSP nonce set with vite().useCspNonce() must not leak into other requests.
     this.scoped(Vite, () => new Vite(this))
     this.singleton(ClassNames, () => new ClassNameMap(this))
-    // The global middleware every request runs first: it keeps nothing per request, so one is built.
-    this.singleton(RenameClasses)
   }
 
   /** Entry point used by bootstrap/app.ts. */

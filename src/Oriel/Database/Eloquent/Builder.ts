@@ -13,7 +13,6 @@ import type { Relation } from './Relations/Relation'
 import type { GlobalScope } from './Scope'
 import type { Aggregates, AggregateSpecs, EagerLoads, LoadedBuilder, LoadedTree, LooseSpec, ModelKey, RelationPath, RelationPathArg, SearchAttributes, UntypedModel, WithLoaded, WriteAttributes } from './types'
 import { SoftDeletingScope } from './SoftDeletingScope'
-import { studlyName } from './studly'
 import type { Column } from './types'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -68,7 +67,7 @@ export class Builder<M extends Model = Model> extends QueryBuilder<M> {
 
   /** The model class's static scope<Name> method for a builder method name, if any. */
   localScope(name: string): AnyFunction | undefined {
-    const scope: unknown = Reflect.get(this.model.constructor, `scope${studlyName(name)}`)
+    const scope: unknown = Reflect.get(this.model.constructor, `scope${Str.studly(name)}`)
     return typeof scope === 'function' ? (scope as AnyFunction) : undefined
   }
 
@@ -728,9 +727,10 @@ export class Builder<M extends Model = Model> extends QueryBuilder<M> {
   }
 
   /**
-   * The values with the model's date casts applied, as a save stores them (a number is Unix seconds). Only the date
-   * casts: Laravel's query update casts nothing, a JSON string would be encoded twice, and `hashed` is asynchronous. An
-   * Expression, null and undefined pass as given.
+   * The values with the model's date casts applied to numbers and Dates, as a save stores them (a number is Unix
+   * seconds). Only the date casts: Laravel's query update casts nothing, a JSON string would be encoded twice, and
+   * `hashed` is asynchronous. A string passes as given, for the database to read (PostgreSQL's `'infinity'` included),
+   * and so do an Expression, null and undefined.
    */
   private castDateColumns(values: Row): Row {
     const casts = this.model.getCasts()
@@ -738,10 +738,7 @@ export class Builder<M extends Model = Model> extends QueryBuilder<M> {
     for (const [key, value] of Object.entries(values)) {
       const definition = casts[key.split('.').at(-1)!]
       const isDate = isDateCast(definition) || definition === 'timestamp'
-      cast[key] =
-        isDate && value !== null && value !== undefined && !(value instanceof Expression)
-          ? castSet(this.model, key, definition!, value, values, this.model.constructor.name)
-          : value
+      cast[key] = isDate && (typeof value === 'number' || value instanceof Date) ? castSet(this.model, key, definition!, value, values, this.model.constructor.name) : value
     }
     return cast
   }

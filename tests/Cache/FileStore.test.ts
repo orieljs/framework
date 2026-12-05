@@ -1,6 +1,7 @@
+import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { mkdir, mkdtemp, readdir, rm, utimes, writeFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
+import { mkdir, mkdtemp, readdir, readFile, rename, rm, stat, utimes, writeFile } from 'node:fs/promises'
+import { hostname, tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { FileStore } from '@orieljs/cache'
 import { afterEach, beforeEach, describe, expect, test } from 'vitest'
@@ -113,6 +114,53 @@ describe('add (Review Focus #2: exclusive create is the atomicity primitive)', (
     await utimes(lock, longAgo, longAgo)
     expect(await store.add('wedged', 'new', 60)).toBe(true)
     expect(await store.get('wedged')).toBe('new')
+  })
+
+  test('a lock left by a process that ended on this machine is taken at once, not after 10 seconds', async () => {
+    const gone = spawnSync(process.execPath, ['-e', '']).pid!
+    await mkdir(dirname(pathFor('crashed')), { recursive: true })
+    await writeFile(`${pathFor('crashed')}.lock`, `${hostname()}/${gone}/x`)
+    const started = Date.now()
+    expect(await store.increment('crashed', 1)).toBe(1)
+    expect(Date.now() - started).toBeLessThan(2000)
+  })
+
+  test("a lock names its holder's host, and on Linux the PID namespace, so containers sharing a host name don't judge each other's", async () => {
+    const mutex = `${pathFor('named')}.lock`
+    await mkdir(dirname(mutex), { recursive: true })
+    const token = (await (store as unknown as { acquireMutex(mutex: string): Promise<string | undefined> }).acquireMutex(mutex))!
+    const [host, pid] = token.split('/')
+    expect(pid).toBe(String(process.pid))
+    if (process.platform === 'linux') expect(host).toMatch(new RegExp(`^${hostname().replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}:pid:\\[\\d+\\]$`))
+    else expect(host).toBe(hostname())
+  })
+
+  test('two waiters taking over one stale lock at once: only one of them holds it', async () => {
+    const mutex = `${pathFor('contested')}.lock`
+    await mkdir(dirname(mutex), { recursive: true })
+    const longAgo = new Date(Date.now() - 60_000)
+    for (let round = 0; round < 50; round++) {
+      await writeFile(mutex, 'crashed')
+      await utimes(mutex, longAgo, longAgo)
+      const take = (s: FileStore) => (s as unknown as { acquireMutex(mutex: string): Promise<string | undefined> }).acquireMutex(mutex)
+      const tokens = await Promise.all([take(store), take(new FileStore(dir))])
+      expect(tokens.filter((token) => token !== undefined), `round ${round}`).toHaveLength(1)
+      await rm(mutex, { force: true })
+    }
+  })
+
+  test('a takeover that finds a newer holder\'s lock in place of the stale one puts it back and takes nothing', async () => {
+    const mutex = `${pathFor('replaced')}.lock`
+    await mkdir(dirname(mutex), { recursive: true })
+    await writeFile(mutex, 'crashed')
+    const stale = { ino: (await stat(mutex)).ino, token: 'crashed' }
+    // Between this waiter's look and its takeover, another took the stale lock over and holds a fresh one.
+    await writeFile(`${mutex}.next`, 'the-new-holder')
+    await rename(`${mutex}.next`, mutex)
+    const takeOver = (store as unknown as { takeOverStale(mutex: string, stale: { ino: number; token: string }): Promise<boolean> }).takeOverStale.bind(store)
+    expect(await takeOver(mutex, stale)).toBe(false)
+    expect(await readFile(mutex, 'utf8')).toBe('the-new-holder')
+    expect((await readdir(dirname(mutex))).filter((name) => name.includes('.stale'))).toEqual([])
   })
 
   test('add() leaves no temp or lock files behind', async () => {

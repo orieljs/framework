@@ -1,5 +1,7 @@
 import { createHash } from 'node:crypto'
+import { readlinkSync } from 'node:fs'
 import { link, mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
+import { hostname } from 'node:os'
 import { dirname, join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { LockTimeoutError } from '../errors'
@@ -19,6 +21,33 @@ const FOREVER = 9999999999999
  * critical section it guards is one small read plus a rename, so anything this old is not a live holder.
  */
 const MUTEX_STALE_MS = 10_000
+
+/**
+ * This machine as a lock names it: its host name and, on Linux, its PID namespace, so two containers that share a host
+ * name (host networking) but not their process ids never judge each other's locks by process id.
+ */
+function lockHost(): string {
+  if (process.platform !== 'linux') return hostname()
+  try {
+    return `${hostname()}:${readlinkSync('/proc/self/ns/pid')}`
+  } catch {
+    return hostname()
+  }
+}
+
+const HOST = lockHost()
+
+/** Whether the mutex's holder, named in its token (`host/pid/…`), is a process of this machine that has ended. */
+function holderEnded(token: string): boolean {
+  const [host, pid] = token.split('/')
+  if (host !== HOST || pid === undefined || !/^\d+$/.test(pid)) return false
+  try {
+    process.kill(Number(pid), 0)
+    return false
+  } catch (error) {
+    return errorCode(error) === 'ESRCH'
+  }
+}
 
 /** How long increment() waits for a key's mutex another process holds before it gives up with LockTimeoutError. */
 const MUTEX_WAIT_MS = 15_000
@@ -175,7 +204,7 @@ export class FileStore implements Store {
 
   /** Returns our token once the mutex is held, or undefined if another live holder has it. */
   private async acquireMutex(mutex: string, retried = false): Promise<string | undefined> {
-    const token = `${process.pid}-${Math.random().toString(36).slice(2)}`
+    const token = `${HOST}/${process.pid}/${Math.random().toString(36).slice(2)}`
     const temp = await this.writeTemp(mutex, token)
     try {
       if (await this.linkExclusive(temp, mutex)) return token
@@ -183,17 +212,40 @@ export class FileStore implements Store {
       await rm(temp, { force: true })
     }
     if (retried) return undefined
-    let modified: number
+    let held: { ino: number; token: string; modified: number }
     try {
-      modified = (await stat(mutex)).mtimeMs
+      const { ino, mtimeMs } = await stat(mutex)
+      held = { ino, token: await readFile(mutex, 'utf8'), modified: mtimeMs }
     } catch (error) {
       if (errorCode(error) === 'ENOENT') return this.acquireMutex(mutex, true) // released meanwhile
       throw error
     }
-    if (now() - modified < MUTEX_STALE_MS) return undefined
-    // Its holder crashed: clear it and try once more.
-    await rm(mutex, { force: true })
+    if (now() - held.modified < MUTEX_STALE_MS && !holderEnded(held.token)) return undefined
+    // Its holder crashed (or ended on this machine without letting go): take it over and try once more.
+    if (!(await this.takeOverStale(mutex, held))) return undefined
     return this.acquireMutex(mutex, true)
+  }
+
+  /**
+   * Moves the stale mutex out of the way in one step (a rename), so two waiters can't both clear it: the one that
+   * moved something else (a newer holder's fresh mutex, which took its place) puts it back and takes nothing.
+   */
+  private async takeOverStale(mutex: string, stale: { ino: number; token: string }): Promise<boolean> {
+    const aside = `${mutex}.${process.pid}.${Math.random().toString(36).slice(2)}.stale`
+    try {
+      await rename(mutex, aside)
+    } catch (error) {
+      if (errorCode(error) === 'ENOENT') return true // another waiter moved it first
+      throw error
+    }
+    try {
+      // The inode and the holder's token both: a file system may give a new file a freed inode.
+      if ((await stat(aside)).ino === stale.ino && (await readFile(aside, 'utf8')) === stale.token) return true
+      await link(aside, mutex).catch(() => undefined)
+      return false
+    } finally {
+      await rm(aside, { force: true })
+    }
   }
 
   /** Only removes the mutex if it is still ours (a stalled holder's mutex may have been cleared as stale). */

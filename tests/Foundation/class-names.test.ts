@@ -1,6 +1,7 @@
+import { createHash } from 'node:crypto'
 import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { Application, RenameClasses } from '@orieljs/framework'
+import { Application } from '@orieljs/framework'
 import { ClassNames } from '@orieljs/framework/contracts'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 
@@ -18,6 +19,17 @@ Route.get('/json', () => Response.json({ class: 'flex', html: '<div class="flex"
 Route.get('/text', () => new Response('<div class="flex">', { headers: { 'content-type': 'text/plain' } }))
 Route.get('/css', () => new Response('.flex{display:flex}', { headers: { 'content-type': 'text/css' } }))
 Route.get('/redirect', () => new Response(null, { status: 302, headers: { location: '/flex' } }))
+// cache.headers answers a matching If-None-Match with a 304; the outer middleware then adds a cookie, so the kernel sends
+// the page cache.headers held back instead.
+class AddsCookie {
+  async handle(request: unknown, next: (request: unknown) => Promise<Response>): Promise<Response> {
+    const response = await next(request)
+    const headers = new Headers(response.headers)
+    headers.append('set-cookie', 'seen=1; Path=/')
+    return new Response(response.body, { status: response.status, statusText: response.statusText, headers })
+  }
+}
+Route.get('/cached', () => html('<div class="flex">cached</div>')).middleware(AddsCookie, 'cache.headers:etag')
 Route.get('/stream', () => {
   const chunks = ['<div cla', 'ss="flex">x</div><scr', 'ipt>let a = "<b class=\\'flex\\'>"</scr', 'ipt><p class="items-center">', '</p>']
   const stream = new ReadableStream({ start(controller) { for (const chunk of chunks) controller.enqueue(new TextEncoder().encode(chunk)); controller.close() } })
@@ -63,6 +75,15 @@ describe('a scrambled build (bootstrap/cache/classes.json)', () => {
     const redirect = await get('/redirect')
     expect(redirect.status).toBe(302)
     expect(redirect.headers.get('location')).toBe('/flex')
+  })
+
+  test('a page cache.headers held back behind a 304, sent because a cookie was added on its way out, is renamed too', async () => {
+    const { app } = await boot(writeApp())
+    const etag = `"${createHash('md5').update('<div class="flex">cached</div>').digest('hex')}"`
+    const response = await app.handle(new Request('http://localhost/api/cached', { headers: { 'if-none-match': etag } }))
+    expect(response.status).toBe(200)
+    expect(response.headers.getSetCookie()).toEqual(['seen=1; Path=/'])
+    expect(await response.text()).toBe('<div class="k2a9">cached</div>')
   })
 
   test('a streamed page is renamed chunk by chunk, a tag cut across chunks included, its scripts untouched', async () => {
@@ -140,17 +161,4 @@ describe('no scrambled build', () => {
     const { get } = await boot(writeApp({ 'public/hot': 'http://localhost:5173' }))
     expect(await (await get('/page')).text()).toContain('class="flex items-center x"')
   })
-})
-
-test("RenameClasses reads ClassNames from the request's container: a request scope's instance wins", async () => {
-  const base = writeApp()
-  rmSync(join(base, 'bootstrap/cache/classes.json'))
-  const { app } = await boot(base)
-  const middleware = app.make(RenameClasses)
-  const scope = app.createScope()
-  scope.instance(ClassNames, { active: true, classes: () => ({ flex: 'zz' }), html: (html: string) => html.replaceAll('flex', 'zz') } as never)
-  const page = () => new Response('<i class="flex">', { headers: { 'content-type': 'text/html' } })
-  const response = await scope.run(() => middleware.handle({} as never, async () => page()))
-  expect(await response.text()).toBe('<i class="zz">')
-  expect(await (await app.createScope().run(() => middleware.handle({} as never, async () => page()))).text()).toBe('<i class="flex">')
 })

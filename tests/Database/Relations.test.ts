@@ -64,6 +64,16 @@ class Comment extends Model {
   author() {
     return this.belongsTo(User, 'user_id')
   }
+  summary(): string {
+    return this.body.slice(0, 10)
+  }
+}
+
+/** A comment whose author() narrows the parent's relation through super. */
+class NarrowedComment extends Comment {
+  override author() {
+    return super.author().where('name', '!=', '')
+  }
 }
 
 /** Comments that always load their post, and posts that always count their comments. */
@@ -348,6 +358,19 @@ describeEachDriver('relations', (driver, config) => {
     } finally {
       Model.warnOnRelationPropertyAccess(true)
     }
+  })
+
+  test("an override that calls super's relation method keeps the method's name", async () => {
+    const comment = (await NarrowedComment.find((await first.comments().create({ body: 'narrowed', user_id: taylor.id })).id))!
+    comment.author().associate(abigail)
+    expect(Object.keys(comment.getRelations())).toEqual(['author'])
+  })
+
+  test("a belongsTo() called outside a relation method is named after its class, not a method read before it", async () => {
+    const comment = await first.comments().create({ body: 'read first', user_id: taylor.id })
+    comment.summary()
+    comment.belongsTo(User, 'user_id').associate(abigail)
+    expect(Object.keys(comment.getRelations())).toEqual(['user'])
   })
 
   test('a relation named after its class, or in the fourth argument, keeps that name (guard)', async () => {

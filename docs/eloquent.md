@@ -357,9 +357,9 @@ await flight.update({ delayed: 1 })
 await Flight.where('active', 1).where('destination', 'San Diego').update({ delayed: 1 })
 ```
 
-A query's `update()` writes the rows directly: their models aren't read, and their events don't fire. It stores a
-date-cast column's value as a save would (a number is Unix seconds); the model's other casts, `hashed` included, aren't
-applied.
+A query's `update()` writes the rows directly: their models aren't read, and their events don't fire. A number or a
+`Date` written to a date-cast column is stored as a save would store it (a number is Unix seconds); a string goes to the
+database as given, for it to read. The model's other casts, `hashed` included, aren't applied.
 
 `updateOrCreate()` updates the model that matches its first argument, or creates one:
 

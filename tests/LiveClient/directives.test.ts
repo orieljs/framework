@@ -209,3 +209,34 @@ test("o:submit-self leaves a form inside it alone: its native submission isn't p
   expect(event.defaultPrevented).toBe(false)
   expect(server.updates).toHaveLength(0)
 })
+
+test('a page-wide o:submit-…-once that has run leaves the next form to submit natively', async () => {
+  await open('/page-wide-submit')
+  const submit = () => {
+    const event = new window.Event('submit', { bubbles: true, cancelable: true })
+    $('#elsewhere').dispatchEvent(event)
+    return event
+  }
+  const first = submit()
+  await Live.settled()
+  const second = submit()
+  await Live.settled()
+  expect([first.defaultPrevented, second.defaultPrevented]).toEqual([true, false])
+  expect($('#log').textContent).toBe('window')
+  expect(server.updates).toHaveLength(1)
+})
+
+test("a form's own page-wide o:submit-…-once keeps preventing its native submission after it has run", async () => {
+  await open('/own-form-once')
+  const submit = () => {
+    const event = new window.Event('submit', { bubbles: true, cancelable: true })
+    $('#own').dispatchEvent(event)
+    return event
+  }
+  const first = submit()
+  await Live.settled()
+  const second = submit()
+  await Live.settled()
+  expect([first.defaultPrevented, second.defaultPrevented]).toEqual([true, true])
+  expect($('#log').textContent).toBe('own')
+})

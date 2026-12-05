@@ -1,5 +1,5 @@
 import { Dispatcher as Bus } from '@orieljs/bus'
-import { BusDispatcher, ConfigRepository, DatabaseManager, EventDispatcher, FailedJobProvider, QueueManager as QueueManagerToken } from '@orieljs/contracts'
+import { BusDispatcher, ConfigRepository, DatabaseManager, EventDispatcher, ExceptionHandler, FailedJobProvider, QueueManager as QueueManagerToken } from '@orieljs/contracts'
 import { Repository } from '@orieljs/config'
 import type { Container } from '@orieljs/container'
 import { Dispatcher } from '@orieljs/events'
@@ -143,6 +143,22 @@ describe('chains', () => {
     seen.length = 0
     await worker.runNextJob('database', 'default', options())
     expect(seen).toEqual(['processing database Greet', 'queued database:default #2 Greet delay undefined', 'processed database Greet'])
+  })
+
+  test("a JobQueued listener that throws for the chain's next job is reported; the finished job still counts as processed", async () => {
+    const bus = new Bus(container)
+    container.instance(BusDispatcher, bus)
+    const reported: unknown[] = []
+    container.instance(ExceptionHandler, { report: async (error: unknown) => void reported.push(error), render: async () => new Response('', { status: 500 }) } as never)
+    await bus.chain([new Greet('Ada'), new Greet('Bo')]).dispatch()
+    events.listen(JobQueued, () => {
+      throw new Error('the listener broke')
+    })
+    seen.length = 0
+    await worker.runNextJob('database', 'default', options())
+    expect(seen).toEqual(['processing database Greet', 'queued database:default #2 Greet delay undefined', 'processed database Greet'])
+    expect(reported.map((error) => (error as Error).message)).toEqual(['the listener broke'])
+    expect(await manager.connection('database').size()).toBe(1)
   })
 
   test('a chain on the sync queue dispatches no JobQueued', async () => {

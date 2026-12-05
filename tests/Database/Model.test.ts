@@ -120,6 +120,14 @@ describeEachDriver('models', (driver, config) => {
     expect(await read()).toBeUndefined()
   })
 
+  test('a query update() passes a string written to a date column as given, for the database to read', async () => {
+    const post = await Post.create({ title: 'Dated' })
+    await Post.query().whereKey(post.id).update({ published_at: '2026-01-05 00:00:00' })
+    expect((await Post.findOrFail(post.id)).published_at?.toISOString()).toBe('2026-01-05T00:00:00.000Z')
+    // A value only the database knows (PostgreSQL's 'infinity'; SQLite keeps any text) reaches it unparsed.
+    if (driver !== 'mysql') await expect(Post.query().whereKey(post.id).update({ published_at: 'infinity' })).resolves.toBe(1)
+  })
+
   test('a save writes its dates as before (guard)', async () => {
     const post = await Post.create({ title: 'Kept', published_at: new Date(Date.UTC(2026, 0, 2, 3, 4, 5)) })
     post.title = 'Changed'

@@ -546,7 +546,7 @@ await phone.save()
 `associate()` also loads the parent under the relation's name (`phone.user()` loads `user`, `post.author()` loads
 `author`). `belongsTo()` takes that name from the method that calls it. A method that calls another of the model's own
 methods before `belongsTo()` names the relation in its fourth argument: `this.belongsTo(User, this.authorColumn(), 'id',
-'author')`.
+'author')`. A `belongsTo()` called outside a relation method is named after the related model (`user`).
 
 ### Many to many relationships
 

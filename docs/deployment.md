@@ -93,6 +93,12 @@ stores, and the rate limits counted in them, and `array` sessions. With more tha
 processes share: the database, Redis or files. Maintenance mode's `file` driver and a SQLite file in WAL mode (the default) are
 shared already.
 
+Each worker also opens its own database pool, of up to `pool.max` connections (`DB_POOL_MAX` in a new app's
+`config/database.ts`, 10 by default), so the server can open workers × `pool.max` connections in all. PostgreSQL
+accepts 100 by default and MySQL 151, so on a machine with many cores set `DB_POOL_MAX` to keep the total below the
+database's limit, with room for migrations and other clients: on 16 cores against PostgreSQL's 100, `DB_POOL_MAX=5`.
+A connection pooler such as PgBouncer in front of the database is the other way.
+
 While you update the app, `node oriel down` answers every request with a 503 page and pauses your queue workers and
 scheduled tasks, and `node oriel up` brings it back
 ([Maintenance mode](configuration.md#maintenance-mode)). With several servers, keep maintenance mode in a shared cache

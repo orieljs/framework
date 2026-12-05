@@ -11,17 +11,6 @@ interface Decrypted {
   key: Uint8Array
 }
 
-// Per encrypter, the cookies that decrypted, by name and ciphertext as received: a browser sends the same ciphertext
-// on every request until the cookie changes, and decrypting it again gives the same value. The oldest go first.
-const MAX_REMEMBERED = 1000
-const remembered = new WeakMap<Encrypter, Map<string, Decrypted>>()
-
-function rememberedBy(encrypter: Encrypter): Map<string, Decrypted> {
-  let cookies = remembered.get(encrypter)
-  if (cookies === undefined) remembered.set(encrypter, (cookies = new Map()))
-  return cookies
-}
-
 // Per request, the cookies it brought that decrypted, with their ciphertext as received: one the app sends back
 // unchanged, read with the current key, goes back as the browser sent it instead of being encrypted again.
 const received = new WeakMap<HttpRequest, Map<string, Decrypted & { ciphertext: string }>>()
@@ -95,18 +84,7 @@ export class EncryptCookies implements Middleware {
       }
       try {
         keys ??= (this.encrypter as { getAllKeys?(): Uint8Array[] }).getAllKeys?.() ?? [this.encrypter.getKey()]
-        const cache = rememberedBy(this.encrypter)
-        const id = `${name}\u0000${value}`
-        // A remembered cookie counts only while the key it was read with still decrypts.
-        let found = cache.get(id)
-        if (found === undefined || !keys.includes(found.key)) {
-          found = matchPrefix(name, this.encrypter.decrypt<string>(value, false), keys)
-          if (found !== undefined) {
-            cache.delete(id)
-            cache.set(id, found)
-            if (cache.size > MAX_REMEMBERED) cache.delete(cache.keys().next().value!)
-          }
-        }
+        const found = matchPrefix(name, this.encrypter.decrypt<string>(value, false), keys)
         if (found !== undefined) {
           decrypted[name] = found.value
           incoming.set(name, { ...found, ciphertext: value })

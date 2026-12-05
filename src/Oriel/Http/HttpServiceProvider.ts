@@ -7,11 +7,7 @@ import { HttpRedirector } from './HttpRedirector'
 import { HttpResponseFactory } from './HttpResponseFactory'
 import { Kernel } from './Kernel'
 import { applyMiddlewareCallbacks } from './MiddlewareConfiguration'
-import { ConvertEmptyStringsToNull } from './middleware/ConvertEmptyStringsToNull'
-import { CORS_DEFAULTS, HandleCors } from './middleware/HandleCors'
-import { PreventRequestsDuringMaintenance } from './middleware/PreventRequestsDuringMaintenance'
-import { TrimStrings } from './middleware/TrimStrings'
-import { TrustHosts } from './middleware/TrustHosts'
+import { CORS_DEFAULTS } from './middleware/HandleCors'
 import { HttpServerError } from './errors'
 import { CacheMaintenanceMode } from './maintenance/CacheMaintenanceMode'
 import { FileMaintenanceMode } from './maintenance/FileMaintenanceMode'
@@ -39,10 +35,6 @@ export class HttpServiceProvider extends ServiceProvider {
       'http',
     )
     this.mergeConfigFrom({ ...CORS_DEFAULTS }, 'cors')
-    // Oriel's global middleware keep nothing per request (they read the request's container as they run): one each.
-    for (const middleware of [HandleCors, PreventRequestsDuringMaintenance, TrimStrings, ConvertEmptyStringsToNull, TrustHosts]) {
-      this.app.singleton(middleware)
-    }
     this.app.singleton(HttpKernel, () => new Kernel(this.app))
     this.app.singleton(ExceptionHandler, () => {
       const handler = new ErrorHandler(this.app)

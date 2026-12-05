@@ -1,26 +1,49 @@
-import { ClassNames, type HttpRequest, type Middleware, type Next } from '@orieljs/contracts'
-import { currentContainer } from '@orieljs/container'
+import { CACHE_HEADERS, ClassNames, Container, type CacheHeadersRecord, type HttpRequest, type Middleware, type Next } from '@orieljs/contracts'
+import { inject } from '@orieljs/container'
 
 /** Elements whose content isn't markup: a chunk is never cut inside one, so its text is never read as tags. */
 const RAW_TEXT = /<(script|style|textarea|title|xmp|noembed|noframes)\b[^>]*>(?![\s\S]*<\/\1)/i
 
+const isHtml = (headers: Headers) => /^text\/html\b/i.test(headers.get('content-type') ?? '') && !headers.has('content-encoding')
+
 /**
  * Renames the classes in the HTML pages the app sends, as a scrambled production build renamed them in its CSS
  * (`ClassNames`). JSON, files and every other response are left alone, and so is every page when there's no
- * scrambled build. A streamed page is renamed chunk by chunk, each chunk cut after its last whole tag.
+ * scrambled build. A streamed page is renamed chunk by chunk, each chunk cut after its last whole tag. A 304 from
+ * `cache.headers` holds its page back, and the kernel sends that page instead if a cookie was added on the way out:
+ * the held page is renamed here too.
  */
 export class RenameClasses implements Middleware {
+  readonly #container = inject(Container)
+
   async handle(request: HttpRequest, next: Next): Promise<Response> {
     const response = await next(request)
-    if (response.body === null || !/^text\/html\b/i.test(response.headers.get('content-type') ?? '') || response.headers.has('content-encoding')) return response
-    // The request's container, read as it runs: one instance serves every request.
-    const container = currentContainer()
-    if (container === undefined || !container.bound(ClassNames)) return response
-    const classNames = container.make(ClassNames)
-    if (!classNames.active) return response
+    if (response.status === 304) {
+      this.#renameHeldPage(request)
+      return response
+    }
+    if (response.body === null || !isHtml(response.headers)) return response
+    const classNames = this.#classNames()
+    if (classNames === undefined) return response
     const headers = new Headers(response.headers)
     headers.delete('content-length')
     return new Response(response.body.pipeThrough(renamer((html) => classNames.html(html))), { status: response.status, statusText: response.statusText, headers })
+  }
+
+  /** The scrambled build's names, when there is one. */
+  #classNames(): ClassNames | undefined {
+    if (!this.#container.bound(ClassNames)) return undefined
+    const classNames = this.#container.make(ClassNames)
+    return classNames.active ? classNames : undefined
+  }
+
+  #renameHeldPage(request: HttpRequest): void {
+    const full = (request as { [CACHE_HEADERS]?: CacheHeadersRecord })[CACHE_HEADERS]?.full
+    if (full === undefined || !isHtml(full.headers)) return
+    const classNames = this.#classNames()
+    if (classNames === undefined) return
+    full.body = new TextEncoder().encode(classNames.html(new TextDecoder().decode(full.body)))
+    full.headers.delete('content-length')
   }
 }
 

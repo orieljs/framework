@@ -43,8 +43,9 @@ onMounted(() => {
     codes.value = null
   }, load)
 })
-// Not immediate: an immediate watcher would run during server-side rendering.
-watch(() => [page.props.enabled, page.props.settingUp, page.props.showRecoveryCodes], load)
+// Not immediate: an immediate watcher would run during server-side rendering. Three sources, each compared by value,
+// so a props update that changes none of them (a wrong code at Confirm) fetches nothing.
+watch([() => page.props.enabled, () => page.props.settingUp, () => page.props.showRecoveryCodes], load)
 
 // The recovery codes as recovery-codes.txt, one a line.
 const codesFile = computed(() => `data:text/plain;charset=utf-8,${encodeURIComponent(`${(codes.value ?? []).join('\n')}\n`)}`)

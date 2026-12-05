@@ -143,6 +143,30 @@ describe('counting first', () => {
     expect(await limiter.attempts('k')).toBe(2)
   })
 
+  test("a count that vanishes (expired, or cleared) between hit()'s add() and its increment() gets the window again", async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    try {
+      let vanish = false
+      class Vanishing extends MemoryStore {
+        override async increment(key: string, by: number): Promise<number> {
+          if (vanish && !key.endsWith(':timer')) {
+            vanish = false
+            await this.forget(key)
+          }
+          return super.increment(key, by)
+        }
+      }
+      const limiter = over(new Repository(new Vanishing()))
+      await limiter.hit('login', 60)
+      vanish = true
+      expect(await limiter.hit('login', 60)).toBe(1)
+      vi.advanceTimersByTime(61_000)
+      expect(await limiter.attempts('login')).toBe(0)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   test("hit()'s first count can't be put back to 1 by a hit that lost the race", async () => {
     let release!: () => void
     const gate = new Promise<void>((resolve) => (release = resolve))

@@ -51,13 +51,16 @@ const keyName = (event: Event) => ((event as KeyboardEvent).key ?? '').toLowerCa
 function handle(el: Element, directive: Directive, event: Event): 'handled' | 'ignored' | 'refused' {
   const { modifiers } = directive
   if (modifiers.includes('self') && event.target !== el) return 'ignored'
-  // A submission the directive is for is always prevented, even once a -once has run: else the browser would submit
-  // it natively. One that -self rules out (a form inside the element) is left alone.
-  if (event.type === 'submit') event.preventDefault()
   const keys = modifiers.filter((modifier) => !BEHAVIOUR.has(modifier) && !/^\d/.test(modifier))
   if (keys.length > 0 && 'key' in event && !keys.includes(keyName(event))) return 'ignored'
   const once = modifiers.includes('once') ? [directive.name, ...modifiers].join('.') : undefined
-  if (once !== undefined && used.get(el)?.has(once) === true) return 'ignored'
+  const usedUp = once !== undefined && used.get(el)?.has(once) === true
+  // A submission the directive is for is always prevented, even once its -once has run: else the browser would submit
+  // its form natively. One that -self rules out (a form inside the element) is left alone, and so, once a page-wide
+  // (-window, -document) -once has run, is every form outside the directive's element (its own form stays prevented).
+  const releasedByPageWideOnce = usedUp && isPageWide(directive) && !(event.target instanceof Node && el.contains(event.target))
+  if (event.type === 'submit' && !releasedByPageWideOnce) event.preventDefault()
+  if (usedUp) return 'ignored'
   if (modifiers.includes('prevent')) event.preventDefault()
   const confirmation = confirmAction(el)
   if (confirmation === 'refuse') {

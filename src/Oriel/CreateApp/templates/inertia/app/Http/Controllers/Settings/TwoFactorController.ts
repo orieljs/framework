@@ -43,7 +43,7 @@ export class TwoFactorController extends Controller {
     return response().json({ secretKey: setup.secret }, 200, NO_STORE)
   }
 
-  /** The recovery codes of a confirmed app. */
+  /** The recovery codes of a confirmed app, as they are: a GET never makes new ones. */
   async recoveryCodes() {
     const user = (await request().user<User>())!
 
@@ -51,7 +51,7 @@ export class TwoFactorController extends Controller {
       abort(404)
     }
 
-    return response().json(await TwoFactor.recoveryCodes(user), 200, NO_STORE)
+    return response().json(await TwoFactor.storedRecoveryCodes(user), 200, NO_STORE)
   }
 
   /** Start setting up an authenticator app: a new secret and its QR code, until a code confirms it. */

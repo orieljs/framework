@@ -325,6 +325,22 @@ test('the setup key reaches the browser only as no-store JSON, and the page the 
   await expect(field(page, LABELS.setupKey)).toHaveValue(secret)
 })
 
+test('a wrong code at Confirm fetches neither the QR code nor the setup key again', async ({ page, kit }) => {
+  await signUp(page, kit)
+  const secret = await startSetup(page)
+  // The Inertia kits' JSON routes; the Live kit fetches nothing, so it has none to see.
+  const fetched: string[] = []
+  page.on('request', (request) => {
+    const path = new URL(request.url()).pathname
+    if (path.endsWith('/two-factor/qr-code') || path.endsWith('/two-factor/secret-key')) fetched.push(path)
+  })
+  await field(page, LABELS.code).fill(wrongCode(secret))
+  await button(page, BUTTONS.confirmCode).click()
+  await expectFieldError(page, LABELS.code, MESSAGES.invalidCode)
+  await page.waitForLoadState('networkidle')
+  expect(fetched).toEqual([])
+})
+
 test('every new setup starts with an empty code and no error', async ({ page, kit }) => {
   await signUp(page, kit)
   const first = await startSetup(page)

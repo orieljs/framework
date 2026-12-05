@@ -18,13 +18,11 @@ import {
   applyMiddlewareCallbacks,
   ConvertEmptyStringsToNull,
   HandleCors,
-  HttpServiceProvider,
   PreventRequestsDuringMaintenance,
   IncomingRequest,
   Kernel,
   setClientAddress,
   TrimStrings,
-  TrustHosts,
   type MiddlewareConfiguration,
 } from '@orieljs/http'
 import { PipelineServiceProvider } from '@orieljs/pipeline'
@@ -396,65 +394,5 @@ describe('cache.headers and cookies added on the way out', () => {
   test("a Cache-Control an outer middleware writes after cache.headers is that middleware's, and stays", async () => {
     const { app } = await cached()
     expect((await app.handle(new Request('http://localhost/mine'))).headers.get('cache-control')).toBe('private, no-cache')
-  })
-})
-
-describe('how often global middleware are built', () => {
-  test("the kernel builds Oriel's global middleware once per app", async () => {
-    // TrustHosts trusts app.url's host.
-    const { app, router } = await setup({ app: { url: 'http://localhost' } })
-    await app.register(HttpServiceProvider)
-    // The provider's kernel handles requests from here; booting applies its default global list, so set this one after.
-    await app.boot()
-    const kernel = app.make(HttpKernel) as Kernel
-    const ours = [HandleCors, PreventRequestsDuringMaintenance, TrimStrings, ConvertEmptyStringsToNull, TrustHosts]
-    const built = new Map<unknown, number>()
-    for (const cls of ours) app.resolving(cls, () => void built.set(cls, (built.get(cls) ?? 0) + 1))
-    kernel.setGlobalMiddleware(ours)
-    router.get('/', () => 'ok')
-    for (let i = 0; i < 2; i++) expect(await (await app.handle(new Request('http://localhost/'))).text()).toBe('ok')
-    expect(ours.map((cls) => built.get(cls))).toEqual([1, 1, 1, 1, 1])
-  })
-
-  test("an app's global middleware is built per request, and once when the app binds it as a singleton", async () => {
-    let built = 0
-    class Counting implements Middleware {
-      constructor() {
-        built++
-      }
-      handle(request: HttpRequest, next: Next) {
-        return next(request)
-      }
-    }
-    const { app, router, kernel } = await setup()
-    kernel.setGlobalMiddleware([Counting])
-    router.get('/', () => 'ok')
-    for (let i = 0; i < 2; i++) await app.handle(new Request('http://localhost/'))
-    expect(built).toBe(2)
-    built = 0
-    app.singleton(Counting)
-    for (let i = 0; i < 2; i++) await app.handle(new Request('http://localhost/'))
-    expect(built).toBe(1)
-  })
-
-  test("a global middleware bound once still gets each request's terminate()", async () => {
-    const seen: string[] = []
-    class Terminable implements Middleware {
-      handle(request: HttpRequest, next: Next) {
-        return next(request)
-      }
-      async terminate() {
-        seen.push(inject(HttpRequest).path())
-      }
-    }
-    const { app, router, kernel } = await setup()
-    app.singleton(Terminable)
-    kernel.setGlobalMiddleware([Terminable])
-    router.get('/{page}', () => 'ok')
-    for (const page of ['one', 'two']) {
-      const raw = new Request(`http://localhost/${page}`)
-      await kernel.terminate(raw, await app.handle(raw))
-    }
-    expect(seen).toEqual(['one', 'two'])
   })
 })

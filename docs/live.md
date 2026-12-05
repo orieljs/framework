@@ -378,7 +378,8 @@ const form = (
 | A key, such as `enter`, `escape`, `space`, `tab` or `down` | On a key event, runs only for that key |
 
 `o:submit` always prevents the form's own submission, `-once` included. With `-self`, a form inside the element is
-left to submit as usual.
+left to submit as usual, and so is every other form once a page-wide `-once` (`-window`, `-document`) has run; the
+directive's own form, or one inside its element, stays prevented.
 
 > [!NOTE]
 > In TSX, modifiers are joined by `-`, as in `o:click-prevent`; in plain HTML, Livewire's `.` works too

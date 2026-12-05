@@ -25,6 +25,8 @@ export default {
       database: env('DB_DATABASE', 'oriel'),
       username: env('DB_USERNAME', 'root'),
       password: env('DB_PASSWORD', ''),
+      // Connections each process keeps open; with serve --workers, each worker has its own pool.
+      pool: { max: Number(env('DB_POOL_MAX', 10)) || 10 },
     },
     mysql: {
       driver: 'mysql',
@@ -34,6 +36,8 @@ export default {
       database: env('DB_DATABASE', 'oriel'),
       username: env('DB_USERNAME', 'root'),
       password: env('DB_PASSWORD', ''),
+      // Connections each process keeps open; with serve --workers, each worker has its own pool.
+      pool: { max: Number(env('DB_POOL_MAX', 10)) || 10 },
     },
   },
   migrations: { table: 'migrations' },

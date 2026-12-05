@@ -1,4 +1,4 @@
-import { totpCode, TwoFactor } from '@orieljs/framework'
+import { Crypt, totpCode, TwoFactor } from '@orieljs/framework'
 import { RefreshDatabase } from '@orieljs/framework/testing'
 import { expect, test } from 'vitest'
 import { User } from '../../../app/Models/User'
@@ -128,6 +128,16 @@ test('regenerating makes new codes, and the page asks for them', async () => {
   expect(fresh).toHaveLength(8)
   expect(fresh.filter((code) => old.includes(code))).toEqual([])
   expect(await TwoFactor.recoveryCodes((await user.fresh())!)).toEqual(fresh)
+})
+
+test('showing the codes never makes new ones: with every code spent it answers [] and stores none', async () => {
+  const user = await confirmed()
+  await withAuthenticatorApp(user)
+  user.forceFill({ two_factor_recovery_codes: Crypt.encryptString('[]') })
+  await user.save()
+
+  expect((await t.getJson('/settings/two-factor/recovery-codes')).assertOk().json<string[]>()).toEqual([])
+  expect(await TwoFactor.storedRecoveryCodes((await user.fresh())!)).toEqual([])
 })
 
 test('disabling turns it off: the next login asks for the password only', async () => {

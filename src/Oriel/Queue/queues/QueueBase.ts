@@ -73,18 +73,21 @@ export abstract class QueueBase implements Queue {
   /**
    * A chain's next job: pushed as it was built (its payload carries the rest of the chain), then JobQueued with the job
    * restored from that payload, as Laravel dispatches it through the bus. A job whose model is gone is still queued
-   * (it meets the missing model when it runs); only its event is skipped.
+   * (it meets the missing model when it runs); only its event is skipped. Once the push succeeded, an error in that
+   * announcement (a JobQueued listener that throws) is reported: the job that handed the chain on has finished, and
+   * its wrap-up (its batch's count) goes on.
    */
   async pushChained(payload: QueueJobPayload, queue?: string, delaySeconds?: number): Promise<string> {
     const id = await this.pushRaw(payload, queue, delaySeconds ?? 0)
     if (this.container.bound(EventDispatcher)) {
-      let job: Job | undefined
       try {
-        job = await restoreJob(payload, this.container.make(ClassRegistry))
+        const job = await restoreJob(payload, this.container.make(ClassRegistry))
+        await this.raiseJobQueued(this.getQueue(queue), id, job, payload, delaySeconds)
       } catch (error) {
-        if (!(error instanceof MissingModelError)) throw error
+        if (error instanceof MissingModelError) return id
+        if (!this.container.bound(ExceptionHandler)) throw error
+        await this.container.make(ExceptionHandler).report(error)
       }
-      if (job !== undefined) await this.raiseJobQueued(this.getQueue(queue), id, job, payload, delaySeconds)
     }
     return id
   }

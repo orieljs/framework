@@ -55,7 +55,8 @@ cookie lasts until the browser closes. `encrypt` encrypts the session's data wit
 as in a new app, the cookie is secure when the request came over HTTPS.
 
 `lottery` cleans up expired sessions: on average, 2 requests in 100 delete the sessions older than `lifetime` from
-the database, the files or the memory. Redis and cookie sessions expire on their own.
+the database, the files or the memory. Redis and cookie sessions expire on their own. A clean-up that fails (two
+processes deleting the same rows at once can deadlock) is reported, and the request it ran in is answered as usual.
 
 > [!NOTE]
 > Laravel's `array` driver keeps nothing between requests. Oriel's process outlives each request, so its `array`

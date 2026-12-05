@@ -119,6 +119,14 @@ test('recoveryCodes creates them on first ask and keeps them; regenerating repla
   })
 })
 
+test('storedRecoveryCodes reads the codes and never makes them: none before, the same after', async () => {
+  const user = await createUser()
+  expect(await app.run(() => TwoFactor.storedRecoveryCodes(user))).toEqual([])
+  expect(await app.run(() => storeOf(app).recoveryCodes(user))).toEqual([])
+  const made = await app.run(() => manager().regenerateRecoveryCodes(user))
+  expect(await app.run(() => TwoFactor.storedRecoveryCodes(user))).toEqual(made)
+})
+
 test('setMethod chooses among the open methods', async () => {
   const user = await createUser()
   await app.run(() => manager().setMethod(user, 'app'))

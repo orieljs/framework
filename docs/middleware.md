@@ -99,12 +99,6 @@ export class EnsureTokenIsValid implements Middleware {
 > your app runs, so Oriel builds middleware with no constructor arguments, and `inject()` reads what they need from
 > the container instead.
 
-A global middleware is resolved from the container on each request. To build yours once, bind it as a singleton in a
-service provider's `register()`, `this.app.singleton(EnsureTokenIsValid)`: then one instance handles every request,
-including requests running at the same time, so it must keep nothing per request on itself, and a field it fills with
-`inject()` must hold something every request shares, such as the config. Oriel's own global middleware are built once
-this way.
-
 ## Registering middleware
 
 ### Global middleware
@@ -362,9 +356,7 @@ user.
 
 > [!NOTE]
 > Laravel calls `terminate()` on a fresh instance unless you register the middleware as a singleton. Oriel calls it
-> on the instance that handled the request, so `handle()` can leave it what it needs in a field, unless you bound the
-> middleware as a singleton: then one instance serves every request, and what `terminate()` needs goes with the
-> request instead.
+> on the instance that handled the request, so `handle()` can leave it what it needs in a field.
 
 ## Precognitive requests
 

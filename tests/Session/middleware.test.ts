@@ -5,6 +5,7 @@ import {
   ConfigRepository,
   CookieJar as CookieJarToken,
   Encrypter as EncrypterToken,
+  ExceptionHandler,
   HttpRequest,
   Session,
   type Next,
@@ -173,6 +174,20 @@ describe('StartSession', () => {
     await send(app, StartSession)
     expect(collected).toBe(300)
   })
+})
+
+test("a clean-up that fails (a deadlock between two processes cleaning at once) is reported, and the page is still sent", async () => {
+  const app = makeApp({ driver: 'custom', lottery: [1, 1], lifetime: 5 })
+  const reported: unknown[] = []
+  app.instance(ExceptionHandler, { report: async (error: unknown) => void reported.push(error), render: async () => new Response('error', { status: 500 }) } as never)
+  const handler = new ArraySessionHandler(5)
+  handler.gc = async () => {
+    throw new Error('deadlock detected')
+  }
+  app.make(SessionManager).extend('custom', () => handler)
+  const { response } = await send(app, StartSession)
+  expect([response.status, await response.text()]).toEqual([200, 'ok'])
+  expect(reported.map((error) => (error as Error).message)).toEqual(['deadlock detected'])
 })
 
 describe('VerifyCsrfToken', () => {

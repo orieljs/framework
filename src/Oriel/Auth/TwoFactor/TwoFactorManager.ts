@@ -251,6 +251,11 @@ export class TwoFactorManager {
     return this.regenerateRecoveryCodes(user)
   }
 
+  /** The user's recovery codes as they are, `[]` when they have none: never makes them (for a page that only shows them). */
+  async storedRecoveryCodes(user: TwoFactorUser): Promise<string[]> {
+    return this.#store().recoveryCodes(user)
+  }
+
   /** New recovery codes; the old ones stop working. */
   async regenerateRecoveryCodes(user: TwoFactorUser): Promise<string[]> {
     const codes = generateRecoveryCodes(this.#config().recovery_codes)

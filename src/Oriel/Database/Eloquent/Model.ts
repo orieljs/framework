@@ -30,7 +30,6 @@ import { getMorphAlias, rememberModelClass, resolveMorphClass, setModelBaseClass
 import { Relation } from './Relations/Relation'
 import type { GlobalScope, Scope, ScopeCallback } from './Scope'
 import { SoftDeletingScope } from './SoftDeletingScope'
-import { studlyName } from './studly'
 import type { AggregateSpecs, Aggregates, Column, EagerLoads, LoadedTree, LooseSpec, ModelBuilder, WithLoaded, ModelKey, RelationNames, RelationPath, RelationPathArg, RelationValue, Scopes, SearchAttributes, WhereArgs, WriteAttributes } from './types'
 
 type AnyFunction = (...args: unknown[]) => unknown
@@ -40,7 +39,23 @@ type AnyFunction = (...args: unknown[]) => unknown
  * `author` just before the call, so belongsTo() can name its relation after the method that calls it. Property keys
  * survive bundling and minification, where function names and stack frames don't.
  */
-const methodRead: { model: object | undefined; key: string | undefined } = { model: undefined, key: undefined }
+const methodRead: { model: object | undefined; key: string | undefined; fn: unknown } = { model: undefined, key: undefined, fn: undefined }
+
+/**
+ * Whether a method's code builds the relation: it calls belongsTo(), or the parent's method of its own name
+ * (`super.author()`, an override that narrows it). Only such a method names the relation it returns (once per function).
+ */
+const buildsRelation = new WeakMap<object, boolean>()
+function isRelationMethod(fn: unknown, key: string): boolean {
+  if (typeof fn !== 'function') return false
+  let builds = buildsRelation.get(fn)
+  if (builds === undefined) {
+    const code = Function.prototype.toString.call(fn)
+    builds = /\.belongsTo\s*[(<]/.test(code) || code.includes(`super.${key}(`)
+    buildsRelation.set(fn, builds)
+  }
+  return builds
+}
 
 /**
  * Every model instance is a Proxy. Real members (fields, methods, getters, config such as `fillable`) are read and
@@ -54,6 +69,7 @@ const handler: ProxyHandler<Model> = {
       if (typeof key === 'string' && typeof value === 'function' && !(key in Model.prototype)) {
         methodRead.model = receiver
         methodRead.key = key
+        methodRead.fn = value
         if (relationGuard.enabled && !Object.hasOwn(target, key)) return guardedMethod(target.constructor as typeof Model, key, value as AnyFunction)
       }
       return value
@@ -213,8 +229,6 @@ export class Model implements ModelInstance {
   protected relations: Record<string, unknown> = {}
   /** Decoded json/array/object/collection values, so in-place changes are seen by save(). */
   protected castCache = new Map<string, { raw: unknown; value: unknown }>()
-  /** During one attribute read, getCasts() as it was at the read's start: built once for hasCast() and castAttribute(). */
-  protected castsOfRead: Record<string, CastDefinition> | undefined = undefined
   /** Attributes with the hashed cast that were assigned a value since the last save; save() hashes them. */
   protected pendingHashes = new Set<string>()
 
@@ -798,19 +812,8 @@ export class Model implements ModelInstance {
   /** An attribute through its accessor or cast; undefined when the model doesn't have it. */
   getAttribute<T = unknown>(key: string): T {
     if (!key) return undefined as T
-    // A read inside an accessor uses the outer read's casts.
-    if (this.castsOfRead !== undefined) return this.readAttribute(key) as T
-    this.castsOfRead = this.getCasts()
-    try {
-      return this.readAttribute(key) as T
-    } finally {
-      this.castsOfRead = undefined
-    }
-  }
-
-  private readAttribute(key: string): unknown {
-    if (Object.hasOwn(this.attributes, key) || this.hasGetMutator(key) || this.hasCast(key)) return this.getAttributeValue(key)
-    return undefined
+    if (Object.hasOwn(this.attributes, key) || this.hasGetMutator(key) || this.hasCast(key)) return this.getAttributeValue(key) as T
+    return undefined as T
   }
 
   /** The attribute's value after its accessor (get<Name>Attribute) or cast. */
@@ -863,12 +866,11 @@ export class Model implements ModelInstance {
   /** Adds casts to this instance only (Laravel's mergeCasts()); withCasts() on a query does it for each result. */
   mergeCasts(casts: Readonly<Record<string, CastDefinition>>): this {
     this.casts = { ...this.casts, ...casts }
-    this.castsOfRead = undefined
     return this
   }
 
   hasCast(key: string, types?: string[]): boolean {
-    const cast = (this.castsOfRead ?? this.getCasts())[key]
+    const cast = this.getCasts()[key]
     if (cast === undefined) return false
     return types === undefined || (typeof cast === 'string' && types.includes(cast))
   }
@@ -962,7 +964,7 @@ export class Model implements ModelInstance {
    * when their raw stored strings are equal right after load/save.
    */
   protected castAttribute(key: string, value: unknown, useCache = true): unknown {
-    const cast = (this.castsOfRead ?? this.getCasts())[key]
+    const cast = this.getCasts()[key]
     if (cast === undefined) return value
     if (useCache && isJsonCast(cast) && value !== null && value !== undefined) {
       const cached = this.castCache.get(key)
@@ -991,7 +993,7 @@ export class Model implements ModelInstance {
   }
 
   private mutatorFor(kind: 'get' | 'set', key: string): AnyFunction | undefined {
-    return methodOf(this, `${kind}${studlyName(key)}Attribute`)
+    return methodOf(this, `${kind}${Str.studly(key)}Attribute`)
   }
 
   // ---------------------------------------------------------------- keys, table and naming
@@ -1495,9 +1497,11 @@ export class Model implements ModelInstance {
    * else the class in camelCase)
    */
   belongsTo<C extends typeof Model>(related: C, foreignKey?: string, ownerKey?: string, relation?: string): BelongsTo<InstanceType<C>, this> & Scopes<C> {
-    const calledFrom = methodRead.model === this ? methodRead.key : undefined
+    // The method read just before, when it is the relation method calling this one (not one read earlier and done).
+    const calledFrom = methodRead.model === this && methodRead.key !== undefined && isRelationMethod(methodRead.fn, methodRead.key) ? methodRead.key : undefined
     methodRead.model = undefined
     methodRead.key = undefined
+    methodRead.fn = undefined
     const instance = this.newRelatedInstance(related)
     const belongsTo = new BelongsTo(instance, this, foreignKey ?? instance.getForeignKey(), ownerKey ?? instance.getKeyName(), relation ?? calledFrom)
     return belongsTo as BelongsTo<InstanceType<C>, this> & Scopes<C>
