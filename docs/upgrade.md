@@ -25,6 +25,21 @@ node oriel migrate
 An app made before 0.1.0-alpha.15 has `^` ranges, which take a later release by themselves the next time the
 dependencies are installed without a lockfile. Pinning its packages as above stops that.
 
+## 0.1.0-beta.2
+
+- **A new app gets vite 8.4.1 and vitest 5.1.2, and one made from the Angular kit `@angular/build` 21.2.32**: the
+  versions earlier releases pinned (vite 8.3.1, vitest 5.0.1, and `@angular/build` 21.2.26 with its own vite 7.3.6)
+  have advisories for the development server and the test runner; a production install has none. In an app made from
+  an earlier release, raise them:
+
+  ```sh
+  npm install --save-exact --save-dev vite@8.4.1 vitest@5.1.2
+  ```
+
+  An app made from the Angular kit adds `@angular/build@21.2.32` to the same command. With pnpm, its
+  `"@angular/build>vitest"` peer rule (in `pnpm-workspace.yaml`, or under `pnpm` in `package.json`) names the old
+  vitest: make it `5.1.2`.
+
 ## 0.1.0-beta.1
 
 - **A query's `update()` sends a string written to a date column as given**, as before beta.0: the database reads it
