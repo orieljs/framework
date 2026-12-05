@@ -1,6 +1,6 @@
 {
   "name": "@orieljs/http",
-  "version": "0.1.0-beta.0",
+  "version": "0.1.0-beta.1",
   "description": "Oriel's HTTP layer: the request, responses, redirects, the middleware kernel, error pages, and the Node and Bun server.",
   "type": "module",
   "license": "Apache-2.0",

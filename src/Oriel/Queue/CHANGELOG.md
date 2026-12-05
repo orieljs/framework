@@ -1,5 +1,13 @@
 # @orieljs/queue
 
+## 0.1.0-beta.1
+
+### Patch Changes
+
+- @orieljs/container@0.1.0-beta.1
+  - @orieljs/contracts@0.1.0-beta.1
+  - @orieljs/support@0.1.0-beta.1
+
 ## 0.1.0-beta.0
 
 ### Patch Changes

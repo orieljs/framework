@@ -1,6 +1,6 @@
 {
   "name": "@orieljs/session",
-  "version": "0.1.0-beta.0",
+  "version": "0.1.0-beta.1",
   "description": "Sessions for Oriel, as Laravel's: data kept between requests, flash data for the next request, and CSRF protection.",
   "type": "module",
   "license": "Apache-2.0",

@@ -1,5 +1,12 @@
 # @orieljs/filesystem
 
+## 0.1.0-beta.1
+
+### Patch Changes
+
+- @orieljs/contracts@0.1.0-beta.1
+  - @orieljs/support@0.1.0-beta.1
+
 ## 0.1.0-beta.0
 
 ### Patch Changes
