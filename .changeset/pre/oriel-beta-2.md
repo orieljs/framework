@@ -2,7 +2,11 @@
 "@orieljs/framework": patch
 ---
 
-A new app gets vite 8.4.1 and vitest 5.1.2, and one made from the Angular kit `@angular/build` 21.2.32: the versions beta.1 pinned have advisories for the development server and the test runner. Nothing else changes.
+A new app gets vite 8.4.1 and vitest 5.1.2, and one made from the Angular kit `@angular/build` 21.2.32: the versions beta.1 pinned have advisories for the development server and the test runner. And on MySQL, the database cache store no longer fails when many requests count one new key at once.
+
+**Fixed**
+
+- On MySQL, the `database` cache store's `increment()`, which the rate limiter and two-factor's attempt counts use, no longer throws a deadlock when many requests count a new key at once: its transaction runs again up to five times instead of once.
 
 **Changed**
 

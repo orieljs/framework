@@ -139,6 +139,34 @@ describe('increment/decrement', () => {
       spy.mockRestore()
     }
   })
+
+  test('a MySQL deadlock on a new key, three times running, still counts: the transaction runs again', async () => {
+    // On MySQL, two lockForUpdate() reads of a missing key take gap locks, and their inserts can deadlock; InnoDB rolls
+    // one back. With many writers at once the rerun can meet another one, so one retry is not enough.
+    const deadlock = () => Object.assign(new Error('Deadlock found when trying to get lock; try restarting transaction'), { code: 'ER_LOCK_DEADLOCK', errno: 1213 })
+    const original = FakeQueryBuilder.prototype.insert
+    let failures = 3
+    const spy = vi.spyOn(FakeQueryBuilder.prototype, 'insert').mockImplementation(async function (this: FakeQueryBuilder, ...args) {
+      if (failures-- > 0) throw deadlock()
+      return original.apply(this, args)
+    })
+    try {
+      expect(await store.increment('deadlocked', 2)).toBe(2)
+      expect(await store.get('deadlocked')).toBe(2)
+    } finally {
+      spy.mockRestore()
+    }
+  })
+
+  test('increment() gives up after five reruns and throws the last error', async () => {
+    const spy = vi.spyOn(FakeQueryBuilder.prototype, 'insert').mockRejectedValue(new Error('still failing'))
+    try {
+      await expect(store.increment('stuck', 1)).rejects.toThrow('still failing')
+      expect(spy).toHaveBeenCalledTimes(6)
+    } finally {
+      spy.mockRestore()
+    }
+  })
 })
 
 describe('forget/flush/many', () => {

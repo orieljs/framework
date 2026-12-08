@@ -114,11 +114,12 @@ export class DatabaseStore implements Store {
         return this.increment(key, by, attempt, busySince)
       }
       // Another writer's increment()/put() inserted this key between our lockForUpdate read (which saw no row)
-      // and our own insert. Unlike add(), we can't just leave the other
-      // writer's value alone — Store.ts requires increment() to apply `by` on top of whatever is there — so
-      // retry the whole transaction once, this time reading the row the other writer just created. A second
-      // failure propagates: something other than a benign insert race is going on.
-      if (attempt > 0) throw error
+      // and our own insert, or, on MySQL, both reads took gap locks on the missing key and InnoDB rolled our
+      // insert back as a deadlock. Unlike add(), we can't just leave the other writer's value alone — Store.ts
+      // requires increment() to apply `by` on top of whatever is there — so the whole transaction runs again,
+      // this time reading the row the other writer created. Many writers at once can meet again on a rerun, so
+      // up to five reruns; after that the error propagates: something other than an insert race is going on.
+      if (attempt >= 5) throw error
       return this.increment(key, by, attempt + 1, busySince)
     }
   }
