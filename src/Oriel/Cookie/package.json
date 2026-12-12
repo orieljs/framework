@@ -1,6 +1,6 @@
 {
   "name": "@orieljs/cookie",
-  "version": "0.1.0-beta.2",
+  "version": "0.1.0-beta.3",
   "description": "Cookies for Oriel, as Laravel's Illuminate\\Cookie: the cookie jar, queued cookies and cookie encryption.",
   "type": "module",
   "license": "Apache-2.0",

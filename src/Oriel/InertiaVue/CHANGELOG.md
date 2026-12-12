@@ -1,5 +1,11 @@
 # @orieljs/inertia-vue
 
+## 0.1.0-beta.3
+
+### Patch Changes
+
+- @orieljs/inertia-client@0.1.0-beta.3
+
 ## 0.1.0-beta.2
 
 ### Patch Changes
