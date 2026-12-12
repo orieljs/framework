@@ -1,10 +1,7 @@
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { View } from '@orieljs/contracts'
 import { Factory, FileViewFinder, InvalidViewError, TsxView, ViewNotFoundError, ViewRenderError } from '@orieljs/view'
-import { describe, expect, test } from 'vitest'
-import { runEntry } from '../Console/support/runtime'
+import { describe, expect, test, vi } from 'vitest'
 
 const fixtures = join(import.meta.dirname, 'fixtures')
 const root = join(fixtures, 'views')
@@ -144,17 +141,16 @@ describe('Factory', () => {
     for (let i = 0; i < 2; i++) await expect(views.make('broken').render()).rejects.toThrow(InvalidViewError)
   })
 
-  // In a process of its own: the test runner's module loader remembers an import that failed, Node's doesn't. Bun's does
-  // (1.4.2, with a plain import() too), so there the process has to restart.
-  test.skipIf(process.versions.bun !== undefined)('a view that failed to load is tried again: once the file it imports is there, it renders', async () => {
-    const dir = mkdtempSync(join(tmpdir(), 'oriel-views-'))
-    try {
-      const run = await runEntry(join(fixtures, 'retry.ts'), [dir])
-      expect(run.stderr + run.stdout).toBe('failed, then here\n')
-    } finally {
-      rmSync(dir, { recursive: true, force: true })
-    }
-  }, 60_000)
+  test('a view whose import failed is imported again on the next render, and once it loads only once', async () => {
+    const views = factory()
+    // Whether importing the same file again can succeed is the runtime's to say (Node 24 looks again; Node 22 and Bun
+    // remember the failure), so the first failure is made here.
+    const imports = vi.spyOn(views as unknown as { import(path: string, name: string): Promise<unknown> }, 'import')
+    imports.mockRejectedValueOnce(new Error('Cannot find module'))
+    await expect(views.make('welcome', { name: 'A' }).render()).rejects.toThrow('Cannot find module')
+    for (let i = 0; i < 2; i++) expect(await views.make('welcome', { name: 'A' }).render()).toBe('<h1>Welcome, A</h1>')
+    expect(imports).toHaveBeenCalledTimes(2)
+  })
 
   test('a file without a default-export component is an InvalidViewError', async () => {
     await expect(factory().make('broken').render()).rejects.toThrow(InvalidViewError)

@@ -69,8 +69,8 @@ export class Factory implements ViewFactory, ViewEnvironment {
   /**
    * The view file's default-export component, imported once per path: Node's module cache would give the same module
    * back, but resolving the import again on every render costs (its loader hooks run each time). A failed load isn't
-   * kept, so the next render imports it again: Node then finds a file that was missing (Bun remembers that it was), and a file
-   * that did load, such as one with no default export, stays as loaded.
+   * kept, so the next render imports it again. Node 24 then finds a file that was missing; Node 22 and Bun remember
+   * that it was, until the process restarts.
    */
   load(path: string, name: string): Promise<Component> {
     let loading = this.components.get(path)

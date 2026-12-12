@@ -103,6 +103,13 @@ async function pids(url: string, requests = 20): Promise<Set<number>> {
   return seen
 }
 
+/** Both workers' process ids, once both answer: serve announces itself when the first listens. */
+async function bothWorkers(url: string): Promise<Set<number>> {
+  let seen = new Set<number>()
+  await vi.waitFor(async () => expect((seen = await pids(url, 10)).size).toBe(2), { timeout: 30_000, interval: 250 })
+  return seen
+}
+
 /** `count` requests to `path` at once; their statuses. */
 async function together(url: string, path: string, count = 200): Promise<number[]> {
   return Promise.all(Array.from({ length: count }, () => fetch(`${url}${path}`).then(async (response) => (await response.arrayBuffer(), response.status))))
@@ -112,14 +119,13 @@ describe.skipIf(isBun)('serve --workers (node:cluster)', { timeout: 120_000 }, (
   test('--workers=2 answers from two processes, neither the primary', async () => {
     const url = await start()
     expect(output).toContain(`Server running on [${url}] with 2 workers.`)
-    const seen = await pids(url)
-    expect(seen.size).toBe(2)
+    const seen = await bothWorkers(url)
     expect(seen.has(primary!.pid!)).toBe(false)
   })
 
   test('a worker that dies is replaced, and every request meanwhile is answered', async () => {
     const url = await start()
-    const before = await pids(url)
+    const before = await bothWorkers(url)
     const dead = JSON.parse((await once(`${url}/exit`)).body) as { pid: number }
     // From the moment it's gone (a request it held as it crashed is lost with it, as with any crash).
     await vi.waitFor(() => expect(() => process.kill(dead.pid, 0)).toThrow(), { timeout: 5000, interval: 10 })
@@ -134,8 +140,7 @@ describe.skipIf(isBun)('serve --workers (node:cluster)', { timeout: 120_000 }, (
     }
     expect(statuses.every((status) => status === 200)).toBe(true)
     expect(after.has(dead.pid)).toBe(false)
-    await vi.waitFor(async () => expect((await pids(url, 10)).size).toBe(2), { timeout: 15_000, interval: 250 })
-    const now = await pids(url, 10)
+    const now = await bothWorkers(url)
     expect([...now].filter((pid) => !before.has(pid))).toHaveLength(1)
   })
 
@@ -149,7 +154,7 @@ describe.skipIf(isBun)('serve --workers (node:cluster)', { timeout: 120_000 }, (
 
   test('SIGTERM lets a request in flight finish, then every process exits 0', async () => {
     const url = await start()
-    const workers = await pids(url)
+    const workers = await bothWorkers(url)
     const slow = once(`${url}/slow`)
     await sleep(300)
     process.kill(primary!.pid!, 'SIGTERM')
@@ -160,6 +165,7 @@ describe.skipIf(isBun)('serve --workers (node:cluster)', { timeout: 120_000 }, (
 
   test('two workers counting in one file cache store lose no increment', async () => {
     const url = await start()
+    await bothWorkers(url)
     await once(`${url}/reset`)
     expect(new Set(await together(url, '/count'))).toEqual(new Set([200]))
     expect(JSON.parse((await once(`${url}/hits`)).body)).toEqual({ hits: 200 })
@@ -167,12 +173,14 @@ describe.skipIf(isBun)('serve --workers (node:cluster)', { timeout: 120_000 }, (
 
   test('two workers writing sessions to one SQLite file answer no "database is locked"', async () => {
     const url = await start()
+    await bothWorkers(url)
     expect(new Set(await together(url, '/session'))).toEqual(new Set([200]))
     expect(output).not.toContain('database is locked')
   })
 
   test('two workers counting in one database cache store on a SQLite file lose no increment and throw nothing', async () => {
     const url = await start({ CACHE_STORE: 'database' })
+    await bothWorkers(url)
     await once(`${url}/reset`)
     expect(new Set(await together(url, '/count'))).toEqual(new Set([200]))
     expect(JSON.parse((await once(`${url}/hits`)).body)).toEqual({ hits: 200 })
