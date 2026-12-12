@@ -13,6 +13,8 @@ export const env = (ctx) => ({
   APP_DEBUG: 'false',
   LOG_LEVEL: 'error',
   ...(ctx.db === 'pg' ? { DB_CONNECTION: 'pgsql', DB_URL: ctx.pgUrl } : { DB_CONNECTION: 'sqlite' }),
+  // --session=cookie: the session in an encrypted cookie, as FastAPI and Next.js keep theirs.
+  ...(ctx.session === 'cookie' ? { SESSION_DRIVER: 'cookie' } : {}),
 })
 
 export default {

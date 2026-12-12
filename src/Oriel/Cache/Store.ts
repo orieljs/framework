@@ -16,6 +16,8 @@ export interface Store {
   /** A missing key behaves as if it held 0: increment creates it at `by`, stored forever. An existing TTL is preserved. */
   increment(key: string, by: number): Promise<number>
   decrement(key: string, by: number): Promise<number>
+  /** The expiry set to `seconds` (positive, finite) from now, the value untouched; false when missing or expired. */
+  touch(key: string, seconds: number): Promise<boolean>
   forget(key: string): Promise<boolean>
   flush(): Promise<boolean>
 }

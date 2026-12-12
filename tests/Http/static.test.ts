@@ -1,3 +1,4 @@
+import type { HttpResponse } from '@orieljs/contracts'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -5,7 +6,7 @@ import { ConfigRepository, ExceptionHandler, HttpKernel, Router } from '@orieljs
 import { Container } from '@orieljs/container'
 import { Repository } from '@orieljs/config'
 import { Application } from '@orieljs/foundation'
-import { ErrorHandler, Kernel, extensionFromMime, mimeFromExtension, serve, servePublicFile, type RunningServer } from '@orieljs/http'
+import { ErrorHandler, Kernel, extensionFromMime, mimeFromExtension, serve, servePublicFile, webSource, type RunningServer } from '@orieljs/http'
 import { PipelineServiceProvider } from '@orieljs/pipeline'
 import { BaseRouter } from '@orieljs/routing'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
@@ -91,44 +92,54 @@ describe('servePublicFile()', () => {
 describe('publicFiles(): one server\'s public folder', () => {
   afterEach(() => vi.useRealTimers())
   const files = (live: boolean) => publicFiles(join(base, 'public'), { live: () => live })
-  const status = async (served: Promise<Response | undefined>) => (await served)?.status
+  const status = async (served: Promise<HttpResponse | Response | undefined>) => (await served)?.status
+
+  test('a name written oddly still finds its file, live or not: percent-encoded, a dot segment, a query', async () => {
+    for (const live of [true, false]) {
+      const serving = files(live)
+      for (const path of ['/%72obots.txt', '/./robots.txt', '/robots.txt?v=2', '/.well-known/../robots.txt']) {
+        expect(await status(serving.serve(webSource(new Request(`http://localhost${path}`)))), `${path} (live: ${live})`).toBe(200)
+      }
+      expect(await serving.serve(webSource(new Request('http://localhost/plaintext')))).toBeUndefined()
+    }
+  })
 
   test('refuses what servePublicFile() refuses, live or not', async () => {
     for (const live of [true, false]) {
       const serving = files(live)
       for (const path of ['/index.ts', '/.env', '/.git/config', '/../secret.txt', '/notes.txt.', '/missing.txt', '/build', '/']) {
-        expect(await serving.serve(new Request(`http://localhost${path}`)), `${path} (live: ${live})`).toBeUndefined()
+        expect(await serving.serve(webSource(new Request(`http://localhost${path}`))), `${path} (live: ${live})`).toBeUndefined()
       }
-      expect(await serving.serve(new Request('http://localhost/robots.txt', { method: 'POST' }))).toBeUndefined()
-      expect(await status(serving.serve(new Request('http://localhost/robots.txt')))).toBe(200)
-      expect(await status(serving.serve(new Request('http://localhost/.well-known/security.txt')))).toBe(200)
+      expect(await serving.serve(webSource(new Request('http://localhost/robots.txt', { method: 'POST' })))).toBeUndefined()
+      expect(await status(serving.serve(webSource(new Request('http://localhost/robots.txt'))))).toBe(200)
+      expect(await status(serving.serve(webSource(new Request('http://localhost/.well-known/security.txt'))))).toBe(200)
     }
   })
 
   test('in local, a file added after start is served at once, and a removed one goes to the app', async () => {
     const serving = files(true)
-    expect(await serving.serve(new Request('http://localhost/added.txt'))).toBeUndefined()
+    expect(await serving.serve(webSource(new Request('http://localhost/added.txt')))).toBeUndefined()
     writeFileSync(join(base, 'public', 'added.txt'), 'new')
-    expect(await status(serving.serve(new Request('http://localhost/added.txt')))).toBe(200)
+    expect(await status(serving.serve(webSource(new Request('http://localhost/added.txt'))))).toBe(200)
     rmSync(join(base, 'public', 'added.txt'))
-    expect(await serving.serve(new Request('http://localhost/added.txt'))).toBeUndefined()
+    expect(await serving.serve(webSource(new Request('http://localhost/added.txt')))).toBeUndefined()
   })
 
   test('in production, a file added under public/storage after start is served at once', async () => {
     mkdirSync(join(base, 'public', 'storage'))
     const serving = files(false)
-    expect(await serving.serve(new Request('http://localhost/storage/avatar.png'))).toBeUndefined()
+    expect(await serving.serve(webSource(new Request('http://localhost/storage/avatar.png')))).toBeUndefined()
     writeFileSync(join(base, 'public', 'storage', 'avatar.png'), 'png')
-    expect(await status(serving.serve(new Request('http://localhost/storage/avatar.png')))).toBe(200)
+    expect(await status(serving.serve(webSource(new Request('http://localhost/storage/avatar.png'))))).toBe(200)
   })
 
   test('in production, a new file at the top of public is served within a second', async () => {
     vi.useFakeTimers({ toFake: ['Date'] })
     const serving = files(false)
-    expect(await serving.serve(new Request('http://localhost/fresh.txt'))).toBeUndefined()
+    expect(await serving.serve(webSource(new Request('http://localhost/fresh.txt')))).toBeUndefined()
     writeFileSync(join(base, 'public', 'fresh.txt'), 'fresh')
     vi.setSystemTime(Date.now() + 1001)
-    expect(await status(serving.serve(new Request('http://localhost/fresh.txt')))).toBe(200)
+    expect(await status(serving.serve(webSource(new Request('http://localhost/fresh.txt'))))).toBe(200)
   })
 })
 

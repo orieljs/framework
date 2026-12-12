@@ -93,7 +93,7 @@ export function checkNotFound(status, body) {
   return undefined
 }
 
-const sameCase = (a, b) => a.db === b.db && a.route === b.route && a.visitor === b.visitor
+const sameCase = (a, b) => a.db === b.db && a.route === b.route && a.visitor === b.visitor && a.session === b.session
 
 /** Oriel's numbers against each target the design names for that database, route and kind of visitor. */
 export function targets(results) {
@@ -113,6 +113,7 @@ export function targets(results) {
         db: kase.db,
         route: kase.route,
         visitor: kase.visitor,
+        ...(kase.session ? { session: kase.session } : {}),
         target,
         oriel,
         theirs: Math.round(other.run.rps),
@@ -134,7 +135,8 @@ export function targets(results) {
   return rows
 }
 
-const cell = (value) => (value === undefined ? '' : String(value))
+/** The visitor column: the kind of visitor, and the session store when it isn't the default. */
+const visitorCell = (r) => [r.visitor, r.session && `${r.session} session`].filter(Boolean).join(', ')
 
 /** The baseline's markdown: every result, then every target row. */
 export function table(results, rows) {
@@ -143,14 +145,14 @@ export function table(results, rows) {
     '| --- | --- | --- | --- | --- | --- | --- | --- |',
     ...results.map(
       (r) =>
-        `| ${r.db} | ${r.route} | ${cell(r.visitor)} | ${r.stack} | ${r.processes} | ${Math.round(r.run.rps)} | ${r.run.p50.toFixed(1)} | ${r.run.p99.toFixed(1)} |`,
+        `| ${r.db} | ${r.route} | ${visitorCell(r)} | ${r.stack} | ${r.processes} | ${Math.round(r.run.rps)} | ${r.run.p50.toFixed(1)} | ${r.run.p99.toFixed(1)} |`,
     ),
     '',
     '| Database | Route | Visitor | Target | Oriel | Theirs | Needed | Met |',
     '| --- | --- | --- | --- | --- | --- | --- | --- |',
     ...rows.map(
       (r) =>
-        `| ${r.db} | ${r.route} | ${cell(r.visitor)} | ${r.target} | ${r.oriel}${r.oneProcessOnly ? ' (one process)' : ''} | ${r.theirs} | ${r.needed} | ${r.met ? 'yes' : 'no'} |`,
+        `| ${r.db} | ${r.route} | ${visitorCell(r)} | ${r.target} | ${r.oriel}${r.oneProcessOnly ? ' (one process)' : ''} | ${r.theirs} | ${r.needed} | ${r.met ? 'yes' : 'no'} |`,
     ),
   ]
   return `${lines.join('\n')}\n`

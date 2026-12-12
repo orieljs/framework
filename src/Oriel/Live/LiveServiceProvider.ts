@@ -1,6 +1,6 @@
 import { ConfigRepository, ConsoleKernel, HttpRequest, LiveManager, PaginationState, Router } from '@orieljs/contracts'
 import { inject } from '@orieljs/container'
-import { ServiceProvider } from '@orieljs/support'
+import { HttpResponse, ServiceProvider } from '@orieljs/support'
 import { registerLiveCommands } from './commands'
 import { isComponentClass } from './Component'
 import { LiveComponentManager } from './LiveComponentManager'
@@ -44,7 +44,7 @@ export class LiveServiceProvider extends ServiceProvider {
         .middleware('web')
         .name('live.update')
       router
-        .get(SESSION_URI, () => new Response(null, { status: 204, headers: { 'Cache-Control': 'no-store' } }))
+        .get(SESSION_URI, () => new HttpResponse(null, { status: 204, headers: { 'Cache-Control': 'no-store' } }))
         .middleware('web')
         .name('live.session')
       // WithFileUploads: the signed upload URL _startUpload() hands out, and the temporaryUrl() previews.

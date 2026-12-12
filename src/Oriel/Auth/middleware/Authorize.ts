@@ -1,4 +1,4 @@
-import { Gate, type HttpRequest, type Middleware, type Next } from '@orieljs/contracts'
+import { Gate, type HttpRequest, type Middleware, type Next, type HttpResponse } from '@orieljs/contracts'
 import { inject } from '@orieljs/container'
 
 /**
@@ -9,7 +9,7 @@ import { inject } from '@orieljs/container'
 export class Authorize implements Middleware {
   readonly #gate = inject(Gate)
 
-  async handle(request: HttpRequest, next: Next, ability?: string, ...models: string[]): Promise<Response> {
+  async handle(request: HttpRequest, next: Next, ability?: string, ...models: string[]): Promise<HttpResponse | Response> {
     if (ability === undefined || ability === '') throw new Error('The can middleware needs an ability: can:update,post.')
     const args = models.map((model) => {
       const quoted = /^['"](.*)['"]$/.exec(model.trim())

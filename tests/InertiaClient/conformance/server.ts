@@ -1,3 +1,4 @@
+import type { HttpResponse } from '@orieljs/contracts'
 import { join } from 'node:path'
 import { Application, serve, type RunningServer } from '@orieljs/framework'
 import { Router, type HttpRequest, type Middleware, type Next } from '@orieljs/framework/contracts'
@@ -19,7 +20,7 @@ const recorded: RecordedRequest[] = []
 
 /** Global middleware that records every request (after the rest of the stack answered). */
 class RecordRequests implements Middleware {
-  async handle(request: HttpRequest, next: Next): Promise<Response> {
+  async handle(request: HttpRequest, next: Next): Promise<HttpResponse | Response> {
     const response = await next(request)
     recorded.push({
       method: request.method(),

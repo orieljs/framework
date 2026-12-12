@@ -1,3 +1,4 @@
+import type { HttpResponse } from '@orieljs/contracts'
 import { createHash } from 'node:crypto'
 import { HttpRequest } from '@orieljs/contracts'
 import { Container } from '@orieljs/container'
@@ -20,7 +21,7 @@ async function cachedApp() {
   return { app, router }
 }
 
-function send(app: Container, router: BaseRouter, method: string, path: string, headers: Record<string, string> = {}): Promise<Response> {
+function send(app: Container, router: BaseRouter, method: string, path: string, headers: Record<string, string> = {}): Promise<HttpResponse | Response> {
   const scope = app.createScope()
   const request = fakeRequest(method, `http://localhost${path}`, headers)
   scope.instance(HttpRequest, request)

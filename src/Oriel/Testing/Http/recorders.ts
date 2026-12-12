@@ -1,4 +1,4 @@
-import type { AuthFactory, Authenticatable, ExceptionHandler, View, ViewFactory } from '@orieljs/contracts'
+import type { AuthFactory, Authenticatable, ExceptionHandler, View, ViewFactory, HttpResponse } from '@orieljs/contracts'
 
 /** Forwards every property to `target`, with methods bound to it; `overrides` replace single members. */
 function forward<T extends object>(target: T, overrides: Partial<Record<PropertyKey, unknown>>, before?: () => void): T {
@@ -29,7 +29,7 @@ export function recordingViewFactory(factory: ViewFactory, views: View[]): ViewF
  */
 export function recordingExceptionHandler(handler: ExceptionHandler, record: (error: unknown) => void): ExceptionHandler {
   return forward(handler, {
-    async render(request: unknown, error: unknown): Promise<Response> {
+    async render(request: unknown, error: unknown): Promise<HttpResponse> {
       record(error)
       return handler.render(request, error)
     },

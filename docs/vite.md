@@ -399,10 +399,10 @@ and send the same nonce in your policy:
 
 ```ts title="app/Http/Middleware/AddContentSecurityPolicyHeaders.ts"
 import { vite } from '@orieljs/framework'
-import type { HttpRequest, Middleware, Next } from '@orieljs/framework/contracts'
+import type { HttpRequest, HttpResponse, Middleware, Next } from '@orieljs/framework/contracts'
 
 export class AddContentSecurityPolicyHeaders implements Middleware {
-  async handle(request: HttpRequest, next: Next): Promise<Response> {
+  async handle(request: HttpRequest, next: Next): Promise<HttpResponse | Response> {
     const nonce = vite().useCspNonce()
 
     const response = await next(request)

@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
 import { CACHE_HEADERS, type CacheHeadersRecord, type HttpRequest, type Middleware, type Next } from '@orieljs/contracts'
+import { HttpResponse, ResponseHeaders } from '@orieljs/support'
 
 /** The Cache-Control directives `cache.headers` takes, written with `_` as Laravel's are. */
 const DIRECTIVES = new Set([
@@ -25,8 +26,8 @@ const DIRECTIVES = new Set([
  * middleware wrote is recorded on the request, and the kernel then takes it back.
  */
 export class SetCacheHeaders implements Middleware {
-  async handle(request: HttpRequest, next: Next, ...parameters: string[]): Promise<Response> {
-    const response = await next(request)
+  async handle(request: HttpRequest, next: Next, ...parameters: string[]): Promise<HttpResponse> {
+    const response = HttpResponse.from(await next(request))
     const method = request.method()
     if (method !== 'GET' && method !== 'HEAD') return response
     if (response.headers.has('set-cookie') || /\bno-store\b/i.test(response.headers.get('cache-control') ?? '')) return response
@@ -36,7 +37,7 @@ export class SetCacheHeaders implements Middleware {
       .split(';')
       .map((option) => option.trim())
       .filter((option) => option !== '')
-    const headers = new Headers(response.headers)
+    const headers = new ResponseHeaders(response.headers)
     const directives: string[] = []
     let etag = false
     for (const option of options) {
@@ -59,7 +60,7 @@ export class SetCacheHeaders implements Middleware {
       record.cacheControl = { written, replaced }
       holder[CACHE_HEADERS] = record
     }
-    if (!etag) return new Response(response.body, { status: response.status, statusText: response.statusText, headers })
+    if (!etag) return new HttpResponse(response.content, { status: response.status, statusText: response.statusText, headers })
 
     const body = new Uint8Array(await response.arrayBuffer())
     const tag = `"${createHash('md5').update(body).digest('hex')}"`
@@ -67,13 +68,13 @@ export class SetCacheHeaders implements Middleware {
     record.etag = tag
     holder[CACHE_HEADERS] = record
     if (matches(request.header('if-none-match'), tag)) {
-      record.full = { status: response.status, statusText: response.statusText, headers: new Headers(response.headers), body }
-      const notModified = new Headers({ etag: tag })
+      record.full = { status: response.status, statusText: response.statusText, headers: new ResponseHeaders(response.headers), body }
+      const notModified = new ResponseHeaders({ etag: tag })
       const cacheControl = headers.get('cache-control')
       if (cacheControl !== null) notModified.set('cache-control', cacheControl)
-      return new Response(null, { status: 304, headers: notModified })
+      return new HttpResponse(null, { status: 304, headers: notModified })
     }
-    return new Response(body, { status: response.status, statusText: response.statusText, headers })
+    return new HttpResponse(body, { status: response.status, statusText: response.statusText, headers })
   }
 }
 

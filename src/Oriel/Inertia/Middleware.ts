@@ -13,6 +13,7 @@ import {
   type Session,
 } from '@orieljs/contracts'
 import { inject } from '@orieljs/container'
+import { HttpResponse } from '@orieljs/support'
 import { isInertiaRequest, isPrefetch, isRedirect, optionalSession, rebuild } from './context'
 import { Header } from './headers'
 import { AlwaysProp, OnceProp } from './props/props'
@@ -68,7 +69,7 @@ export class InertiaMiddleware implements Middleware {
     return undefined
   }
 
-  async handle(request: HttpRequest, next: Next): Promise<Response> {
+  async handle(request: HttpRequest, next: Next): Promise<HttpResponse> {
     const inertia = this.container.make(InertiaFactory) as ResponseFactory
     inertia.version(() => this.version(request))
     inertia.share(await this.share(request))
@@ -92,12 +93,12 @@ export class InertiaMiddleware implements Middleware {
 
     if (session !== undefined && this.shouldStoreCurrentUrl(request, response)) session.setPreviousUrl(request.fullUrl())
     if (request.method() === 'GET' && request.header(Header.VERSION, '') !== (await inertia.getVersion())) {
-      response = await this.onVersionChange(request, response)
+      response = HttpResponse.from(await this.onVersionChange(request, response))
     }
-    if (isEmpty(response)) response = await this.onEmptyResponse(request, response)
+    if (isEmpty(response)) response = HttpResponse.from(await this.onEmptyResponse(request, response))
     if (response.status === 302 && ['PUT', 'PATCH', 'DELETE'].includes(request.method())) response = rebuild(response, { status: 303 })
     if (redirect && (response.headers.get('Location') ?? '').includes('#') && !isPrefetch(request)) {
-      response = await this.onRedirectWithFragment(request, response)
+      response = HttpResponse.from(await this.onRedirectWithFragment(request, response))
     }
     return response
   }
@@ -124,7 +125,7 @@ export class InertiaMiddleware implements Middleware {
   }
 
   /** inertia.store_previous_url: Inertia GET visits (not prefetches or same-page partial reloads) become previous(). */
-  shouldStoreCurrentUrl(request: HttpRequest, _response: Response): boolean {
+  shouldStoreCurrentUrl(request: HttpRequest, _response: HttpResponse): boolean {
     const config = this.container.bound(ConfigRepository) ? this.container.make(ConfigRepository) : undefined
     if (config?.get<boolean>('inertia.store_previous_url', false) !== true) return false
     if (request.method() !== 'GET' || !request.ajax() || isPrefetch(request)) return false
@@ -132,15 +133,15 @@ export class InertiaMiddleware implements Middleware {
     return partial === undefined || partial === ''
   }
 
-  async onEmptyResponse(request: HttpRequest, _response: Response): Promise<Response> {
+  async onEmptyResponse(request: HttpRequest, _response: HttpResponse): Promise<HttpResponse | Response> {
     return this.container.make(Redirector).back().toResponse(request)
   }
 
-  async onRedirectWithFragment(_request: HttpRequest, response: Response): Promise<Response> {
-    return new Response(null, { status: 409, headers: { [Header.REDIRECT]: response.headers.get('Location') ?? '' } })
+  async onRedirectWithFragment(_request: HttpRequest, response: HttpResponse): Promise<HttpResponse | Response> {
+    return new HttpResponse(null, { status: 409, headers: { [Header.REDIRECT]: response.headers.get('Location') ?? '' } })
   }
 
-  async onVersionChange(request: HttpRequest, _response: Response): Promise<Response> {
+  async onVersionChange(request: HttpRequest, _response: HttpResponse): Promise<HttpResponse | Response> {
     optionalSession()?.reflash()
     const inertia = this.container.make(InertiaFactory)
     const response = inertia.location(request.fullUrl())
@@ -155,9 +156,9 @@ export class InertiaMiddleware implements Middleware {
 }
 
 /** An empty 200 (Laravel), or a 204 (what Oriel's router returns when an action returns nothing). */
-function isEmpty(response: Response): boolean {
+function isEmpty(response: HttpResponse): boolean {
   if (response.status === 204) return true
-  return response.status === 200 && (response.body === null || response.headers.get('content-length') === '0')
+  return response.status === 200 && (response.content === null || response.headers.get('content-length') === '0')
 }
 
 function md5(value: string | Buffer): string {

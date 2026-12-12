@@ -1,4 +1,4 @@
-import { AuthFactory, ConfigRepository, type HttpRequest, type Middleware, type Next } from '@orieljs/contracts'
+import { AuthFactory, ConfigRepository, type HttpRequest, type Middleware, type Next, type HttpResponse } from '@orieljs/contracts'
 import { inject } from '@orieljs/container'
 import { AuthenticationError } from '../errors'
 import { guestRedirect } from './redirects'
@@ -11,7 +11,7 @@ export class Authenticate implements Middleware {
   protected readonly auth = inject(AuthFactory)
   protected readonly config = inject(ConfigRepository)
 
-  async handle(request: HttpRequest, next: Next, ...guards: string[]): Promise<Response> {
+  async handle(request: HttpRequest, next: Next, ...guards: string[]): Promise<HttpResponse | Response> {
     await this.authenticate(request, guards)
     return next(request)
   }

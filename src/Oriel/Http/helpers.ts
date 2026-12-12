@@ -5,6 +5,7 @@ import {
   UrlGenerator,
   type BodyInit,
   type HeadersInit,
+  type HttpResponse,
   type RedirectResponse,
   type RouteArguments,
   type RouteName,
@@ -24,10 +25,10 @@ export function request(key?: string, defaultValue?: unknown): unknown {
   return key === undefined ? current : current.input(key, defaultValue)
 }
 
-/** response() → the ResponseFactory; response(content, status, headers) → a Response. */
+/** response() → the ResponseFactory; response(content, status, headers) → an HttpResponse. */
 export function response(): ResponseFactory
-export function response(content: BodyInit | null, status?: number, headers?: HeadersInit): Response
-export function response(content?: BodyInit | null, status?: number, headers?: HeadersInit): ResponseFactory | Response {
+export function response(content: BodyInit | null, status?: number, headers?: HeadersInit): HttpResponse
+export function response(content?: BodyInit | null, status?: number, headers?: HeadersInit): ResponseFactory | HttpResponse {
   const factory = inject(ResponseFactory)
   return content === undefined ? factory : factory.make(content, status, headers)
 }
@@ -68,15 +69,15 @@ export function route<N extends RouteName>(name: N, ...args: RouteArguments<N>):
 }
 
 /** abort(404), abort(403, 'Nope', headers), or abort(response) to send a ready response. */
-export function abort(status: number | Response, message = '', headers: Record<string, string> = {}): never {
-  if (status instanceof Response) throw new HttpResponseException(status)
+export function abort(status: number | Response | HttpResponse, message = '', headers: Record<string, string> = {}): never {
+  if (typeof status !== 'number') throw new HttpResponseException(status)
   throw new HttpException(status, message, headers)
 }
 
-export function abortIf(condition: unknown, status: number | Response, message = '', headers: Record<string, string> = {}): void {
+export function abortIf(condition: unknown, status: number | Response | HttpResponse, message = '', headers: Record<string, string> = {}): void {
   if (condition) abort(status, message, headers)
 }
 
-export function abortUnless(condition: unknown, status: number | Response, message = '', headers: Record<string, string> = {}): void {
+export function abortUnless(condition: unknown, status: number | Response | HttpResponse, message = '', headers: Record<string, string> = {}): void {
   if (!condition) abort(status, message, headers)
 }

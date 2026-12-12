@@ -1,3 +1,4 @@
+import type { RequestSource } from '@orieljs/contracts'
 import { fromEntries, IncomingRequest, isBlank, parseBracketKey, sanitize, transformLeaves } from '@orieljs/http'
 import { describe, expect, test } from 'vitest'
 
@@ -226,5 +227,89 @@ describe('URLs, headers and cookies', () => {
     expect(r.cookie('b')).toBe('hello world')
     r.setCookies({ a: 'decrypted' })
     expect([r.cookie('a'), r.cookie('b')]).toEqual(['decrypted', undefined])
+  })
+})
+
+describe('a request from a source', () => {
+  /** A source that isn't a web Request: what Node's server hands the kernel. */
+  function nodeLike(method: string, target: string, headers: Record<string, string>, body?: string, web?: () => Request) {
+    const lower = Object.fromEntries(Object.entries(headers).map(([name, value]) => [name.toLowerCase(), value]))
+    const calls = { web: 0 }
+    const source: RequestSource = {
+      scheme: 'http',
+      method,
+      target,
+      host: lower.host ?? 'localhost',
+      header: (name) => lower[name.toLowerCase()] ?? null,
+      headers: () => Object.entries(lower),
+      body: () => (body === undefined ? null : new Response(body).body),
+      signal: () => new AbortController().signal,
+      clientAddress: () => '10.0.0.1',
+      toWeb: () => {
+        calls.web++
+        if (web === undefined) throw new Error('toWeb() was called')
+        return web()
+      },
+    }
+    return { source, calls }
+  }
+
+  test('it reads the method, path, query, headers, cookies, address and a JSON body without a web Request', async () => {
+    const { source, calls } = nodeLike('POST', '/posts/1?draft=yes', { Host: 'example.test', 'Content-Type': 'application/json', Cookie: 'theme=dark', 'X-A': '1' }, '{"title":"Hi"}')
+    const request = await new IncomingRequest(source).load()
+    expect(request.method()).toBe('POST')
+    expect(request.path()).toBe('posts/1')
+    expect(request.fullUrl()).toBe('http://example.test/posts/1?draft=yes')
+    expect(request.query('draft')).toBe('yes')
+    expect(request.header('x-a')).toBe('1')
+    expect(request.cookie('theme')).toBe('dark')
+    expect(request.ip()).toBe('10.0.0.1')
+    expect(request.input('title')).toBe('Hi')
+    expect(request.source).toBe(source)
+    expect(calls.web).toBe(0)
+  })
+
+  test('a target such as //evil.com/x stays on the request\'s own host', () => {
+    const { source } = nodeLike('GET', '//evil.com/x', { Host: 'example.test' })
+    expect(new IncomingRequest(source).fullUrl()).toBe('http://example.test//evil.com/x')
+  })
+
+  test('raw is made once, the first time it is read', () => {
+    const { source, calls } = nodeLike('GET', '/', {}, undefined, () => new Request('http://localhost/'))
+    const request = new IncomingRequest(source)
+    expect(calls.web).toBe(0)
+    expect(request.raw).toBe(request.raw)
+    expect(calls.web).toBe(1)
+  })
+
+  test('raw after load() read the body gives the same bytes on every source, and aborts with the request', async () => {
+    const neverEnds = () =>
+      new Request('http://localhost/api', { method: 'POST', body: new ReadableStream({ pull: () => new Promise(() => undefined) }), duplex: 'half' } as RequestInit)
+    const { source } = nodeLike('POST', '/api', { 'Content-Type': 'application/json' }, '{"a":1}', neverEnds)
+    const fromNode = await new IncomingRequest(source).load()
+    const client = new AbortController()
+    const fromWeb = await make('/api', { method: 'POST', body: '{"a":1}', headers: { 'content-type': 'application/json' }, signal: client.signal })
+    for (const request of [fromNode, fromWeb]) {
+      const outcome = await Promise.race([request.raw.text(), new Promise((resolve) => setTimeout(() => resolve('hung'), 1000))])
+      expect(outcome).toBe('{"a":1}')
+    }
+    expect(fromWeb.raw.signal.aborted).toBe(false)
+    client.abort()
+    expect(fromWeb.raw.signal.aborted).toBe(true)
+  })
+
+  test("load() leaves a body it doesn't parse unread, so raw is the one reader", async () => {
+    for (const type of ['application/octet-stream', 'text/plain', 'application/xml', '']) {
+      let reads = 0
+      const { source } = nodeLike('POST', '/hook', type === '' ? {} : { 'Content-Type': type }, 'payload', () => new Request('http://localhost/hook', { method: 'POST', body: 'payload' }))
+      const body = source.body
+      source.body = () => {
+        reads++
+        return body()
+      }
+      const request = await new IncomingRequest(source).load()
+      expect(reads).toBe(0)
+      expect(await request.raw.text()).toBe('payload')
+    }
   })
 })

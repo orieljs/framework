@@ -134,6 +134,13 @@ export class DatabaseStore implements Store {
     return this.increment(key, -by)
   }
 
+  /** One UPDATE of an unexpired row's expiration, so the value isn't read or written. */
+  async touch(key: string, seconds: number): Promise<boolean> {
+    const time = now()
+    const updated = await this.connection.table(this.table).where('key', this.k(key)).where('expiration', '>', time).update({ expiration: time + Math.ceil(seconds) })
+    return updated > 0
+  }
+
   async forget(key: string): Promise<boolean> {
     const deleted = await this.connection.table(this.table).where('key', this.k(key)).delete()
     return deleted > 0

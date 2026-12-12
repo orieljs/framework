@@ -104,6 +104,11 @@ abstract class RedisPrimitives {
     return (await this.redis()).incrby(key, by)
   }
 
+  /** PEXPIRE: 1 when the key exists (its value untouched), 0 when it doesn't. */
+  protected async rawTouch(key: string, ms: number): Promise<boolean> {
+    return (await (await this.redis()).pexpire(key, Math.max(1, Math.round(ms)))) === 1
+  }
+
   protected async rawForget(key: string): Promise<boolean> {
     return (await (await this.redis()).del(key)) > 0
   }
@@ -158,6 +163,10 @@ export class RedisStore extends RedisPrimitives implements Store {
 
   decrement(key: string, by: number): Promise<number> {
     return this.rawIncrement(this.k(key), -by)
+  }
+
+  touch(key: string, seconds: number): Promise<boolean> {
+    return this.rawTouch(this.k(key), seconds * 1000)
   }
 
   forget(key: string): Promise<boolean> {
@@ -247,6 +256,10 @@ export class RedisTaggedStore extends RedisPrimitives implements Store {
 
   async decrement(key: string, by: number): Promise<number> {
     return this.rawIncrement(await this.k(key), -by)
+  }
+
+  async touch(key: string, seconds: number): Promise<boolean> {
+    return this.rawTouch(await this.k(key), seconds * 1000)
   }
 
   async forget(key: string): Promise<boolean> {

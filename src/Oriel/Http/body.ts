@@ -21,15 +21,18 @@ export function exceedsJsonDepth(text: string, maxDepth: number): boolean {
   return false
 }
 
-/** Reads a request body into memory, refusing more than `limit` bytes (413), like PHP's post_max_size. */
-export async function readBody(raw: Request, limit: number | null): Promise<Uint8Array> {
-  if (raw.body === null) return new Uint8Array(0)
-  const declared = Number(raw.headers.get('content-length') ?? NaN)
+/**
+ * Reads a request body into memory, refusing more than `limit` bytes (413), like PHP's post_max_size. `declaredLength`
+ * is the Content-Length header, refused before reading when it's over the limit.
+ */
+export async function readBody(body: ReadableStream<Uint8Array> | null, declaredLength: string | null, limit: number | null): Promise<Uint8Array> {
+  if (body === null) return new Uint8Array(0)
+  const declared = Number(declaredLength ?? NaN)
   if (limit !== null && Number.isFinite(declared) && declared > limit) {
-    await raw.body.cancel()
+    await body.cancel()
     throw new HttpException(413, 'Content Too Large')
   }
-  const reader = raw.body.getReader()
+  const reader = body.getReader()
   const chunks: Uint8Array[] = []
   let size = 0
   for (;;) {

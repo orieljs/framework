@@ -49,6 +49,11 @@ export class Repository implements CacheRepository {
     return this.store.add(key, value, ttlSeconds)
   }
 
+  async touch(key: string, ttlSeconds: number): Promise<boolean> {
+    if (ttlSeconds <= 0) return this.store.forget(key)
+    return this.store.touch(key, ttlSeconds)
+  }
+
   increment(key: string, by = 1): Promise<number> {
     return this.store.increment(key, by)
   }

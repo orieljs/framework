@@ -1,3 +1,4 @@
+import { HttpResponse } from '@orieljs/support'
 import { AuthFactory, Encrypter, ExceptionHandler, HttpRequest, Session, UrlGenerator, ViewFactory, type Application, type View } from '@orieljs/contracts'
 import { currentContainer } from '@orieljs/container'
 import { encryptCookie } from '@orieljs/testing'
@@ -35,7 +36,7 @@ class AppTest extends KernelTest {
     app.instance(ExceptionHandler, {
       report: async () => {},
       shouldReport: () => true,
-      render: async (_request: unknown, error: unknown) => new Response(`handled: ${(error as Error).message}`, { status: 500 }),
+      render: async (_request: unknown, error: unknown) => new HttpResponse(`handled: ${(error as Error).message}`, { status: 500 }),
     })
     app.instance(UrlGenerator, {
       to: (path: string) => `http://oriel.test/${path.replace(/^\//, '')}`,
@@ -50,7 +51,7 @@ class AppTest extends KernelTest {
     })
     const scope = () => currentContainer()!
     // StartSession-like wrapper: every route runs with a started session that is saved afterwards.
-    const withSession = (handler: (session: Session) => Response | Promise<Response>) => async () => {
+    const withSession = (handler: (session: Session) => Response | Promise<HttpResponse | Response>) => async () => {
       const session = scope().make(Session)
       await session.start()
       const response = await handler(session)

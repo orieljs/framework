@@ -11,13 +11,18 @@ Not packed, not run in CI: it needs PHP, Python and a quiet machine, and its num
 | `GET /page` | an HTML page through the web middleware, counting `visits` in the session |
 | `GET /rows` | rows 1–20 of `items` as an HTML list, through the web middleware |
 
-`/plaintext`, `/json` and `/db` run without sessions or cookies. `/page` is measured for a returning visitor (the
-cookies of one request sent with every request) and for a new one (no cookie).
+`/plaintext`, `/json` and `/db` run without sessions or cookies. `/page` is measured for returning visitors (64 of
+them by default, `--visitors=<n>`: each one's first request gives its cookies, and the requests take the visitors in
+turn, so no one session is shared by every connection) and for a new one (no cookie).
+
+Sessions are in the database for Oriel and Laravel, as their installers set them; `--session=cookie` runs both on
+their cookie session driver instead, as FastAPI and Next.js keep theirs, and marks those results `cookie session`.
 
 | Stack | Setup |
 | --- | --- |
 | Oriel | the skeleton (`scripts/kit.mjs base`) against this repository's packs; `node --import tsx public/index.ts`, production |
 | Oriel, every core (`--stacks=oriel-workers`) | the same app, `node oriel serve --workers=auto` (`BENCH_ORIEL_WORKERS` sets another count); its results count as Oriel's on all processes |
+| Oriel on Bun (`--stacks=oriel-bun`) | the same app, `bun public/index.ts`, one process; its results carry `runtime: 'bun'` |
 | Laravel | `composer create-project laravel/laravel`; nginx and PHP-FPM (32 static workers), OPcache, `php artisan optimize`, production |
 | FastAPI | uvicorn with 16 workers, Jinja2, Starlette's session middleware, SQLAlchemy on asyncpg |
 | Next.js | `create-next-app`; `next build` and `next start`, `pg`, the session in an `iron-session` cookie |

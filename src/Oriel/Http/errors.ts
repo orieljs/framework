@@ -1,4 +1,4 @@
-import type { OrielError } from '@orieljs/contracts'
+import type { HttpResponse, OrielError } from '@orieljs/contracts'
 
 /** Symfony's HttpException: abort(404), abort(403, 'Nope'). An empty message renders as the status text. */
 export class HttpException extends Error implements OrielError {
@@ -13,12 +13,12 @@ export class HttpException extends Error implements OrielError {
   }
 }
 
-/** Carries a ready Response out of deep code: abort(response). The handler returns it as is. */
+/** Carries a ready response (Oriel's or a web one) out of deep code: abort(response). The handler returns it as is. */
 export class HttpResponseException extends Error implements OrielError {
   readonly kind = 'Http' as const
   override readonly name = 'HttpResponseException'
   readonly status: number
-  constructor(readonly response: Response) {
+  constructor(readonly response: Response | HttpResponse) {
     super(`HTTP response exception (${response.status}).`)
     this.status = response.status
   }

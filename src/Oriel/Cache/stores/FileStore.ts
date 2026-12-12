@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { readlinkSync } from 'node:fs'
-import { link, mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
+import { type FileHandle, link, mkdir, open, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { hostname } from 'node:os'
 import { dirname, join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
@@ -86,7 +86,12 @@ export class FileStore implements Store {
   }
 
   private encode(value: unknown, expiresAt: number): string {
-    return `${String(expiresAt).padStart(13, '0')}${serialize(roundTrip(value))}`
+    return `${this.header(expiresAt)}${serialize(roundTrip(value))}`
+  }
+
+  /** An entry's first 13 characters: when it expires, in whole milliseconds. */
+  private header(expiresAt: number): string {
+    return String(Math.min(Math.ceil(expiresAt), FOREVER)).padStart(13, '0')
   }
 
   /** Undefined for a missing or corrupt file; the payload (possibly expired) otherwise. */
@@ -308,6 +313,33 @@ export class FileStore implements Store {
 
   decrement(key: string, by: number): Promise<number> {
     return this.increment(key, -by)
+  }
+
+  /**
+   * Writes the new expiry over the old one in the entry's own file and never the value, so a put() or a forget() at the
+   * same moment stands: it replaced or removed the file, and the expiry goes to the one that is gone. Under the key's
+   * mutex, as increment() is, so a count being rewritten doesn't bring the old expiry back.
+   */
+  async touch(key: string, seconds: number): Promise<boolean> {
+    const path = this.path(key)
+    return this.#oneAtATime(path, key, async () => {
+      let file: FileHandle
+      try {
+        file = await open(path, 'r+')
+      } catch (error) {
+        if (errorCode(error) === 'ENOENT') return false
+        throw error
+      }
+      try {
+        const { buffer, bytesRead } = await file.read(Buffer.alloc(13), 0, 13, 0)
+        const header = buffer.toString('latin1', 0, bytesRead)
+        if (!/^\d{13}$/.test(header) || Number(header) <= now()) return false
+        await file.write(this.header(now() + seconds * 1000), 0)
+        return true
+      } finally {
+        await file.close()
+      }
+    })
   }
 
   async forget(key: string): Promise<boolean> {

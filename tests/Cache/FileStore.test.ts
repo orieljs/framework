@@ -4,7 +4,7 @@ import { mkdir, mkdtemp, readdir, readFile, rename, rm, stat, utimes, writeFile 
 import { hostname, tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { FileStore } from '@orieljs/cache'
-import { afterEach, beforeEach, describe, expect, test } from 'vitest'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { runEntry } from '../Console/support/runtime'
 
 let dir: string
@@ -253,5 +253,76 @@ describe('many', () => {
   test('returns only present, unexpired keys', async () => {
     await store.put('a', 1, 60)
     expect(await store.many(['a', 'b'])).toEqual({ a: 1 })
+  })
+})
+
+describe('touch', () => {
+  afterEach(() => void vi.useRealTimers())
+
+  test('touch() sets the expiry of a present key and keeps its value', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    await store.put('k', 'v', 10)
+    expect(await store.touch('k', 60)).toBe(true)
+    vi.advanceTimersByTime(30_000)
+    expect(await store.get('k')).toBe('v')
+    expect(await store.touch('k', 5)).toBe(true)
+    vi.advanceTimersByTime(6_000)
+    expect(await store.get('k')).toBeUndefined()
+  })
+
+  test('touch() on a missing or expired key is false and creates nothing', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    expect(await store.touch('missing', 60)).toBe(false)
+    expect(await store.get('missing')).toBeUndefined()
+    await store.put('gone', 'v', 1)
+    vi.advanceTimersByTime(2_000)
+    expect(await store.touch('gone', 60)).toBe(false)
+    expect(await store.get('gone')).toBeUndefined()
+  })
+
+  // The second call starts 0 to 99 turns of the event loop into touch(), so it lands in every part of it.
+  const turns = async (count: number) => {
+    for (let i = 0; i < count; i++) await new Promise((resolve) => setImmediate(resolve))
+  }
+
+  test('a put() made while touch() runs is never undone by it', async () => {
+    const lost: number[] = []
+    for (let round = 0; round < 300; round++) {
+      await store.put('k', 'old', 60)
+      const touching = store.touch('k', 120)
+      await turns(round % 100)
+      await store.put('k', 'new', 60)
+      await touching
+      if ((await store.get('k')) !== 'new') lost.push(round)
+    }
+    expect(lost).toEqual([])
+  })
+
+  test('a key forgotten while touch() runs stays forgotten', async () => {
+    const back: number[] = []
+    for (let round = 0; round < 300; round++) {
+      await store.put('k', 'old', 60)
+      const touching = store.touch('k', 120)
+      await turns(round % 100)
+      await store.forget('k')
+      await touching
+      if ((await store.get('k')) !== undefined) back.push(round)
+    }
+    expect(back).toEqual([])
+  })
+
+  test('increments made while touch() runs all count, and the new expiry stays', async () => {
+    await store.put('hits', 0, 5)
+    await Promise.all([...Array.from({ length: 10 }, () => store.increment('hits', 1)), store.touch('hits', 60), ...Array.from({ length: 10 }, () => store.increment('hits', 1))])
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.advanceTimersByTime(30_000)
+    expect(await store.get('hits')).toBe(20)
+  })
+
+  test('a ttl that is not whole milliseconds keeps the value readable', async () => {
+    await store.put('k', 'v', 1.23456)
+    expect(await store.get('k')).toBe('v')
+    expect(await store.touch('k', 60.00049)).toBe(true)
+    expect(await store.get('k')).toBe('v')
   })
 })

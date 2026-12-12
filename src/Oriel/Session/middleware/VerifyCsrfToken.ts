@@ -6,6 +6,7 @@ import {
   Session,
   type HttpRequest,
   type Middleware,
+  type HttpResponse,
   type Next,
 } from '@orieljs/contracts'
 import { inject } from '@orieljs/container'
@@ -30,7 +31,7 @@ export class VerifyCsrfToken implements Middleware {
   readonly #container = inject(Container)
   readonly #config = inject(ConfigRepository)
 
-  async handle(request: HttpRequest, next: Next): Promise<Response> {
+  async handle(request: HttpRequest, next: Next): Promise<HttpResponse> {
     if (this.isReading(request) || this.runningUnitTests() || this.inExceptArray(request) || this.tokensMatch(request)) {
       const response = await next(request)
       return this.addHttpCookie ? this.addCookieToResponse(response, request) : response
@@ -77,7 +78,7 @@ export class VerifyCsrfToken implements Middleware {
     }
   }
 
-  protected addCookieToResponse(response: Response, request: HttpRequest): Response {
+  protected addCookieToResponse(response: HttpResponse, request: HttpRequest): HttpResponse {
     const token = this.#container.make(Session).token()
     // No token (e.g. invalidate() without regenerateToken()): skip rather than queue a literal "undefined" value.
     if (!token) return response

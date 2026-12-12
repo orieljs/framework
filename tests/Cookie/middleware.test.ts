@@ -1,3 +1,4 @@
+import { HttpResponse } from '@orieljs/support'
 import { CookieJar as CookieJarToken, Encrypter as EncrypterToken, HttpRequest, type Next } from '@orieljs/contracts'
 import { Container } from '@orieljs/container'
 import { AddQueuedCookiesToResponse, CookieJar, CookieValuePrefix, EncryptCookies, parseSetCookie } from '@orieljs/cookie'
@@ -38,7 +39,7 @@ describe('EncryptCookies without APP_KEY', () => {
   test('a request with no cookies and a response that sets none needs no APP_KEY', async () => {
     const { scope, request } = withoutKey()
 
-    const response = await scope.run(() => new EncryptCookies().handle(request, async () => new Response('ok')))
+    const response = await scope.run(() => new EncryptCookies().handle(request, async () => new HttpResponse('ok')))
 
     expect(await response.text()).toBe('ok')
   })
@@ -50,7 +51,7 @@ describe('EncryptCookies without APP_KEY', () => {
     const response = await scope.run(() =>
       new EncryptCookies().handle(request, async (r) => {
         seen = r.cookie('_ga')
-        return new Response('ok')
+        return new HttpResponse('ok')
       }),
     )
 
@@ -66,7 +67,7 @@ describe('EncryptCookies without APP_KEY', () => {
     await scope.run(() =>
       new EncryptCookies().handle(request, async (r) => {
         seen = r.cookie('appearance')
-        return new Response('ok')
+        return new HttpResponse('ok')
       }),
     )
 
@@ -77,7 +78,7 @@ describe('EncryptCookies without APP_KEY', () => {
     const { scope, request } = withoutKey()
 
     const running = scope.run(() =>
-      new EncryptCookies().handle(request, async () => new Response('ok', { headers: { 'Set-Cookie': 'theme=dark; Path=/' } })),
+      new EncryptCookies().handle(request, async () => new HttpResponse('ok', { headers: { 'Set-Cookie': 'theme=dark; Path=/' } })),
     )
 
     await expect(running).rejects.toBeInstanceOf(MissingAppKeyError)
@@ -96,7 +97,7 @@ describe('EncryptCookies', () => {
     let seen: Record<string, string> = {}
     const next: Next = async (r) => {
       seen = { good: r.cookie('good') ?? '-', bad: r.cookie('bad') ?? '-', swapped: r.cookie('swapped') ?? '-', open: r.cookie('open') ?? '-' }
-      return new Response('ok')
+      return new HttpResponse('ok')
     }
     await scope.run(() => new Middleware().handle(request, next))
     expect(seen).toEqual({ good: 'yes', bad: '-', swapped: '-', open: 'raw' })
@@ -110,7 +111,7 @@ describe('EncryptCookies', () => {
       const headers = new Headers(response.headers)
       headers.append('Set-Cookie', 'theme=dark; Path=/; HttpOnly')
       headers.append('Set-Cookie', 'public=visible; Path=/')
-      return new Response(null, { status: 302, headers })
+      return new HttpResponse(null, { status: 302, headers })
     }
     const response = await scope.run(() => new EncryptCookies().handle(request, next))
     expect(response.status).toBe(302)
@@ -133,7 +134,7 @@ describe('EncryptCookies', () => {
           const headers = new Headers({ location: '/home' })
           headers.append('Set-Cookie', 'flash=hello; Path=/; HttpOnly; SameSite=Lax; Max-Age=600')
           headers.append('Set-Cookie', 'gone=; Path=/; SameSite=Lax; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT')
-          return new Response(null, { status: 302, headers })
+          return new HttpResponse(null, { status: 302, headers })
         }),
       ),
     )
@@ -157,7 +158,7 @@ describe('EncryptCookies', () => {
       new Middleware().handle(request, (r) =>
         new AddQueuedCookiesToResponse().handle(r, async () => {
           jar().queue(jar().make('queued', 'q', 10))
-          return new Response('ok', { headers: { 'Set-Cookie': 'direct=visible; Path=/; SameSite=Lax' } })
+          return new HttpResponse('ok', { headers: { 'Set-Cookie': 'direct=visible; Path=/; SameSite=Lax' } })
         }),
       ),
     )
@@ -167,7 +168,7 @@ describe('EncryptCookies', () => {
 
   test('a response without cookies is returned untouched', async () => {
     const { scope, request } = setup()
-    const response = new Response('x')
+    const response = new HttpResponse('x')
     expect(await scope.run(() => new EncryptCookies().handle(request, async () => response))).toBe(response)
   })
 })
@@ -187,7 +188,7 @@ describe('EncryptCookies across requests', () => {
       new EncryptCookies().handle(request, async (r) => {
         read = r.cookie('oriel_session')
         const value = write?.(read)
-        return new Response('ok', value === undefined ? {} : { headers: { 'Set-Cookie': `oriel_session=${value}; Path=/; HttpOnly; SameSite=Lax` } })
+        return new HttpResponse('ok', value === undefined ? {} : { headers: { 'Set-Cookie': `oriel_session=${value}; Path=/; HttpOnly; SameSite=Lax` } })
       }),
     )
     const header = response.headers.getSetCookie()[0]
@@ -216,7 +217,7 @@ describe('EncryptCookies across requests', () => {
       await scope.run(() =>
         new EncryptCookies().handle(request, async (r) => {
           other = r.cookie('other')
-          return new Response('ok')
+          return new HttpResponse('ok')
         }),
       )
       expect(other).toBeUndefined()
@@ -262,7 +263,7 @@ describe('AddQueuedCookiesToResponse', () => {
       new AddQueuedCookiesToResponse().handle(request, async () => {
         jar().queue(jar().make('a', '1', 10))
         jar().queue(jar().forget('b'))
-        return new Response('ok', { status: 201 })
+        return new HttpResponse('ok', { status: 201 })
       }),
     )
     expect(response.status).toBe(201)

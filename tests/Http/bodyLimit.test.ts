@@ -13,7 +13,7 @@ test('a declared length over the limit is rejected before reading', async () => 
   let pulled = 0
   const body = new ReadableStream({ pull(c) { pulled++; c.enqueue(new Uint8Array(10)); c.close() } }, { highWaterMark: 0 })
   const raw = new Request('http://x/', { method: 'POST', body, headers: { 'content-length': '100' }, duplex: 'half' } as RequestInit)
-  await expect(readBody(raw, 50)).rejects.toMatchObject({ status: 413 })
+  await expect(readBody(raw.body, raw.headers.get('content-length'), 50)).rejects.toMatchObject({ status: 413 })
   expect(pulled).toBe(0)
 })
 
@@ -21,18 +21,18 @@ test('a chunked body is cut off once it passes the limit', async () => {
   let chunks = 0
   const body = new ReadableStream({ pull(c) { chunks++; c.enqueue(new Uint8Array(20)); if (chunks === 100) c.close() } }, { highWaterMark: 0 })
   const raw = new Request('http://x/', { method: 'POST', body, duplex: 'half' } as RequestInit)
-  await expect(readBody(raw, 50)).rejects.toBeInstanceOf(HttpException)
+  await expect(readBody(raw.body, raw.headers.get('content-length'), 50)).rejects.toBeInstanceOf(HttpException)
   expect(chunks).toBeLessThan(10)
 })
 
 test('null means no limit', async () => {
   const raw = new Request('http://x/', { method: 'POST', body: 'x'.repeat(1000) })
-  expect((await readBody(raw, null)).byteLength).toBe(1000)
+  expect((await readBody(raw.body, raw.headers.get('content-length'), null)).byteLength).toBe(1000)
 })
 
 test('a body within the limit is returned whole', async () => {
   const raw = new Request('http://x/', { method: 'POST', body: 'hello' })
-  expect(new TextDecoder().decode(await readBody(raw, 5))).toBe('hello')
+  expect(new TextDecoder().decode(await readBody(raw.body, raw.headers.get('content-length'), 5))).toBe('hello')
 })
 
 async function setup(config: Record<string, unknown>) {

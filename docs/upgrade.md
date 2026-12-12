@@ -10,7 +10,7 @@ nothing in your app until you move to it. To move, set every `@orieljs/*` packag
 new version, exactly:
 
 ```sh
-npm install --save-exact @orieljs/framework@0.1.0-beta.2 @orieljs/vite@0.1.0-beta.2
+npm install --save-exact @orieljs/framework@0.1.0-beta.3 @orieljs/vite@0.1.0-beta.3
 ```
 
 List your kit's own packages in the same command: `@orieljs/inertia-client` and your framework's adapter
@@ -24,6 +24,62 @@ node oriel migrate
 
 An app made before 0.1.0-alpha.15 has `^` ranges, which take a later release by themselves the next time the
 dependencies are installed without a lockfile. Pinning its packages as above stops that.
+
+## 0.1.0-beta.3
+
+- **`next()` answers with an `HttpResponse`, Oriel's own response, not a web `Response`**: requests are now served on
+  Node's own objects, and a web `Response` is made only where one is asked for. An `HttpResponse` has every member of a
+  web `Response` (`status`, `headers` with web `Headers`' methods, `text()`, `json()`, `body` and the rest), so a
+  middleware typed to return `Promise<Response>` keeps type-checking, and a middleware or a route may still return a web
+  `Response`. `HttpResponse` (from `@orieljs/framework/contracts`) is the type to use from now on, as `make:middleware`
+  writes it:
+
+  ```ts nocheck
+  async handle(request: HttpRequest, next: Next): Promise<HttpResponse> {
+    return next(request)
+  }
+  ```
+
+- **`instanceof Response` on what `next()` returns is false**: use `instanceof HttpResponse` (`HttpResponse` from
+  `@orieljs/framework`), or `HttpResponse.isResponse()` for either kind; `response.toWeb()` makes a web `Response`
+  when a library needs one.
+- **A middleware's `terminate(request, response)` gets the `HttpResponse`.**
+- **A JSON resource's `withResponse(request, response)` gets the `HttpResponse`**: set headers on it as before.
+- **What else gives an `HttpResponse`**: `response()` and every `ResponseFactory` method, `redirect().toResponse()`,
+  `JsonResource.toResponse()`, `ExceptionHandler.render()` and `Router.dispatch()`. Each reads as a web `Response`, so
+  code typed with `Response` keeps type-checking; where a real web `Response` is needed (`instanceof Response`, or
+  handing it to a library or a host that takes one), call `.toWeb()` on it.
+- **A response is changed in place as it goes out** (cookies, the session, headers through `withHeaders()`), so make a
+  new one for each request: a response object kept in a variable and returned for a second request is refused with a
+  500, and the error is reported.
+- **An app's own Http kernel keeps working**: the Node server calls a kernel's `handleSource()`, and a kernel without
+  one (such as a copy of the old `ClosureKernel`, from the 0.1.0-alpha.16 guide) gets `handle()` with a web
+  `Request`, as before; a subclass of Oriel's `Kernel` that overrides `handle()` has its override run under the Node
+  server too. A new kernel implements `handleSource(source)` as well, to answer without a web `Request`.
+- **Header values and a response's `statusText` are checked when they're set**: one a server can't send (a character
+  past Latin-1, such as an unencoded `/tags/日本` in a redirect, or a control character) throws a `TypeError` there, as
+  a web `Headers` does, so it is reported as a 500 instead of cutting the connection.
+- **A text response with no `Content-Type` is `text/plain;charset=UTF-8`** on Node too, as it already was on Bun and in
+  tests.
+- **A custom cache store implements `touch(key, seconds)`**: the `CacheStore` type gains it (Laravel 13's
+  `Cache::touch()`: the key's expiry set anew, its value left alone, `false` when the key is missing), and the rate
+  limiter uses it to give a count that vanished mid-window the rest of that window. The `MapStore` in
+  [Adding custom cache drivers](cache.md#adding-custom-cache-drivers) shows one. A class of yours that implements
+  `CacheRepository` or `CacheManager` (a test's fake cache, for one) needs `touch(key, ttlSeconds)` too. Run your type
+  check to find them: the app starts without the method, and a rate limit throws a `TypeError` later, the first time a
+  count vanishes.
+- **A new app's Tailwind is 4.3.5, and the Solid kit's `solid-js` 1.9.20**: the versions earlier releases pinned
+  (4.3.3 and 1.9.16) allow packages that now have advisories (`source-map-js`, and `seroval` for Solid's server
+  rendering), and the fixed versions too. In an app made from an earlier release, `npm audit fix` updates the two
+  within those ranges; raise the pins as well if you like:
+
+  ```sh
+  npm install --save-exact --save-dev tailwindcss@4.3.5 @tailwindcss/vite@4.3.5
+  npm install --save-exact solid-js@1.9.20
+  ```
+
+- **`request.raw` after the body was parsed** (JSON, a form) is a web `Request` made with those bytes and the request's
+  signal on every runtime, so it can be read again; a body of another type is left unread for `request.raw` to stream.
 
 ## 0.1.0-beta.2
 

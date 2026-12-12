@@ -56,7 +56,7 @@ export async function serveBun(app: Application, options: ResolvedServeOptions):
     },
     error(error) {
       console.error(error)
-      return plainServerError()
+      return plainServerError().toWeb()
     },
   })
 

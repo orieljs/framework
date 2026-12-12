@@ -1,4 +1,4 @@
-import { Application, ConfigRepository, type HttpRequest, type Middleware, type Next } from '@orieljs/contracts'
+import { Application, ConfigRepository, type HttpRequest, type Middleware, type HttpResponse, type Next } from '@orieljs/contracts'
 import { currentContainer } from '@orieljs/container'
 import { HttpException } from '../errors'
 
@@ -19,7 +19,7 @@ const escape = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
  * tests, as Laravel's.
  */
 export class TrustHosts implements Middleware {
-  async handle(request: HttpRequest, next: Next): Promise<Response> {
+  async handle(request: HttpRequest, next: Next): Promise<HttpResponse> {
     const container = currentContainer()
     const app = container?.bound(Application) ? container.make(Application) : undefined
     if (app !== undefined && !app.environment('local') && !app.runningUnitTests()) {

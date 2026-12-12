@@ -1,5 +1,6 @@
 import { ConfigRepository, type HttpRequest, type Middleware, type Next } from '@orieljs/contracts'
 import { currentContainer } from '@orieljs/container'
+import { HttpResponse, type ResponseHeaders } from '@orieljs/support'
 
 /** config('cors'), as Laravel's config/cors.php. */
 export interface CorsConfig {
@@ -44,7 +45,7 @@ export const CORS_CONFIG_STUB = `export default {
  * Other paths are left alone.
  */
 export class HandleCors implements Middleware {
-  async handle(request: HttpRequest, next: Next): Promise<Response> {
+  async handle(request: HttpRequest, next: Next): Promise<HttpResponse> {
     const options = corsOptions()
     if (!options.paths.some((path) => matches(request, path))) return next(request)
 
@@ -52,7 +53,7 @@ export class HandleCors implements Middleware {
       const headers = new Headers()
       new Cors(options).preflightHeaders(request, headers)
       vary(headers, 'Access-Control-Request-Method')
-      return new Response(null, { status: 204, headers })
+      return new HttpResponse(null, { status: 204, headers })
     }
 
     return addCorsHeaders(request, await next(request), options)
@@ -64,7 +65,7 @@ export class HandleCors implements Middleware {
  * Access-Control-Request-Method` for an OPTIONS request); on any other path, the response as it is. The kernel also
  * uses it for an error raised while the request is read, before the global middleware run.
  */
-export function addCorsHeaders(request: HttpRequest, response: Response, options: CorsConfig = corsOptions()): Response {
+export function addCorsHeaders(request: HttpRequest, response: HttpResponse, options: CorsConfig = corsOptions()): HttpResponse {
   if (!options.paths.some((path) => matches(request, path))) return response
   const headers = new Headers()
   if (request.method() === 'OPTIONS') vary(headers, 'Access-Control-Request-Method')
@@ -158,26 +159,17 @@ class Cors {
 }
 
 /** Adds a name to Vary unless it's there. */
-function vary(headers: Headers, name: string): void {
+function vary(headers: Headers | ResponseHeaders, name: string): void {
   const current = headers.get('vary')
   if (current === null || current === '') headers.set('Vary', name)
   else if (!current.split(',').some((entry) => entry.trim().toLowerCase() === name.toLowerCase())) headers.set('Vary', `${current}, ${name}`)
 }
 
-/** Sets the CORS headers on the response (Vary appended to its own), on a copy when its headers are immutable. */
-function withHeaders(response: Response, cors: Headers): Response {
-  const apply = (target: Headers) => {
-    for (const [name, value] of cors) {
-      if (name === 'vary') for (const entry of value.split(',')) vary(target, entry.trim())
-      else target.set(name, value)
-    }
+/** Sets the CORS headers on the response (Vary appended to its own). */
+function withHeaders(response: HttpResponse, cors: Headers): HttpResponse {
+  for (const [name, value] of cors) {
+    if (name === 'vary') for (const entry of value.split(',')) vary(response.headers, entry.trim())
+    else response.headers.set(name, value)
   }
-  try {
-    apply(response.headers)
-    return response
-  } catch {
-    const copy = new Headers(response.headers)
-    apply(copy)
-    return new Response(response.body, { status: response.status, statusText: response.statusText, headers: copy })
-  }
+  return response
 }

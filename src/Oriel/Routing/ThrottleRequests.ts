@@ -1,20 +1,14 @@
 import { createHash } from 'node:crypto'
-import { RateLimiter, type HttpRequest, type Middleware, type Next, type RateLimit } from '@orieljs/contracts'
+import { RateLimiter, type HttpRequest, type HttpResponse, type Middleware, type Next, type RateLimit } from '@orieljs/contracts'
 import { inject } from '@orieljs/container'
 import { RoutingError, ThrottleRequestsError } from './errors'
 
 const sha1 = (value: string): string => createHash('sha1').update(value).digest('hex')
 
 /** Sets headers, copying the response first when its headers are immutable (Response.redirect()). */
-function withHeaders(response: Response, headers: Record<string, string>): Response {
-  try {
-    for (const [name, value] of Object.entries(headers)) response.headers.set(name, value)
-    return response
-  } catch {
-    const copy = new Headers(response.headers)
-    for (const [name, value] of Object.entries(headers)) copy.set(name, value)
-    return new Response(response.body, { status: response.status, statusText: response.statusText, headers: copy })
-  }
+function withHeaders(response: HttpResponse, headers: Record<string, string>): HttpResponse {
+  for (const [name, value] of Object.entries(headers)) response.headers.set(name, value)
+  return response
 }
 
 /**
@@ -24,7 +18,7 @@ function withHeaders(response: Response, headers: Record<string, string>): Respo
  * uses the limits `RateLimiter.for(name, …)` returns for the request instead.
  */
 export class ThrottleRequests implements Middleware {
-  async handle(request: HttpRequest, next: Next, ...parameters: string[]): Promise<Response> {
+  async handle(request: HttpRequest, next: Next, ...parameters: string[]): Promise<HttpResponse> {
     if (parameters.length === 1 && !/^\d+$/.test(parameters[0]!.trim())) return this.#named(request, next, parameters[0]!)
     const [maxAttempts = '60', decayMinutes = '1', prefix = ''] = parameters
     return this.#numbered(request, next, maxAttempts, decayMinutes, prefix)
@@ -35,7 +29,7 @@ export class ThrottleRequests implements Middleware {
    * limit that refuses leaves the earlier ones counted, as in Laravel. Each is counted before it is compared, so
    * requests at the same moment can't pass it together: a hit over the limit is taken back.
    */
-  async #named(request: HttpRequest, next: Next, name: string): Promise<Response> {
+  async #named(request: HttpRequest, next: Next, name: string): Promise<HttpResponse> {
     const limiter = inject(RateLimiter)
     const callback = limiter.limiter(name)
     if (callback === undefined) throw new RoutingError(`Rate limiter [${name}] is not defined.`)
@@ -70,7 +64,7 @@ export class ThrottleRequests implements Middleware {
     })
   }
 
-  async #numbered(request: HttpRequest, next: Next, maxAttempts: string, decayMinutes: string, prefix: string): Promise<Response> {
+  async #numbered(request: HttpRequest, next: Next, maxAttempts: string, decayMinutes: string, prefix: string): Promise<HttpResponse> {
     const max = Number(maxAttempts)
     const decay = Number(decayMinutes)
     if (maxAttempts.trim() === '' || !Number.isInteger(max) || max < 0 || decayMinutes.trim() === '' || !Number.isFinite(decay) || decay <= 0) {

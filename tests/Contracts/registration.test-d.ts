@@ -1,3 +1,4 @@
+import type { HttpResponse } from '@orieljs/contracts'
 import type {
   BatchRepository,
   ClosureCommand,
@@ -22,7 +23,7 @@ class Greet implements Command {
   handle() {}
 }
 class Authenticate implements Middleware {
-  async handle(_request: HttpRequest, next: (r: HttpRequest) => Promise<Response>) {
+  async handle(_request: HttpRequest, next: (r: HttpRequest) => Promise<HttpResponse | Response>) {
     return next(_request)
   }
 }
@@ -56,7 +57,7 @@ test('requests validate against rules and return typed data', () => {
 test('routers dispatch requests and expose the matched route', () => {
   const router = {} as Router
   expectTypeOf(router.dispatch).parameter(0).toEqualTypeOf<HttpRequest>()
-  expectTypeOf(router.dispatch).returns.resolves.toEqualTypeOf<Response>()
+  expectTypeOf(router.dispatch).returns.resolves.toEqualTypeOf<HttpResponse>()
   expectTypeOf(router.get('/orders/{id}', 'show')).toEqualTypeOf(router.get('/', () => 'ok'))
   expectTypeOf<CurrentRoute['parameters']>().toEqualTypeOf<Record<string, unknown>>()
 })

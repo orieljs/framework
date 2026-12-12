@@ -113,6 +113,33 @@ describe('targets', () => {
     ]
     expect(targets(fresh).map((r) => r.target)).toEqual(['laravel'])
   })
+
+  test('a cookie-session result is measured only against results of the same session', () => {
+    const page = (stack: string, rps: number, session?: 'cookie'): Result => ({
+      stack,
+      db: 'pg',
+      route: '/page',
+      visitor: 'returning',
+      ...(session ? { session } : {}),
+      processes: 'all',
+      run: run(rps),
+    })
+    const rows = targets([page('oriel', 1000), page('fastapi', 2000), page('oriel', 9000, 'cookie'), page('fastapi', 10000, 'cookie')])
+    const fastapi = rows.filter((r) => r.target === 'fastapi × 0.75')
+    expect(fastapi).toHaveLength(2)
+    expect(fastapi.find((r) => r.session === 'cookie')).toMatchObject({ oriel: 9000, needed: 7500, met: true })
+    expect(fastapi.find((r) => r.session === undefined)).toMatchObject({ oriel: 1000, needed: 1500, met: false })
+  })
+})
+
+test('table names the session of a cookie-session result', () => {
+  const results: Result[] = [
+    { stack: 'oriel', db: 'pg', route: '/page', visitor: 'returning', session: 'cookie', processes: 'one', run: run(900) },
+    { stack: 'laravel', db: 'pg', route: '/page', visitor: 'returning', session: 'cookie', processes: 'all', run: run(1000) },
+  ]
+  const markdown = table(results, targets(results))
+  expect(markdown).toContain('| pg | /page | returning, cookie session | oriel | one | 900 |')
+  expect(markdown).toContain('| pg | /page | returning, cookie session | laravel | 900 (one process) | 1000 | 1000 | no |')
 })
 
 test('table lists every result and every target row', () => {

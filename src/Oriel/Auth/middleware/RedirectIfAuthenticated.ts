@@ -1,4 +1,4 @@
-import { AuthFactory, ConfigRepository, Container, UrlGenerator, type HttpRequest, type Middleware, type Next } from '@orieljs/contracts'
+import { AuthFactory, ConfigRepository, Container, UrlGenerator, type HttpRequest, type Middleware, type Next, type HttpResponse } from '@orieljs/contracts'
 import { inject } from '@orieljs/container'
 import { redirectTo } from './redirect'
 
@@ -8,7 +8,7 @@ export class RedirectIfAuthenticated implements Middleware {
   protected readonly config = inject(ConfigRepository)
   readonly #container = inject(Container)
 
-  async handle(request: HttpRequest, next: Next, ...guards: string[]): Promise<Response> {
+  async handle(request: HttpRequest, next: Next, ...guards: string[]): Promise<HttpResponse | Response> {
     for (const guard of guards.length === 0 ? [undefined] : guards) {
       if (await this.auth.guard(guard).check()) return redirectTo(this.#container, request, this.redirectTo(request))
     }

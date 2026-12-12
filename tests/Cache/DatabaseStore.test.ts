@@ -1,5 +1,5 @@
 import { DatabaseStore } from '@orieljs/cache'
-import { beforeEach, describe, expect, test, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { FakeDatabaseManager, FakeQueryBuilder } from './support/FakeDatabase'
 
 let db: FakeDatabaseManager
@@ -226,5 +226,30 @@ describe('inside the caller\'s transaction', () => {
       expect(results.filter(Boolean)).toHaveLength(1)
       expect(await inside.get('k')).toBe(results.indexOf(true) + 1)
     })
+  })
+})
+
+describe('touch', () => {
+  afterEach(() => void vi.useRealTimers())
+
+  test('touch() sets the expiry of a present key and keeps its value', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    await store.put('k', 'v', 10)
+    expect(await store.touch('k', 60)).toBe(true)
+    vi.advanceTimersByTime(30_000)
+    expect(await store.get('k')).toBe('v')
+    expect(await store.touch('k', 5)).toBe(true)
+    vi.advanceTimersByTime(6_000)
+    expect(await store.get('k')).toBeUndefined()
+  })
+
+  test('touch() on a missing or expired key is false and creates nothing', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    expect(await store.touch('missing', 60)).toBe(false)
+    expect(await store.get('missing')).toBeUndefined()
+    await store.put('gone', 'v', 1)
+    vi.advanceTimersByTime(2_000)
+    expect(await store.touch('gone', 60)).toBe(false)
+    expect(await store.get('gone')).toBeUndefined()
   })
 })

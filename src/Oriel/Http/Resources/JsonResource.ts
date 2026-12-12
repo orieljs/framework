@@ -1,4 +1,4 @@
-import { ConfigRepository, HttpRequest as HttpRequestToken, type HttpRequest, type Responsable } from '@orieljs/contracts'
+import { ConfigRepository, HttpRequest as HttpRequestToken, type HttpRequest, type HttpResponse, type Responsable } from '@orieljs/contracts'
 import { currentContainer } from '@orieljs/container'
 import { serializeDate, Str } from '@orieljs/support'
 import { IncomingRequest } from '../IncomingRequest'
@@ -116,7 +116,7 @@ export class JsonResource<T = unknown> implements Responsable {
   }
 
   /** Laravel's withResponse(): change the response before it is sent (set a header). */
-  withResponse(_request: HttpRequest, _response: Response): void {}
+  withResponse(_request: HttpRequest, _response: HttpResponse): void {}
 
   /** The response, to change its status or headers: `PostResource.make(post).response().setStatusCode(202)`. */
   response(_request?: HttpRequest): ResourceResponse {
@@ -129,7 +129,7 @@ export class JsonResource<T = unknown> implements Responsable {
   }
 
   /** The JSON response: the data in its wrapper key, with()'s and additional()'s keys beside it. */
-  toResponse(request: HttpRequest): Promise<Response> {
+  toResponse(request: HttpRequest): Promise<HttpResponse> {
     return this.response(request).toResponse(request)
   }
 

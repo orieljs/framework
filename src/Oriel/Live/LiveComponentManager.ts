@@ -22,7 +22,7 @@ import {
   type Token,
 } from '@orieljs/contracts'
 import { currentContainer } from '@orieljs/container'
-import { Str } from '@orieljs/support'
+import { Str, HttpResponse } from '@orieljs/support'
 import { checksum, verifyChecksum } from './checksum'
 import { isComponentClass, stateOf, type Component } from './Component'
 import { LiveComponentNotFoundError, CorruptComponentPayloadError, InvalidLiveRequestError, LiveError, MethodNotCallableError, PropertyNotUpdatableError } from './errors'
@@ -294,7 +294,7 @@ export class LiveComponentManager implements LiveManager {
    * hydrates. When a middleware answers instead (a redirect), that is the response. A key first flashed during the
    * update shows in this response only, unless the update redirects.
    */
-  async handle(request: HttpRequest): Promise<LiveUpdateResponse | Response> {
+  async handle(request: HttpRequest): Promise<LiveUpdateResponse | HttpResponse | Response> {
     if (!this.isLiveRequest(request)) throw new InvalidLiveRequestError('Live update requests need the X-Oriel-Live header.')
     const container = this.container()
     const persistent = optional(container, ConfigRepository)?.get<string[]>('live.persistent_middleware', PERSISTENT_MIDDLEWARE) ?? PERSISTENT_MIDDLEWARE
@@ -308,7 +308,8 @@ export class LiveComponentManager implements LiveManager {
       const result = await pageRequest.run({ path: memo.path, method: memo.method }, () =>
         pass === undefined || pass.middleware.length === 0 ? update() : throughMiddleware(container, request, pass, update),
       )
-      if (result instanceof Response) return result
+      // A middleware that answered (a redirect to the login page) ends the update with its answer.
+      if (HttpResponse.isResponse(result)) return result
       components.push({ snapshot: JSON.stringify(result.snapshot), effects: result.effects })
     }
     // A status flashed by an action shows in this response only, unless a component sends the browser elsewhere.

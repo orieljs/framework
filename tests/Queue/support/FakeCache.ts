@@ -118,6 +118,12 @@ export class FakeCache implements CacheManager {
     return this.increment(key, -by)
   }
 
+  async touch(key: string, ttlSeconds: number): Promise<boolean> {
+    if (!(await this.has(key))) return false
+    this.entries.get(key)!.expiresAt = Date.now() + ttlSeconds * 1000
+    return true
+  }
+
   forever(key: string, value: unknown): Promise<boolean> {
     return this.put(key, value)
   }

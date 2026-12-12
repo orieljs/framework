@@ -107,6 +107,7 @@ export class RouteDefinition implements Route {
   #name: string | undefined
   readonly #middleware: MiddlewareReference[]
   readonly #excluded: MiddlewareReference[] = []
+  #middlewareRevision = 0
   readonly #wheres: Record<string, string> = {}
   #compiled: { regex: RegExp; version: number } | undefined
 
@@ -134,11 +135,13 @@ export class RouteDefinition implements Route {
   /** middleware('auth', 'verified') or middleware(['auth', 'verified']). */
   middleware(...middleware: Array<MiddlewareReference | readonly MiddlewareReference[]>): this {
     this.#middleware.push(...middleware.flat())
+    this.#middlewareRevision++
     return this
   }
 
   withoutMiddleware(...middleware: MiddlewareReference[]): this {
     this.#excluded.push(...middleware.flat())
+    this.#middlewareRevision++
     return this
   }
 
@@ -179,6 +182,11 @@ export class RouteDefinition implements Route {
     const first = typeof parameters === 'string' ? parameters : parameters[0]
     if (values.length === 0 && first !== undefined) throw new Error(`Routing requirement for "${first}" cannot be empty.`)
     return this.#assign(parameters, values.map((value) => escapeRegex(String(value))).join('|'))
+  }
+
+  /** Changes whenever middleware() or withoutMiddleware() does. */
+  middlewareRevision(): number {
+    return this.#middlewareRevision
   }
 
   gatherMiddleware(): MiddlewareReference[] {

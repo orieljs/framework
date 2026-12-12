@@ -8,6 +8,7 @@ import {
   type MiddlewareReference,
   type OrielError,
 } from '@orieljs/contracts'
+import { HttpResponse } from '@orieljs/support'
 import { RoutingError } from './errors'
 import { toResponse } from './toResponse'
 
@@ -88,11 +89,11 @@ export function resolveMiddleware(
  * Renders an error as a Response through the bound ExceptionHandler (reporting it first), like Laravel's
  * Routing\Pipeline::handleException. Without a handler the error is rethrown.
  */
-export async function renderError(container: Container, request: HttpRequest, error: unknown): Promise<Response> {
+export async function renderError(container: Container, request: HttpRequest, error: unknown): Promise<HttpResponse> {
   if (!container.bound(ExceptionHandler)) throw error
   const handler = container.make(ExceptionHandler)
   await handler.report(error)
-  return handler.render(request, error)
+  return HttpResponse.from(await handler.render(request, error))
 }
 
 /**
@@ -104,10 +105,11 @@ async function guard(
   request: HttpRequest,
   run: () => Promise<unknown>,
   stage: 'middleware' | 'action' = 'middleware',
-): Promise<Response> {
+): Promise<HttpResponse> {
   try {
     const result = await run()
-    if (result instanceof Response) return result
+    if (result instanceof HttpResponse) return result
+    if (result instanceof Response) return HttpResponse.from(result)
     if (stage === 'middleware' && (result === undefined || result === null)) {
       throw new RoutingError('Middleware must return a Response.')
     }
@@ -123,7 +125,7 @@ export interface RouteStage {
   run(request: HttpRequest): Promise<void>
 }
 
-type RoutePipe = (passable: HttpRequest, next: (passable: HttpRequest) => Promise<unknown>) => Promise<Response>
+type RoutePipe = (passable: HttpRequest, next: (passable: HttpRequest) => Promise<unknown>) => Promise<HttpResponse>
 
 /**
  * Sends the request through the middleware (built from `container`, the request scope) to `destination`.
@@ -137,12 +139,12 @@ export async function runMiddleware(
   instances: Middleware[],
   destination: (request: HttpRequest) => Promise<unknown>,
   stage?: RouteStage,
-): Promise<Response> {
+): Promise<HttpResponse> {
   const pipes: RoutePipe[] = middleware.map(({ cls, parameters }) => {
     const instance = container.make(cls)
     instances.push(instance)
     return (passable, next) =>
-      guard(container, passable, () => instance.handle(passable, next as (r: HttpRequest) => Promise<Response>, ...parameters))
+      guard(container, passable, () => instance.handle(passable, next as (r: HttpRequest) => Promise<HttpResponse>, ...parameters))
   })
   if (stage !== undefined) {
     pipes.splice(stage.at, 0, (passable, next) =>

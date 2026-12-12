@@ -1,16 +1,17 @@
+import { HttpResponse } from '@orieljs/support'
 import { join } from 'node:path'
-import { ConfigRepository, ExceptionHandler, HttpKernel, HttpRequest, type Application, type Encrypter } from '@orieljs/contracts'
+import { ConfigRepository, ExceptionHandler, HttpKernel, HttpRequest, type Application, type Encrypter, type RequestSource } from '@orieljs/contracts'
 import { currentContainer } from '@orieljs/container'
 import { TestCase } from '@orieljs/testing'
 import { afterEach, beforeEach } from 'vitest'
 
-export type Handler = (request: Request) => Response | Promise<Response>
+export type Handler = (request: Request) => HttpResponse | Response | Promise<HttpResponse | Response>
 
 /** A tiny HttpKernel for Testing's own tests: exact METHOD + path routes, and a record of what it saw. */
 export class RouteKernel implements HttpKernel {
   readonly routes = new Map<string, Handler>()
   readonly handled: Request[] = []
-  readonly terminated: Array<[Request, Response]> = []
+  readonly terminated: Array<[Request, HttpResponse | Response]> = []
 
   on(method: string, path: string, handler: Handler): this {
     this.routes.set(`${method} ${path}`, handler)
@@ -18,6 +19,10 @@ export class RouteKernel implements HttpKernel {
   }
 
   /** Like Http's kernel: binds a (tiny) HttpRequest in the scope first, and renders errors via the ExceptionHandler. */
+  async handleSource(source: RequestSource): Promise<HttpResponse> {
+    return HttpResponse.from(await this.handle(source.toWeb()))
+  }
+
   async handle(request: Request): Promise<Response> {
     this.handled.push(request)
     const scope = currentContainer()!
@@ -25,14 +30,16 @@ export class RouteKernel implements HttpKernel {
     scope.instance(HttpRequest, { raw: request, setUserResolver: (r: typeof resolver) => void (resolver = r), user: async (guard?: string) => resolver(guard) } as unknown as HttpRequest)
     const handler = this.routes.get(`${request.method} ${new URL(request.url).pathname}`)
     try {
-      return handler === undefined ? new Response('Not Found', { status: 404 }) : await handler(request)
+      if (handler === undefined) return new Response('Not Found', { status: 404 })
+      const answer = await handler(request)
+      return answer instanceof Response ? answer : answer.toWeb()
     } catch (error) {
       if (!scope.bound(ExceptionHandler)) return new Response('Server Error', { status: 500 })
-      return scope.make(ExceptionHandler).render(request, error)
+      return (await scope.make(ExceptionHandler).render(request, error)).toWeb()
     }
   }
 
-  async terminate(request: Request, response: Response): Promise<void> {
+  async terminate(request: Request, response: HttpResponse | Response): Promise<void> {
     this.terminated.push([request, response])
   }
 }

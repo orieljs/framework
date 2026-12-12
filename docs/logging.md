@@ -162,10 +162,10 @@ middleware can give each request an id:
 ```ts title="app/Http/Middleware/AssignRequestId.ts"
 import { randomUUID } from 'node:crypto'
 import { Log, withHeaders } from '@orieljs/framework'
-import type { HttpRequest, Middleware, Next } from '@orieljs/framework/contracts'
+import type { HttpRequest, HttpResponse, Middleware, Next } from '@orieljs/framework/contracts'
 
 export class AssignRequestId implements Middleware {
-  async handle(request: HttpRequest, next: Next): Promise<Response> {
+  async handle(request: HttpRequest, next: Next): Promise<HttpResponse | Response> {
     const requestId = randomUUID()
 
     Log.withContext({ 'request-id': requestId })

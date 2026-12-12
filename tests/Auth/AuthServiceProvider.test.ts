@@ -1,3 +1,4 @@
+import { HttpResponse } from '@orieljs/support'
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import {
@@ -198,7 +199,7 @@ describe('end to end: session login and auth:token', () => {
     groups: Record<string, MiddlewareReference[]>,
     route: Array<[MiddlewareClass, ...string[]]>,
     options: FakeRequestOptions,
-    action: () => Response | Promise<Response>,
+    action: () => HttpResponse | Response | Promise<HttpResponse | Response>,
   ) {
     const scope = app.createScope()
     const request = fakeRequest(options)
@@ -209,21 +210,21 @@ describe('end to end: session login and auth:token', () => {
     ]
     return scope.run(async () => {
       const run = (index: number): Next => async (r) => {
-        if (index === stack.length) return action()
+        if (index === stack.length) return HttpResponse.from(await action())
         const [cls, parameters] = stack[index]!
-        return (scope.make(cls) as Middleware).handle(r, run(index + 1), ...parameters)
+        return HttpResponse.from(await (scope.make(cls) as Middleware).handle(r, run(index + 1), ...parameters))
       }
       return { response: await run(0)(request), request }
     })
   }
-  const cookiesOf = (response: Response) => response.headers.getSetCookie().map((c) => c.split(';')[0]).join('; ')
+  const cookiesOf = (response: HttpResponse | Response) => response.headers.getSetCookie().map((c) => c.split(';')[0]).join('; ')
 
   test('log in with the session guard, then reach an auth route; guests are rejected', async () => {
     const { router, groups } = fakeRouter()
     const app = await boot({ router })
     await ApiUser.create({ name: 'Ann', email: 'ann@example.com', password: '$2y$04$Y.28TVBNUlY9GBqtH97dq.nxNrkjXTOsDQ3IsT4EOUat8aIFik0QG' })
 
-    const form = await handle(app, groups, [], { url: 'http://app.test/login' }, () => new Response('form'))
+    const form = await handle(app, groups, [], { url: 'http://app.test/login' }, () => new HttpResponse('form'))
     const xsrf = form.response.headers.getSetCookie().map(parseSetCookie).find((c) => c.name === 'XSRF-TOKEN')!.value
     const login = await handle(
       app,
@@ -232,24 +233,24 @@ describe('end to end: session login and auth:token', () => {
       { method: 'POST', url: 'http://app.test/login', headers: { cookie: cookiesOf(form.response), 'X-XSRF-TOKEN': xsrf } },
       async () => {
         const ok = await Auth.attempt({ email: 'ann@example.com', password: 'secret' })
-        return new Response(null, { status: ok ? 302 : 422, headers: { Location: '/dashboard' } })
+        return new HttpResponse(null, { status: ok ? 302 : 422, headers: { Location: '/dashboard' } })
       },
     )
     expect(login.response.status).toBe(302)
     expect(db.rows('sessions')[0]!.user_id).toBe(1)
 
     const dashboard = await handle(app, groups, [[Authenticate]], { url: 'http://app.test/dashboard', headers: { cookie: cookiesOf(login.response) } }, () =>
-      new Response('dashboard'),
+      new HttpResponse('dashboard'),
     )
     expect(await dashboard.response.text()).toBe('dashboard')
     expect(((await dashboard.request.user()) as ApiUser).getAttribute('name')).toBe('Ann')
 
     const again = await handle(app, groups, [[RedirectIfAuthenticated]], { url: 'http://app.test/login', headers: { cookie: cookiesOf(login.response) } }, () =>
-      new Response('form'),
+      new HttpResponse('form'),
     )
     expect(again.response.status).toBe(302)
 
-    await expect(handle(app, groups, [[Authenticate]], { url: 'http://app.test/dashboard' }, () => new Response('x'))).rejects.toBeInstanceOf(
+    await expect(handle(app, groups, [[Authenticate]], { url: 'http://app.test/dashboard' }, () => new HttpResponse('x'))).rejects.toBeInstanceOf(
       AuthenticationError,
     )
   })
@@ -261,11 +262,11 @@ describe('end to end: session login and auth:token', () => {
     let seen: unknown
     const { request } = await handle(app, {}, [[Authenticate, 'token']], { json: true, headers: { authorization: `Bearer ${plainTextToken}` } }, async () => {
       seen = [(await Auth.user())?.getAuthIdentifier(), ((await Auth.user()) as ApiUser).tokenCan('posts:read')]
-      return new Response('ok')
+      return new HttpResponse('ok')
     })
     expect(seen).toEqual([1, true])
     expect(((await request.user('token')) as ApiUser).getAttribute('email')).toBe('ann@example.com')
-    await expect(handle(app, {}, [[Authenticate, 'token']], { json: true, headers: { authorization: 'Bearer 1|wrong' } }, () => new Response('x'))).rejects.toMatchObject({
+    await expect(handle(app, {}, [[Authenticate, 'token']], { json: true, headers: { authorization: 'Bearer 1|wrong' } }, () => new HttpResponse('x'))).rejects.toMatchObject({
       status: 401,
       guards: ['token'],
     })

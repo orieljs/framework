@@ -13,6 +13,7 @@ type Composer = (view: View) => void | Promise<void>
 export class Factory implements ViewFactory, ViewEnvironment {
   private readonly shared: Record<string, unknown> = {}
   private readonly composers: Array<{ patterns: string[]; composer: Composer }> = []
+  private readonly components = new Map<string, Promise<Component>>()
 
   constructor(private readonly finder: FileViewFinder) {}
 
@@ -65,8 +66,23 @@ export class Factory implements ViewFactory, ViewEnvironment {
     return renderToString(node as Renderable)
   }
 
-  /** Imports the view file (Node's module cache keeps it) and returns its default-export component. */
-  async load(path: string, name: string): Promise<Component> {
+  /**
+   * The view file's default-export component, imported once per path: Node's module cache would give the same module
+   * back, but resolving the import again on every render costs (its loader hooks run each time). A failed load isn't
+   * kept, so the next render imports it again: Node then finds a file that was missing (Bun remembers that it was), and a file
+   * that did load, such as one with no default export, stays as loaded.
+   */
+  load(path: string, name: string): Promise<Component> {
+    let loading = this.components.get(path)
+    if (loading === undefined) {
+      loading = this.import(path, name)
+      this.components.set(path, loading)
+      loading.catch(() => this.components.delete(path))
+    }
+    return loading
+  }
+
+  private async import(path: string, name: string): Promise<Component> {
     const module = (await import(pathToFileURL(path).href)) as { default?: unknown }
     if (typeof module.default !== 'function') {
       throw new InvalidViewError(`View [${name}] (${path}) must default-export a component function.`)

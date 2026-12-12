@@ -1,2 +1,7 @@
 packages:
   - "src/Oriel/*"
+
+overrides:
+  # @vercel/blob 2.x's @vercel/oidc 3.x pins zod 4.1.11, which has an advisory fixed in 4.6.6. Only this workspace's
+  # copy (Filesystem's and Framework's tests); an app's own install is up to @vercel/blob.
+  zod@<4.6.6: 4.6.7

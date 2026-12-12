@@ -12,7 +12,7 @@ import { Repository } from '@orieljs/config'
 import type { Container } from '@orieljs/container'
 import { BusError, dispatch, Dispatchable, Dispatcher, dispatchSync, isQueueable, Queueable } from '@orieljs/bus'
 import { createPayload, DatabaseBatchRepository, DatabaseFailedJobProvider, QueueManager } from '@orieljs/queue'
-import type { ClassRegistry } from '@orieljs/support'
+import { HttpResponse, type ClassRegistry } from '@orieljs/support'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { FakeDatabaseManager } from '../Queue/support/FakeDatabase'
 import { makeContainer } from '../Queue/support/fixtures'
@@ -157,7 +157,7 @@ describe('Job.dispatch()', () => {
 
   test('an unobserved failure is reported to the ExceptionHandler', async () => {
     const reported: unknown[] = []
-    container.instance(ExceptionHandler, { report: async (error: unknown) => void reported.push(error), shouldReport: () => true, render: async () => new Response() })
+    container.instance(ExceptionHandler, { report: async (error: unknown) => void reported.push(error), shouldReport: () => true, render: async () => new HttpResponse() })
     class Unserializable extends Queueable {
       callback = () => 1
       handle() {}

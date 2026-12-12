@@ -1,5 +1,5 @@
 import { token, type Container } from './Container'
-import type { HttpRequest } from './Http'
+import type { HttpRequest, HttpResponse, RequestSource } from './Http'
 
 export interface ServiceProvider {
   /** Bind things into the container. Synchronous. Don't resolve other services here. */
@@ -37,6 +37,8 @@ export interface Application extends Container {
   booted(callback: (app: Application) => void | Promise<void>): void
   /** Handle one HTTP request in a fresh request scope via the bound HttpKernel. */
   handle(request: Request): Promise<Response>
+  /** handle() for a request source (the Node server's): Oriel's response, no web objects made. */
+  handleSource(source: RequestSource): Promise<HttpResponse>
   /** Register a callback that terminate() runs, in registration order. */
   terminating(callback: () => void | Promise<void>): void
   terminate(): Promise<void>
@@ -78,7 +80,7 @@ export interface ExceptionHandler {
   report(error: unknown): Promise<void>
   shouldReport(error: unknown): boolean
   /** `request` is the scoped HttpRequest (Contracts/Http) when available, else the raw Request. */
-  render(request: unknown, error: unknown): Promise<Response>
+  render(request: unknown, error: unknown): Promise<HttpResponse>
 }
 export const ExceptionHandler = token<ExceptionHandler>('Foundation.ExceptionHandler')
 
@@ -98,7 +100,9 @@ export interface ExceptionsConfigurator {
   /** Custom reporting. Return false to stop the default logging. */
   report(callback: (error: unknown) => void | boolean | Promise<void | boolean>): this
   /** Custom rendering. Return undefined to fall through to the default rendering. */
-  render(callback: (error: unknown, request: unknown) => Response | undefined | Promise<Response | undefined>): this
+  render(
+    callback: (error: unknown, request: unknown) => Response | HttpResponse | undefined | Promise<Response | HttpResponse | undefined>,
+  ): this
   /** Never report errors of these classes. */
   dontReport(...classes: Array<abstract new (...args: never[]) => Error>): this
   /** Render errors as JSON when the callback returns true, whatever the Accept header. */

@@ -55,6 +55,18 @@ describe.skipIf(!process.env.REDIS_URL)('RedisStore + RedisLock + tags (needs RE
 
   const makeRepo = () => new RedisRepository(new RedisStore(redis, 'oriel_cache_test:'))
 
+  test('touch() sets a present key\'s expiry and keeps its value; a missing key is false and nothing is made', async () => {
+    const store = new RedisStore(redis, 'oriel_cache_test:')
+    await store.put('touched', 'v', 60)
+    expect(await store.touch('touched', 2)).toBe(true)
+    const ttl = await redis.pttl('oriel_cache_test:touched')
+    expect(ttl).toBeGreaterThan(0)
+    expect(ttl).toBeLessThanOrEqual(2000)
+    expect(await store.get('touched')).toBe('v')
+    expect(await store.touch('absent', 60)).toBe(false)
+    expect(await redis.exists('oriel_cache_test:absent')).toBe(0)
+  })
+
   test('get/put/has/forget round-trip through real redis', async () => {
     const repo = makeRepo()
     await repo.put('user', { name: 'Ann' }, 60)
@@ -117,6 +129,20 @@ describe.skipIf(!process.env.REDIS_URL)('RedisStore + RedisLock + tags (needs RE
 
       expect(await people.get('1')).toEqual({ name: 'Ann' })
       expect(await articles.get('1')).toEqual({ title: 'Hello' })
+      expect(await repo.get('1')).toBe('untagged')
+    })
+
+    test("touch() sets a tagged key's expiry, and only that one's", async () => {
+      const repo = makeRepo()
+      const people = repo.tags('people')
+      await people.put('1', 'ann', 60)
+      await repo.put('1', 'untagged', 60)
+      expect(await people.touch('1', 1)).toBe(true)
+      expect(await people.get('1')).toBe('ann')
+      expect(await people.touch('absent', 60)).toBe(false)
+      expect(await people.has('absent')).toBe(false)
+      await new Promise((resolve) => setTimeout(resolve, 1_200))
+      expect(await people.get('1')).toBeUndefined()
       expect(await repo.get('1')).toBe('untagged')
     })
 

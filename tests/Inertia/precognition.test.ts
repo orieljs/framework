@@ -2,7 +2,9 @@ import { Application, defaultProviders, type ErrorHandler } from '@orieljs/frame
 import { ExceptionHandler } from '@orieljs/framework/contracts'
 import { InertiaServiceProvider } from '@orieljs/inertia'
 import { TestCase } from '@orieljs/framework/testing'
+import { HttpResponse } from '@orieljs/support'
 import { afterEach, beforeEach, describe, expect, test } from 'vitest'
+import { PrecognitionPassed } from '../../src/Oriel/Inertia/HandlePrecognitiveRequests'
 import { StoreUserRequest } from './fixtures/app/app/Http/Requests/StoreUserRequest'
 import { HandleInertiaRequests } from './fixtures/app/app/Http/Middleware/HandleInertiaRequests'
 import { ran } from './fixtures/app/app/precognitionLog'
@@ -135,4 +137,10 @@ describe('the middleware', () => {
     expect(response.headers.get('Precognition')).toBeNull()
     expect(ran).toEqual(['unguarded'])
   })
+})
+
+test("a passed precognitive request's 204 is an HttpResponse", () => {
+  const response = new PrecognitionPassed().toResponse()
+  expect(response).toBeInstanceOf(HttpResponse)
+  expect([response.status, response.headers.get('precognition-success')]).toEqual([204, 'true'])
 })

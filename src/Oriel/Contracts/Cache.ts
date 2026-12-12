@@ -25,6 +25,11 @@ export interface CacheRepository {
   add(key: string, value: unknown, ttlSeconds?: number): Promise<boolean>
   increment(key: string, by?: number): Promise<number>
   decrement(key: string, by?: number): Promise<number>
+  /**
+   * Laravel's touch(): the key's expiry set to `ttlSeconds` from now, its value left as it is. False (and nothing
+   * stored) when the key is missing or expired; a ttl of 0 or less forgets the key.
+   */
+  touch(key: string, ttlSeconds: number): Promise<boolean>
   forever(key: string, value: unknown): Promise<boolean>
   pull<T = unknown>(key: string, defaultValue?: T): Promise<T | undefined>
   forget(key: string): Promise<boolean>

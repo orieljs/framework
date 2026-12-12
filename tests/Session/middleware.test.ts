@@ -1,3 +1,4 @@
+import { HttpResponse } from '@orieljs/support'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -37,16 +38,16 @@ function makeApp(session: Record<string, unknown> = {}, options: { jar?: boolean
 }
 
 /** The Set-Cookie header of the named cookie on a response. */
-const setCookie = (response: Response, name: string) => response.headers.getSetCookie().find((c) => c.startsWith(`${name}=`))
+const setCookie = (response: HttpResponse | Response, name: string) => response.headers.getSetCookie().find((c) => c.startsWith(`${name}=`))
 
-type MiddlewareClass = new () => { handle(request: HttpRequest, next: Next): Promise<Response> }
+type MiddlewareClass = new () => { handle(request: HttpRequest, next: Next): Promise<HttpResponse | Response> }
 
 /** Run one request through a middleware built in a fresh request scope (the way Http builds middleware). */
 async function send(app: Application, middleware: MiddlewareClass, options: FakeRequestOptions = {}, next?: Next) {
   const scope = app.createScope()
   const request = fakeRequest(options)
   scope.instance(HttpRequest, request)
-  const response = await scope.run(() => scope.make(middleware).handle(request, next ?? (async () => new Response('ok'))))
+  const response = await scope.run(() => scope.make(middleware).handle(request, next ?? (async () => new HttpResponse('ok'))))
   const jar = app.bound(CookieJarToken) ? scope.make(CookieJarToken) : undefined
   return { scope, response, session: scope.make(Session) as Store, jar }
 }
@@ -106,7 +107,7 @@ describe('StartSession', () => {
       const session = inject(Session) as Store
       startedInside = session.isStarted()
       session.flash('status', 'Saved!')
-      return new Response('inner')
+      return new HttpResponse('inner')
     })
     expect(startedInside).toBe(true)
     expect(await first.response.text()).toBe('inner')
@@ -116,7 +117,7 @@ describe('StartSession', () => {
     const cookie = { headers: { cookie: `oriel_session=${first.session.getId()}` } }
     await send(app, StartSession, cookie, async () => {
       status = inject(Session).get('status')
-      return new Response('x')
+      return new HttpResponse('x')
     })
     expect(status).toBe('Saved!')
     const third = await send(app, StartSession, cookie)
@@ -179,7 +180,7 @@ describe('StartSession', () => {
 test("a clean-up that fails (a deadlock between two processes cleaning at once) is reported, and the page is still sent", async () => {
   const app = makeApp({ driver: 'custom', lottery: [1, 1], lifetime: 5 })
   const reported: unknown[] = []
-  app.instance(ExceptionHandler, { report: async (error: unknown) => void reported.push(error), render: async () => new Response('error', { status: 500 }) } as never)
+  app.instance(ExceptionHandler, { report: async (error: unknown) => void reported.push(error), render: async () => new HttpResponse('error', { status: 500 }) } as never)
   const handler = new ArraySessionHandler(5)
   handler.gc = async () => {
     throw new Error('deadlock detected')
@@ -200,7 +201,7 @@ describe('VerifyCsrfToken', () => {
     await session.start()
     const request = fakeRequest({ ...options, ...(config.tokenFor?.(session.token()) ?? {}) })
     scope.instance(HttpRequest, request)
-    const run = () => scope.run(() => scope.make(VerifyCsrfToken).handle(request, async () => new Response('passed')))
+    const run = () => scope.run(() => scope.make(VerifyCsrfToken).handle(request, async () => new HttpResponse('passed')))
     return { run, session, jar: () => scope.make(CookieJarToken) }
   }
 
@@ -260,7 +261,7 @@ describe('VerifyCsrfToken', () => {
     await scope.make(Session).start()
     const request = fakeRequest({ method: 'POST', url: 'http://localhost/api/posts' })
     scope.instance(HttpRequest, request)
-    const response = await scope.run(() => scope.make(Custom).handle(request, async () => new Response('passed')))
+    const response = await scope.run(() => scope.make(Custom).handle(request, async () => new HttpResponse('passed')))
     expect(await response.text()).toBe('passed')
   })
 
@@ -296,7 +297,7 @@ describe('cookies on the response', () => {
 
 describe('immutable responses', () => {
   test('a Response.redirect() (immutable headers) still gets the session cookie', async () => {
-    const { response } = await send(makeApp(), StartSession, {}, async () => Response.redirect('http://localhost/next', 302))
+    const { response } = await send(makeApp(), StartSession, {}, async () => HttpResponse.from(Response.redirect('http://localhost/next', 302)))
     expect(response.status).toBe(302)
     expect(response.headers.get('location')).toBe('http://localhost/next')
     expect(setCookie(response, 'oriel_session')).toBeDefined()

@@ -1,5 +1,5 @@
 import { app, Route, vite } from '@orieljs/framework'
-import type { HttpRequest, Middleware, Next } from '@orieljs/framework/contracts'
+import type { HttpRequest, HttpResponse, Middleware, Next } from '@orieljs/framework/contracts'
 import { RefreshDatabase } from '@orieljs/framework/testing'
 import { expect, test } from 'vitest'
 import { User } from '../../app/Models/User'
@@ -52,7 +52,7 @@ test('its colours need no light-dark(): the Dark class and a dark system set eve
 
 /** What an app's Content-Security-Policy middleware does first: a nonce for this request (Laravel's useCspNonce()). */
 class UseCspNonce implements Middleware {
-  async handle(request: HttpRequest, next: Next): Promise<Response> {
+  async handle(request: HttpRequest, next: Next): Promise<HttpResponse> {
     vite().useCspNonce('test-nonce')
     return next(request)
   }

@@ -14,15 +14,17 @@ Oriel's own middleware check that users are signed in, start the session and ver
 node oriel make:middleware EnsureTokenIsValid
 ```
 
-A middleware has a `handle()` method that receives the request and `next`, the rest of the app. This one lets the
-request through only when its `token` input matches, and sends everyone else to `/home`:
+A middleware has a `handle()` method that receives the request and `next`, the rest of the app. `next()` answers
+with an `HttpResponse`: its `status`, its `headers` (with web `Headers`' methods), and `text()` or `json()` to read it.
+A middleware returns that, a new `HttpResponse`, or a web `Response`. This one lets the request through only when its
+`token` input matches, and sends everyone else to `/home`:
 
 ```ts title="app/Http/Middleware/EnsureTokenIsValid.ts"
 import { redirect } from '@orieljs/framework'
-import type { HttpRequest, Middleware, Next } from '@orieljs/framework/contracts'
+import type { HttpRequest, HttpResponse, Middleware, Next } from '@orieljs/framework/contracts'
 
 export class EnsureTokenIsValid implements Middleware {
-  async handle(request: HttpRequest, next: Next): Promise<Response> {
+  async handle(request: HttpRequest, next: Next): Promise<HttpResponse | Response> {
     if (request.input('token') !== 'my-secret-token') {
       return redirect('/home').toResponse(request)
     }
@@ -44,10 +46,10 @@ return what `next(request)` gives.
 A middleware can do its work before the request goes on:
 
 ```ts title="app/Http/Middleware/BeforeMiddleware.ts"
-import type { HttpRequest, Middleware, Next } from '@orieljs/framework/contracts'
+import type { HttpRequest, HttpResponse, Middleware, Next } from '@orieljs/framework/contracts'
 
 export class BeforeMiddleware implements Middleware {
-  async handle(request: HttpRequest, next: Next): Promise<Response> {
+  async handle(request: HttpRequest, next: Next): Promise<HttpResponse | Response> {
     // Perform action
 
     return next(request)
@@ -59,10 +61,10 @@ or after the app has answered, with the response in hand:
 
 ```ts title="app/Http/Middleware/AfterMiddleware.ts"
 import { Log } from '@orieljs/framework'
-import type { HttpRequest, Middleware, Next } from '@orieljs/framework/contracts'
+import type { HttpRequest, HttpResponse, Middleware, Next } from '@orieljs/framework/contracts'
 
 export class AfterMiddleware implements Middleware {
-  async handle(request: HttpRequest, next: Next): Promise<Response> {
+  async handle(request: HttpRequest, next: Next): Promise<HttpResponse | Response> {
     const response = await next(request)
 
     Log.info('Answered', { path: request.path(), status: response.status })
@@ -79,12 +81,12 @@ services it needs with `inject()` in a field:
 
 ```ts title="app/Http/Middleware/EnsureTokenIsValid.ts"
 import { inject, redirect } from '@orieljs/framework'
-import { ConfigRepository, type HttpRequest, type Middleware, type Next } from '@orieljs/framework/contracts'
+import { ConfigRepository, type HttpRequest, type HttpResponse, type Middleware, type Next } from '@orieljs/framework/contracts'
 
 export class EnsureTokenIsValid implements Middleware {
   readonly #config = inject(ConfigRepository)
 
-  async handle(request: HttpRequest, next: Next): Promise<Response> {
+  async handle(request: HttpRequest, next: Next): Promise<HttpResponse | Response> {
     if (request.input('token') !== this.#config.get('services.webhooks.token')) {
       return redirect('/home').toResponse(request)
     }
@@ -294,11 +296,11 @@ declare module '../../Models/User' {
 }
 // ---cut---
 import { abort } from '@orieljs/framework'
-import type { HttpRequest, Middleware, Next } from '@orieljs/framework/contracts'
+import type { HttpRequest, HttpResponse, Middleware, Next } from '@orieljs/framework/contracts'
 import type { User } from '../../Models/User'
 
 export class EnsureUserHasRole implements Middleware {
-  async handle(request: HttpRequest, next: Next, ...roles: string[]): Promise<Response> {
+  async handle(request: HttpRequest, next: Next, ...roles: string[]): Promise<HttpResponse | Response> {
     const user = await request.user<User>()
 
     if (user === undefined || !roles.includes(user.role)) {
@@ -337,14 +339,14 @@ A middleware can do some work after the response has been sent to the browser. G
 receives the request and the response:
 
 ```ts title="app/Http/Middleware/TerminatingMiddleware.ts"
-import type { HttpRequest, Middleware, Next } from '@orieljs/framework/contracts'
+import type { HttpRequest, HttpResponse, Middleware, Next } from '@orieljs/framework/contracts'
 
 export class TerminatingMiddleware implements Middleware {
-  async handle(request: HttpRequest, next: Next): Promise<Response> {
+  async handle(request: HttpRequest, next: Next): Promise<HttpResponse | Response> {
     return next(request)
   }
 
-  async terminate(request: HttpRequest, response: Response): Promise<void> {
+  async terminate(request: HttpRequest, response: HttpResponse): Promise<void> {
     // ...
   }
 }

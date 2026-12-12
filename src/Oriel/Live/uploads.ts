@@ -1,6 +1,6 @@
 import { ConfigRepository, Encrypter, UrlGenerator, ValidationFactory, type HttpRequest, type UploadedFile } from '@orieljs/contracts'
 import { inject } from '@orieljs/container'
-import { FileType, Str } from '@orieljs/support'
+import { FileType, HttpResponse, Str } from '@orieljs/support'
 import { signValue, verifiedValue } from './checksum'
 import { CorruptComponentPayloadError, InvalidUploadSignatureError, TemporaryFileNotFoundError } from './errors'
 import { isTemporaryFileData, temporaryDirectory, temporaryDisk, TemporaryUploadedFile, uploadSetting } from './TemporaryUploadedFile'
@@ -135,7 +135,7 @@ export async function handleUpload(request: HttpRequest): Promise<{ paths: strin
  * GET /oriel/live/preview-file/{filename} (Livewire's FilePreviewController): a temporaryUrl() link, the file served
  * as an attachment in a sandbox (an image or a video still shows in the page; opened on its own, nothing in it runs).
  */
-export async function handlePreview(request: HttpRequest, filename: string): Promise<Response> {
+export async function handlePreview(request: HttpRequest, filename: string): Promise<HttpResponse> {
   if (!inject(UrlGenerator).hasValidSignature(request, false)) throw new InvalidUploadSignatureError()
   const data = { filename, name: '', size: 0, type: '', extension: filename.includes('.') ? filename.slice(filename.lastIndexOf('.') + 1) : '' }
   if (!isTemporaryFileData(data)) throw new TemporaryFileNotFoundError(filename)
@@ -143,7 +143,7 @@ export async function handlePreview(request: HttpRequest, filename: string): Pro
   const disk = temporaryDisk()
   if (!(await disk.exists(file.path))) throw new TemporaryFileNotFoundError(filename)
   const bytes = await disk.getBytes(file.path)
-  return new Response(bytes as Uint8Array<ArrayBuffer>, {
+  return new HttpResponse(bytes, {
     headers: {
       'Content-Type': PREVIEW_TYPES[data.extension] ?? 'application/octet-stream',
       'Content-Length': String(bytes.byteLength),

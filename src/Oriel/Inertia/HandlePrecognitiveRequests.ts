@@ -1,5 +1,6 @@
 import { ExceptionHandler, ValidationFactory, type Container, type HttpRequest, type Middleware, type Next, type OrielError, type RuleCallback, type Rules, type Validator } from '@orieljs/contracts'
 import { currentContainer } from '@orieljs/container'
+import { HttpResponse } from '@orieljs/support'
 import { rebuild } from './context'
 import { InertiaError } from './errors'
 
@@ -12,7 +13,7 @@ export function isPrecognitive(request: HttpRequest): boolean {
 }
 
 /** What passing validation throws in a precognitive request: Laravel's abort(204, ['Precognition-Success' => 'true']). */
-class PrecognitionPassed extends Error implements OrielError {
+export class PrecognitionPassed extends Error implements OrielError {
   readonly kind = 'Http' as const
   readonly status = 204
   override readonly name = 'PrecognitionPassed'
@@ -21,8 +22,8 @@ class PrecognitionPassed extends Error implements OrielError {
     super('The precognitive request passed validation.')
   }
 
-  toResponse(): Response {
-    return new Response(null, { status: 204, headers: { 'Precognition-Success': 'true' } })
+  toResponse(): HttpResponse {
+    return new HttpResponse(null, { status: 204, headers: { 'Precognition-Success': 'true' } })
   }
 }
 
@@ -113,7 +114,7 @@ class PrecognitiveValidationFactory implements ValidationFactory {
 }
 
 /** `Vary` with `name` added to what it already lists. */
-function vary(response: Response, name: string): Response {
+function vary(response: HttpResponse, name: string): HttpResponse {
   const current = (response.headers.get('Vary') ?? '').split(',').map((value) => value.trim()).filter((value) => value !== '')
   return current.includes(name) ? response : rebuild(response, { headers: { Vary: [...current, name].join(', ') } })
 }
@@ -123,11 +124,11 @@ function vary(response: Response, name: string): Response {
  * Routing\Pipeline::handleException, which renders it before the middleware adds its headers. Without a handler it is
  * rethrown.
  */
-async function render(scope: Container | undefined, request: HttpRequest, error: unknown): Promise<Response> {
+async function render(scope: Container | undefined, request: HttpRequest, error: unknown): Promise<HttpResponse> {
   if (scope === undefined || !scope.bound(ExceptionHandler)) throw error
   const handler = scope.make(ExceptionHandler)
   await handler.report(error)
-  return handler.render(request, error)
+  return HttpResponse.from(await handler.render(request, error))
 }
 
 /**
@@ -143,7 +144,7 @@ async function render(scope: Container | undefined, request: HttpRequest, error:
  * method but GET and HEAD, which answer 204 as Laravel does; a redirect or an error goes through as it is.
  */
 export class HandlePrecognitiveRequests implements Middleware {
-  async handle(request: HttpRequest, next: Next): Promise<Response> {
+  async handle(request: HttpRequest, next: Next): Promise<HttpResponse> {
     const scope = currentContainer()
     if (request.header('Precognition') !== 'true') {
       return vary(await next(request).catch((error: unknown) => render(scope, request, error)), 'Precognition')
@@ -154,7 +155,7 @@ export class HandlePrecognitiveRequests implements Middleware {
     const factory = new PrecognitiveValidationFactory(scope.make(ValidationFactory), only)
     scope.instance(ValidationFactory, factory)
     precognitive.add(request)
-    let response: Response
+    let response: HttpResponse
     try {
       response = await next(request)
       // A redirect (a middleware's, as `guest` sends) or an error goes through: only a success must have validated.
@@ -164,7 +165,7 @@ export class HandlePrecognitiveRequests implements Middleware {
             `The precognitive ${request.method()} /${request.path().replace(/^\/+/, '')} request reached the end of its action without validating: a precognitive route must validate (a FormRequest or request().validate()) before it changes anything.`,
           )
         }
-        response = new PrecognitionPassed().toResponse()
+        response = HttpResponse.from(new PrecognitionPassed().toResponse())
       }
     } catch (error) {
       response = await render(scope, request, error)

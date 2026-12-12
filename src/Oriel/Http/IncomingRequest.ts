@@ -7,6 +7,7 @@ import {
   type CacheHeadersRecord,
   ValidationFactory,
   type HttpRequest,
+  type RequestSource,
   type InferValidatedType,
   type Rules,
   type UploadedFile,
@@ -15,7 +16,7 @@ import { currentContainer, inject } from '@orieljs/container'
 import { Arr, Str, ValidatedInput, type Stringable } from '@orieljs/support'
 import { exceedsJsonDepth, readBody } from './body'
 import { HttpException, HttpServerError } from './errors'
-import { clientAddress } from './clientAddress'
+import { webSource, WEB_REQUEST } from './webSource'
 import { FormUploadedFile } from './FormUploadedFile'
 import { fromEntries, isBlank, isPlainObject, mergeRecursive, sanitize, transformLeaves } from './input'
 
@@ -82,11 +83,19 @@ export class IncomingRequest implements HttpRequest {
   /** What `cache.headers` wrote on this request's response (SetCacheHeaders writes it, the kernel reads it). */
   [CACHE_HEADERS]?: CacheHeadersRecord
 
-  constructor(
-    readonly raw: Request,
-    options: IncomingRequestOptions = {},
-  ) {
-    this.#url = new URL(raw.url)
+  /** Where the request came from: Node's request through the server, or a web Request. */
+  readonly source: RequestSource
+  #raw: Request | undefined
+  /** The body load() read, kept so a web Request made afterwards (raw) can still be read. */
+  #bodyBytes: Uint8Array | undefined
+
+  /** A source (the Node server's), or a web Request (Bun, app.handle(), tests). */
+  constructor(input: RequestSource | Request, options: IncomingRequestOptions = {}) {
+    const source = input instanceof Request ? webSource(input) : input
+    this.source = source
+    // Concatenate rather than resolve: a target such as '//evil.com/x' must stay on this host, not become evil.com.
+    const target = source.target.startsWith('/') ? source.target : `/${source.target}`
+    this.#url = new URL(`${source.scheme}://${source.host ?? 'localhost'}${target}`)
     this.#trustedProxies = options.trustedProxies ?? []
     this.#maxBodySize = options.maxBodySize === undefined ? 8 * 1024 * 1024 : options.maxBodySize
     this.#maxJsonDepth = options.maxJsonDepth === undefined ? 512 : options.maxJsonDepth
@@ -97,7 +106,25 @@ export class IncomingRequest implements HttpRequest {
       this.#query = {}
       this.#inputError = error
     }
-    this.#method = raw.method.toUpperCase()
+    this.#method = source.method.toUpperCase()
+  }
+
+  /**
+   * The request as a web Request, made the first time it's read. When load() read the body, one made with those bytes
+   * and the request's signal, on every source (the body is taken, so reading it here neither waits nor fails);
+   * otherwise a web source's own request, or one made from the source.
+   */
+  get raw(): Request {
+    if (this.#raw !== undefined) return this.#raw
+    if (this.#bodyBytes !== undefined) {
+      this.#raw = new Request(this.#url, {
+        method: this.source.method,
+        headers: [...this.source.headers()],
+        body: this.#bodyBytes as Uint8Array<ArrayBuffer>,
+        signal: this.source.signal(),
+      })
+    } else this.#raw = (this.source as { [WEB_REQUEST]?: Request })[WEB_REQUEST] ?? this.source.toWeb()
+    return this.#raw
   }
 
   /** Reads and parses the body (JSON, urlencoded or multipart) once, then applies method spoofing. */
@@ -107,37 +134,38 @@ export class IncomingRequest implements HttpRequest {
 
   async #load(): Promise<this> {
     if (this.#inputError !== undefined) throw this.#inputError
-    const method = this.raw.method.toUpperCase()
-    if (method !== 'GET' && method !== 'HEAD' && this.raw.body !== null) {
-      const type = (this.raw.headers.get('content-type') ?? '').toLowerCase()
-      const isJson = type.includes('/json') || type.includes('+json')
-      const isUrlencoded = type.startsWith('application/x-www-form-urlencoded')
-      const isMultipart = type.startsWith('multipart/form-data')
-      if (isJson || isUrlencoded || isMultipart) {
-        // Size (413) and depth (400) errors must reach the caller; only a malformed body reads as empty input, as in Laravel.
-        const bytes = await readBody(this.raw, this.#maxBodySize)
-        if (isJson && this.#maxJsonDepth !== null && exceedsJsonDepth(new TextDecoder().decode(bytes), this.#maxJsonDepth)) {
-          throw new HttpException(400, 'The request body is nested too deeply.')
+    const method = this.source.method.toUpperCase()
+    const type = (this.source.header('content-type') ?? '').toLowerCase()
+    const isJson = type.includes('/json') || type.includes('+json')
+    const isUrlencoded = type.startsWith('application/x-www-form-urlencoded')
+    const isMultipart = type.startsWith('multipart/form-data')
+    // A body of another type is left unread, for request.raw (or a stream of the app's) to be its one reader.
+    const body = method !== 'GET' && method !== 'HEAD' && (isJson || isUrlencoded || isMultipart) ? this.source.body() : null
+    if (body !== null) {
+      // Size (413) and depth (400) errors must reach the caller; only a malformed body reads as empty input, as in Laravel.
+      const bytes = await readBody(body, this.source.header('content-length'), this.#maxBodySize)
+      this.#bodyBytes = bytes
+      if (isJson && this.#maxJsonDepth !== null && exceedsJsonDepth(new TextDecoder().decode(bytes), this.#maxJsonDepth)) {
+        throw new HttpException(400, 'The request body is nested too deeply.')
+      }
+      try {
+        if (isJson) {
+          this.#content = new TextDecoder().decode(bytes)
+          this.#body = this.#parseJson(this.#content)
+        } else if (isUrlencoded) {
+          this.#content = new TextDecoder().decode(bytes)
+          this.#body = fromEntries(new URLSearchParams(this.#content).entries())
+        } else {
+          await this.#parseForm(await new Response(bytes as Uint8Array<ArrayBuffer>, { headers: { 'content-type': this.source.header('content-type') ?? '' } }).formData())
         }
-        try {
-          if (isJson) {
-            this.#content = new TextDecoder().decode(bytes)
-            this.#body = this.#parseJson(this.#content)
-          } else if (isUrlencoded) {
-            this.#content = new TextDecoder().decode(bytes)
-            this.#body = fromEntries(new URLSearchParams(this.#content).entries())
-          } else {
-            await this.#parseForm(await new Response(bytes as Uint8Array<ArrayBuffer>, { headers: { 'content-type': this.raw.headers.get('content-type') ?? '' } }).formData())
-          }
-        } catch (error) {
-          // A malformed body reads as empty input, as in Laravel; input nested too deeply is a 400.
-          if (error instanceof HttpException) throw error
-        }
+      } catch (error) {
+        // A malformed body reads as empty input, as in Laravel; input nested too deeply is a 400.
+        if (error instanceof HttpException) throw error
       }
     }
     if (method === 'POST') {
       const override =
-        this.raw.headers.get('x-http-method-override') ?? this.#string(this.#body._method) ?? this.#string(this.#query._method)
+        this.source.header('x-http-method-override') ?? this.#string(this.#body._method) ?? this.#string(this.#query._method)
       const spoofed = override?.toUpperCase()
       if (spoofed !== undefined && /^[A-Z]+$/.test(spoofed) && !['GET', 'HEAD', 'CONNECT', 'TRACE'].includes(spoofed)) {
         this.#method = spoofed
@@ -184,8 +212,8 @@ export class IncomingRequest implements HttpRequest {
   /** The scheme and host, honouring X-Forwarded-Proto/Host from trusted proxies. */
   root(): string {
     const trusted = this.#fromTrustedProxy()
-    const proto = trusted ? this.raw.headers.get('x-forwarded-proto')?.split(',')[0]?.trim() : undefined
-    const host = trusted ? this.raw.headers.get('x-forwarded-host')?.split(',')[0]?.trim() : undefined
+    const proto = trusted ? this.source.header('x-forwarded-proto')?.split(',')[0]?.trim() : undefined
+    const host = trusted ? this.source.header('x-forwarded-host')?.split(',')[0]?.trim() : undefined
     const scheme = proto === 'https' || proto === 'http' ? proto : this.#url.protocol.slice(0, -1)
     return `${scheme}://${host !== undefined && host !== '' ? host : this.#url.host}`
   }
@@ -234,7 +262,7 @@ export class IncomingRequest implements HttpRequest {
   header(name: string): string | undefined
   header(name: string, defaultValue: string): string
   header(name: string, defaultValue?: string): string | undefined {
-    return this.raw.headers.get(name) ?? defaultValue
+    return this.source.header(name) ?? defaultValue
   }
 
   bearerToken(): string | undefined {
@@ -251,11 +279,11 @@ export class IncomingRequest implements HttpRequest {
 
   /** The socket address, or the right-most untrusted X-Forwarded-For entry when the socket is a trusted proxy. */
   ip(): string | undefined {
-    const socket = clientAddress(this.raw)
+    const socket = this.source.clientAddress()
     if (socket === undefined) return undefined
     const address = normalizeIp(socket)
     if (!this.#fromTrustedProxy()) return address
-    const chain = (this.raw.headers.get('x-forwarded-for') ?? '')
+    const chain = (this.source.header('x-forwarded-for') ?? '')
       .split(',')
       .map((entry) => normalizeIp(entry))
       .filter((entry) => entry !== '')
@@ -264,7 +292,7 @@ export class IncomingRequest implements HttpRequest {
   }
 
   #fromTrustedProxy(): boolean {
-    const socket = clientAddress(this.raw)
+    const socket = this.source.clientAddress()
     return socket !== undefined && this.#trustedProxies.length > 0 && ipMatches(socket, this.#trustedProxies)
   }
 
@@ -403,7 +431,7 @@ export class IncomingRequest implements HttpRequest {
   cookies(): Record<string, string> {
     if (this.#cookies === undefined) {
       const cookies: Record<string, string> = {}
-      for (const part of (this.raw.headers.get('cookie') ?? '').split(';')) {
+      for (const part of (this.source.header('cookie') ?? '').split(';')) {
         const index = part.indexOf('=')
         if (index === -1) continue
         const name = part.slice(0, index).trim()

@@ -1,5 +1,5 @@
 import { InvalidCacheConfigError, MemoryStore, Repository } from '@orieljs/cache'
-import { beforeEach, describe, expect, test } from 'vitest'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
 let repo: Repository
 
@@ -188,5 +188,30 @@ describe('MemoryStore (backs both the memory and array drivers)', () => {
   test('values round-trip through JSON even here, so behaviour matches every other driver', async () => {
     await repo.put('when', new Date('2026-01-01T00:00:00.000Z'), 60)
     expect(await repo.get('when')).toBe('2026-01-01T00:00:00.000Z')
+  })
+})
+
+describe('touch', () => {
+  afterEach(() => void vi.useRealTimers())
+
+  test('touch() sets the expiry of a present key and keeps its value', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    await repo.put('k', 'v', 10)
+    expect(await repo.touch('k', 60)).toBe(true)
+    vi.advanceTimersByTime(30_000)
+    expect(await repo.get('k')).toBe('v')
+    expect(await repo.touch('k', 5)).toBe(true)
+    vi.advanceTimersByTime(6_000)
+    expect(await repo.get('k')).toBeUndefined()
+  })
+
+  test('touch() on a missing or expired key is false and creates nothing', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    expect(await repo.touch('missing', 60)).toBe(false)
+    expect(await repo.get('missing')).toBeUndefined()
+    await repo.put('gone', 'v', 1)
+    vi.advanceTimersByTime(2_000)
+    expect(await repo.touch('gone', 60)).toBe(false)
+    expect(await repo.get('gone')).toBeUndefined()
   })
 })

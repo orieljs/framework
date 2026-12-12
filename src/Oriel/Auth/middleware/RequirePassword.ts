@@ -1,5 +1,6 @@
 import { ConfigRepository, Container, Session, UrlGenerator, type HttpRequest, type Middleware, type Next } from '@orieljs/contracts'
 import { inject } from '@orieljs/container'
+import { HttpResponse } from '@orieljs/support'
 import { redirectTo } from './redirect'
 
 /**
@@ -10,9 +11,11 @@ import { redirectTo } from './redirect'
 export class RequirePassword implements Middleware {
   readonly #container = inject(Container)
 
-  async handle(request: HttpRequest, next: Next, redirectToRoute?: string, passwordTimeoutSeconds?: string): Promise<Response> {
+  async handle(request: HttpRequest, next: Next, redirectToRoute?: string, passwordTimeoutSeconds?: string): Promise<HttpResponse | Response> {
     if (this.#confirmed(passwordTimeoutSeconds)) return next(request)
-    if (request.expectsJson()) return Response.json({ message: 'Password confirmation required.' }, { status: 423 })
+    if (request.expectsJson()) {
+      return new HttpResponse(JSON.stringify({ message: 'Password confirmation required.' }), { status: 423, headers: { 'content-type': 'application/json' } })
+    }
     return redirectTo(this.#container, request, this.#confirmUrl(redirectToRoute || 'password.confirm'), true)
   }
 

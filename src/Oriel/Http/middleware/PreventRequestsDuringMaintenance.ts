@@ -9,6 +9,7 @@ import {
   type Next,
 } from '@orieljs/contracts'
 import { currentContainer } from '@orieljs/container'
+import { HttpResponse } from '@orieljs/support'
 import { HttpException } from '../errors'
 import { BYPASS_COOKIE, BYPASS_SECONDS, bypassCookieValue, isValidBypassCookie } from '../maintenance/bypassCookie'
 
@@ -23,7 +24,7 @@ export class PreventRequestsDuringMaintenance implements Middleware {
   /** Paths that answer while the app is down, as `request.is()` patterns. Override in a subclass to add some. */
   protected except: string[] = []
 
-  async handle(request: HttpRequest, next: Next): Promise<Response> {
+  async handle(request: HttpRequest, next: Next): Promise<HttpResponse> {
     const container = currentContainer()
     if (container === undefined || !container.bound(MaintenanceMode)) return next(request)
     const mode = container.make(MaintenanceMode)
@@ -40,7 +41,7 @@ export class PreventRequestsDuringMaintenance implements Middleware {
     }
     const headers = this.headers(data)
     if (data.template !== undefined) {
-      return new Response(data.template, { status: data.status ?? 503, headers: { ...headers, 'content-type': 'text/html; charset=utf-8' } })
+      return new HttpResponse(data.template, { status: data.status ?? 503, headers: { ...headers, 'content-type': 'text/html; charset=utf-8' } })
     }
     throw new HttpException(data.status ?? 503, 'Service Unavailable', headers)
   }
@@ -64,7 +65,7 @@ export class PreventRequestsDuringMaintenance implements Middleware {
   }
 
   /** A 302 to `/` with the bypass cookie, on the session's path and domain, `Secure` on an https request. */
-  protected bypassResponse(request: HttpRequest, secret: string, container: Container): Response {
+  protected bypassResponse(request: HttpRequest, secret: string, container: Container): HttpResponse {
     const config = container.bound(ConfigRepository) ? container.make(ConfigRepository) : undefined
     const path = config?.get<string>('session.path', '/') ?? '/'
     const domain = config?.get<string | null>('session.domain', null) ?? null
@@ -85,7 +86,7 @@ export class PreventRequestsDuringMaintenance implements Middleware {
   }
 }
 
-function redirectTo(request: HttpRequest, path: string): Response {
+function redirectTo(request: HttpRequest, path: string): HttpResponse {
   const origin = new URL(request.url()).origin
-  return new Response(null, { status: 302, headers: { Location: path === '/' ? `${origin}/` : `${origin}/${path}` } })
+  return new HttpResponse(null, { status: 302, headers: { Location: path === '/' ? `${origin}/` : `${origin}/${path}` } })
 }

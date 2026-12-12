@@ -1,7 +1,10 @@
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { View } from '@orieljs/contracts'
 import { Factory, FileViewFinder, InvalidViewError, TsxView, ViewNotFoundError, ViewRenderError } from '@orieljs/view'
 import { describe, expect, test } from 'vitest'
+import { runEntry } from '../Console/support/runtime'
 
 const fixtures = join(import.meta.dirname, 'fixtures')
 const root = join(fixtures, 'views')
@@ -132,6 +135,26 @@ describe('Factory', () => {
     const views = factory().addNamespace('mail', join(fixtures, 'mail'))
     expect(await views.make('mail::message', { body: 'Hi' }).render()).toBe('<table><tr><td>Hi</td></tr></table>')
   })
+
+  test('one factory renders a view the same each time, and a broken one fails the same each time', async () => {
+    const views = factory()
+    const first = await views.make('welcome', { name: 'A' }).render()
+    expect(await views.make('welcome', { name: 'A' }).render()).toBe(first)
+    expect(await views.make('welcome', { name: 'B' }).render()).not.toBe(first)
+    for (let i = 0; i < 2; i++) await expect(views.make('broken').render()).rejects.toThrow(InvalidViewError)
+  })
+
+  // In a process of its own: the test runner's module loader remembers an import that failed, Node's doesn't. Bun's does
+  // (1.4.2, with a plain import() too), so there the process has to restart.
+  test.skipIf(process.versions.bun !== undefined)('a view that failed to load is tried again: once the file it imports is there, it renders', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'oriel-views-'))
+    try {
+      const run = await runEntry(join(fixtures, 'retry.ts'), [dir])
+      expect(run.stderr + run.stdout).toBe('failed, then here\n')
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  }, 60_000)
 
   test('a file without a default-export component is an InvalidViewError', async () => {
     await expect(factory().make('broken').render()).rejects.toThrow(InvalidViewError)

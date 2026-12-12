@@ -11,12 +11,14 @@ export interface Run {
 
 export type Database = 'pg' | 'sqlite'
 
-/** One measurement: a stack, a database, a route and, for /page, the kind of visitor. */
+/** One measurement: a stack, a database, a route and, for /page, the kind of visitor and the session store. */
 export interface Result {
   stack: string
   db: Database
   route: string
   visitor?: 'returning' | 'new'
+  /** Set when run with --session=cookie (Oriel and Laravel on their cookie session driver); absent for the default. */
+  session?: 'cookie'
   processes: 'one' | 'all'
   run: Run
 }
@@ -26,6 +28,7 @@ export interface Row {
   db: Database
   route: string
   visitor?: 'returning' | 'new'
+  session?: 'cookie'
   target: string
   oriel: number
   theirs: number

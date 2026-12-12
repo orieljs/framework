@@ -1,4 +1,5 @@
-import type { Cookie } from '@orieljs/contracts'
+import type { Cookie, ResponseHeadersLike } from '@orieljs/contracts'
+import { HttpResponse } from '@orieljs/support'
 
 const SAME_SITE = { lax: 'Lax', strict: 'Strict', none: 'None' } as const
 
@@ -61,9 +62,9 @@ export function parseCookieHeader(header: string | undefined): Record<string, st
   return cookies
 }
 
-/** A copy of the response whose headers can be changed (Response.redirect() and fetch() headers are immutable). */
-export function withHeaders(response: Response, change: (headers: Headers) => void): Response {
-  const headers = new Headers(response.headers)
-  change(headers)
-  return new Response(response.body, { status: response.status, statusText: response.statusText, headers })
+/** The response with its headers changed in place (a web Response becomes an HttpResponse first: its headers may be immutable). */
+export function withHeaders(response: Response | HttpResponse, change: (headers: ResponseHeadersLike) => void): HttpResponse {
+  const own = HttpResponse.from(response)
+  change(own.headers)
+  return own
 }

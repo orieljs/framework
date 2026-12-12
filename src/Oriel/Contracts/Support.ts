@@ -1,4 +1,5 @@
 import { token, type Class } from './Container'
+import type { HttpResponse } from './Http'
 
 export interface Arrayable<T = unknown> {
   toArray(): T
@@ -11,7 +12,7 @@ export interface Htmlable {
 }
 /** Anything a controller can return that knows how to become a Response. */
 export interface Responsable {
-  toResponse(request: unknown): Response | Promise<Response>
+  toResponse(request: unknown): Response | HttpResponse | Promise<Response | HttpResponse>
 }
 /** The minimal collection surface contracts rely on (implemented by @orieljs/collections). */
 export interface Enumerable<T> extends Iterable<T>, Arrayable<unknown[]> {

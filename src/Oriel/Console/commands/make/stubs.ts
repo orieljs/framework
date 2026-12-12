@@ -170,10 +170,10 @@ export class {{ class }} extends Model {
 }
 `
 
-export const MIDDLEWARE_STUB = `import type { HttpRequest, Middleware, Next } from '@orieljs/framework/contracts'
+export const MIDDLEWARE_STUB = `import type { HttpRequest, HttpResponse, Middleware, Next } from '@orieljs/framework/contracts'
 
 export class {{ class }} implements Middleware {
-  async handle(request: HttpRequest, next: Next): Promise<Response> {
+  async handle(request: HttpRequest, next: Next): Promise<HttpResponse> {
     return next(request)
   }
 }

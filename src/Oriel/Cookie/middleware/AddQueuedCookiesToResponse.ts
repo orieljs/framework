@@ -1,4 +1,4 @@
-import { CookieJar, type HttpRequest, type Middleware, type Next } from '@orieljs/contracts'
+import { CookieJar, type HttpRequest, type HttpResponse, type Middleware, type Next } from '@orieljs/contracts'
 import { inject } from '@orieljs/container'
 import { serializeCookie, withHeaders } from '../serialize'
 
@@ -6,7 +6,7 @@ import { serializeCookie, withHeaders } from '../serialize'
 export class AddQueuedCookiesToResponse implements Middleware {
   readonly #jar = inject(CookieJar)
 
-  async handle(request: HttpRequest, next: Next): Promise<Response> {
+  async handle(request: HttpRequest, next: Next): Promise<HttpResponse> {
     const response = await next(request)
     const cookies = this.#jar.queued()
     if (cookies.length === 0) return response

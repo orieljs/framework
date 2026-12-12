@@ -1,5 +1,6 @@
 import type { Cookie, HttpRequest } from '@orieljs/contracts'
 import type { SessionConfig } from '../SessionManager'
+import { HttpResponse } from '@orieljs/support'
 
 /** A minimal Set-Cookie serializer, Session never imports Cookie. */
 function serialize(cookie: Cookie): string {
@@ -15,11 +16,11 @@ function serialize(cookie: Cookie): string {
   return parts.join('; ')
 }
 
-/** Append the cookie's Set-Cookie straight onto the response (EncryptCookies encrypts response cookies). */
-export function attachCookie(response: Response, cookie: Cookie): Response {
-  const headers = new Headers(response.headers)
-  headers.append('Set-Cookie', serialize(cookie))
-  return new Response(response.body, { status: response.status, statusText: response.statusText, headers })
+/** Append the cookie's Set-Cookie straight onto the response, in place (EncryptCookies encrypts response cookies). */
+export function attachCookie(response: Response | HttpResponse, cookie: Cookie): HttpResponse {
+  const own = HttpResponse.from(response)
+  own.headers.append('Set-Cookie', serialize(cookie))
+  return own
 }
 
 /**

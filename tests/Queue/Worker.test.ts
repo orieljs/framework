@@ -1,3 +1,4 @@
+import { HttpResponse } from '@orieljs/support'
 import {
   BusDispatcher,
   CacheManager,
@@ -296,7 +297,7 @@ describe('stopping', () => {
     const cache = new FakeCache()
     container.instance(CacheManager, cache)
     const reported: unknown[] = []
-    container.instance(ExceptionHandler, { report: async (error: unknown) => void reported.push(error), shouldReport: () => true, render: async () => new Response() })
+    container.instance(ExceptionHandler, { report: async (error: unknown) => void reported.push(error), shouldReport: () => true, render: async () => new HttpResponse() })
     const get = vi.spyOn(cache, 'get')
     get.mockRejectedValue(new Error('cache down'))
     for (const name of ['one', 'two', 'three']) await manager.push(new Greet(name))
@@ -355,7 +356,7 @@ describe('stopping', () => {
 describe('errors and hooks', () => {
   test('job errors are reported to the ExceptionHandler and never crash the worker', async () => {
     const reported: unknown[] = []
-    container.instance(ExceptionHandler, { report: async (error: unknown) => void reported.push(error), shouldReport: () => true, render: async () => new Response() })
+    container.instance(ExceptionHandler, { report: async (error: unknown) => void reported.push(error), shouldReport: () => true, render: async () => new HttpResponse() })
     class Boom {
       handle() {
         throw new Error('boom')
@@ -387,7 +388,7 @@ describe('errors and hooks', () => {
 
   test('a failed() hook that throws is reported and the worker keeps going', async () => {
     const reported: unknown[] = []
-    container.instance(ExceptionHandler, { report: async (error: unknown) => void reported.push(error), shouldReport: () => true, render: async () => new Response() })
+    container.instance(ExceptionHandler, { report: async (error: unknown) => void reported.push(error), shouldReport: () => true, render: async () => new HttpResponse() })
     class BadHook {
       handle() {
         throw new Error('boom')
@@ -405,7 +406,7 @@ describe('errors and hooks', () => {
 
   test('a failed-job provider that throws is reported and the worker keeps going', async () => {
     const reported: unknown[] = []
-    container.instance(ExceptionHandler, { report: async (error: unknown) => void reported.push(error), shouldReport: () => true, render: async () => new Response() })
+    container.instance(ExceptionHandler, { report: async (error: unknown) => void reported.push(error), shouldReport: () => true, render: async () => new HttpResponse() })
     container.instance(FailedJobProvider, {
       log: async () => {
         throw new Error('db down')
@@ -449,7 +450,7 @@ describe('unhandled rejections', () => {
     container.instance(ExceptionHandler, {
       report: async (error: unknown) => void reported.push(error),
       shouldReport: () => true,
-      render: async () => new Response(),
+      render: async () => new HttpResponse(),
     })
     class Rejects {
       handle() {
@@ -539,7 +540,7 @@ describe('maintenance mode', () => {
     container.instance(ExceptionHandler, {
       report: async (error: unknown) => void reported.push(error),
       shouldReport: () => true,
-      render: async () => new Response(),
+      render: async () => new HttpResponse(),
     })
     let calls = 0
     const flaky = pausing(() => {

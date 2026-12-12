@@ -1,33 +1,48 @@
-import { CACHE_HEADERS, ClassNames, Container, type CacheHeadersRecord, type HttpRequest, type Middleware, type Next } from '@orieljs/contracts'
+import {
+  CACHE_HEADERS,
+  ClassNames,
+  Container,
+  type CacheHeadersRecord,
+  type HttpRequest,
+  type HttpResponse,
+  type Middleware,
+  type Next,
+  type ResponseHeadersLike,
+} from '@orieljs/contracts'
 import { inject } from '@orieljs/container'
 
 /** Elements whose content isn't markup: a chunk is never cut inside one, so its text is never read as tags. */
 const RAW_TEXT = /<(script|style|textarea|title|xmp|noembed|noframes)\b[^>]*>(?![\s\S]*<\/\1)/i
 
-const isHtml = (headers: Headers) => /^text\/html\b/i.test(headers.get('content-type') ?? '') && !headers.has('content-encoding')
+const isHtml = (headers: ResponseHeadersLike) => /^text\/html\b/i.test(headers.get('content-type') ?? '') && !headers.has('content-encoding')
 
 /**
  * Renames the classes in the HTML pages the app sends, as a scrambled production build renamed them in its CSS
  * (`ClassNames`). JSON, files and every other response are left alone, and so is every page when there's no
- * scrambled build. A streamed page is renamed chunk by chunk, each chunk cut after its last whole tag. A 304 from
+ * scrambled build. A page held as text is renamed at once; a streamed one (or a file) chunk by chunk, each chunk cut
+ * after its last whole tag. A 304 from
  * `cache.headers` holds its page back, and the kernel sends that page instead if a cookie was added on the way out:
  * the held page is renamed here too.
  */
 export class RenameClasses implements Middleware {
   readonly #container = inject(Container)
 
-  async handle(request: HttpRequest, next: Next): Promise<Response> {
+  async handle(request: HttpRequest, next: Next): Promise<HttpResponse> {
     const response = await next(request)
     if (response.status === 304) {
       this.#renameHeldPage(request)
       return response
     }
-    if (response.body === null || !isHtml(response.headers)) return response
+    // `content`, not `body`: reading `body` would turn a page held as text into a stream.
+    const content = response.content
+    if (content === null || !isHtml(response.headers)) return response
     const classNames = this.#classNames()
     if (classNames === undefined) return response
-    const headers = new Headers(response.headers)
-    headers.delete('content-length')
-    return new Response(response.body.pipeThrough(renamer((html) => classNames.html(html))), { status: response.status, statusText: response.statusText, headers })
+    if (typeof content === 'string') response.content = classNames.html(content)
+    else if (content instanceof Uint8Array) response.content = classNames.html(new TextDecoder().decode(content))
+    else response.content = response.body!.pipeThrough(renamer((html) => classNames.html(html)))
+    response.headers.delete('content-length')
+    return response
   }
 
   /** The scrambled build's names, when there is one. */

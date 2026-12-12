@@ -7,6 +7,84 @@ import type { InferValidatedType } from './ValidationTypes'
 export type BodyInit = ConstructorParameters<typeof Response>[0]
 export type HeadersInit = ConstructorParameters<typeof Headers>[0]
 
+/** A file sent as a body: its path, its size, and for a range its first and last byte (inclusive). */
+export interface FileContent {
+  readonly kind: 'file'
+  readonly path: string
+  readonly size: number
+  readonly start?: number
+  readonly end?: number
+}
+
+/** A body as Oriel holds it: text, bytes, a stream, a file, or none. */
+export type ResponseContent = string | Uint8Array | ReadableStream<Uint8Array> | FileContent | null
+
+/** A response's headers, with web `Headers`' methods; each Set-Cookie stays its own. */
+export interface ResponseHeadersLike extends Iterable<[string, string]> {
+  get(name: string): string | null
+  set(name: string, value: string): void
+  append(name: string, value: string): void
+  delete(name: string): void
+  has(name: string): boolean
+  getSetCookie(): string[]
+  forEach(callback: (value: string, name: string, headers: ResponseHeadersLike) => void): void
+  entries(): ReturnType<Headers['entries']>
+  keys(): ReturnType<Headers['keys']>
+  values(): ReturnType<Headers['values']>
+  [Symbol.iterator](): ReturnType<Headers['entries']>
+  /** Each name (lower-cased) with its values, in the order first set: what a server writes. */
+  byName(): IterableIterator<[string, readonly string[]]>
+}
+
+/**
+ * Oriel's response (`HttpResponse` in Support): a status, headers, and the body as Oriel holds it, readable like a
+ * web Response. Middleware, routes and the kernel pass it; a web Response is made only at the edges (`toWeb()`).
+ */
+export interface HttpResponse {
+  status: number
+  statusText: string
+  content: ResponseContent
+  readonly headers: ResponseHeadersLike
+  readonly ok: boolean
+  /** The body as a web stream, made the first time it's asked for. */
+  readonly body: ReadableStream<Uint8Array> | null
+  readonly bodyUsed: boolean
+  text(): Promise<string>
+  json<T = unknown>(): Promise<T>
+  arrayBuffer(): Promise<ArrayBuffer>
+  bytes(): Promise<Uint8Array<ArrayBuffer>>
+  blob(): Promise<Blob>
+  formData(): Promise<FormData>
+  /** 'default', as a web Response made by the app reads. */
+  readonly type: 'default'
+  /** '', as a web Response made by the app reads. */
+  readonly url: string
+  readonly redirected: boolean
+  clone(): HttpResponse
+  toWeb(): Response
+}
+
+/**
+ * Where a request comes from: Node's IncomingMessage (the server), or a web Request (Bun, app.handle(), tests).
+ * `target` is the path and query as sent; `host` the Host header, or the server's own when there is none.
+ */
+export interface RequestSource {
+  /** 'http' from Node's server (TLS ends before it); a web Request's own. */
+  readonly scheme: 'http' | 'https'
+  readonly method: string
+  readonly target: string
+  readonly host: string | undefined
+  header(name: string): string | null
+  headers(): Iterable<[string, string]>
+  /** The body as a web stream, or null for none (GET and HEAD). */
+  body(): ReadableStream<Uint8Array> | null
+  /** Aborts when the client goes away before the answer is written. */
+  signal(): AbortSignal
+  clientAddress(): string | undefined
+  /** The request as a web Request (made on demand). */
+  toWeb(): Request
+}
+
 export interface UploadedFile {
   readonly clientName: string
   readonly mimeType: string
@@ -29,7 +107,10 @@ export interface UploadedFile {
  * The Http kernel awaits `load()` before any middleware runs, so every input accessor below is synchronous.
  */
 export interface HttpRequest {
+  /** The request as a web Request, made the first time it's read. */
   readonly raw: Request
+  /** Where the request came from. */
+  readonly source: RequestSource
   load(): Promise<this>
   method(): string
   isMethod(method: string): boolean
@@ -100,14 +181,16 @@ export interface CacheHeadersRecord {
   cacheControl?: { written: string; replaced: string | null }
   etag?: string
   /** The response a 304 replaced, with the headers it had before `cache.headers` ran. */
-  full?: { status: number; statusText: string; headers: Headers; body: Uint8Array<ArrayBuffer> }
+  full?: { status: number; statusText: string; headers: ResponseHeadersLike; body: Uint8Array<ArrayBuffer> }
 }
 export const HttpRequest = token<HttpRequest>('Http.Request')
 
-export type Next = (request: HttpRequest) => Promise<Response>
+/** The rest of the pipeline: it answers with an HttpResponse. */
+export type Next = (request: HttpRequest) => Promise<HttpResponse>
 export interface Middleware {
-  handle(request: HttpRequest, next: Next, ...parameters: string[]): Promise<Response>
-  terminate?(request: HttpRequest, response: Response): Promise<void>
+  /** May answer with an HttpResponse or a web Response (made into an HttpResponse for the middleware before it). */
+  handle(request: HttpRequest, next: Next, ...parameters: string[]): Promise<HttpResponse | Response>
+  terminate?(request: HttpRequest, response: HttpResponse): Promise<void>
 }
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export type MiddlewareClass = new (...args: any[]) => Middleware
@@ -139,20 +222,27 @@ export interface MiddlewareConfigurator {
 }
 
 export interface HttpKernel {
+  /** A web Request in, a web Response out: the edge (Bun, app.handle(), tests). */
   handle(request: Request): Promise<Response>
-  terminate?(request: Request, response: Response): Promise<void>
+  /**
+   * A request source in, Oriel's response out: what the Node server calls. A kernel without it (one written before it
+   * existed) gets handle() with the source's web Request instead.
+   */
+  handleSource?(source: RequestSource): Promise<HttpResponse>
+  /** Runs the terminable middleware for a request handle() or handleSource() answered. */
+  terminate?(request: Request | RequestSource, response: Response | HttpResponse): Promise<void>
 }
 export const HttpKernel = token<HttpKernel>('Http.Kernel')
 
 export interface ResponseFactory {
-  make(content?: BodyInit | null, status?: number, headers?: HeadersInit): Response
-  json(data: unknown, status?: number, headers?: HeadersInit): Response
-  noContent(status?: number): Response
+  make(content?: BodyInit | null, status?: number, headers?: HeadersInit): HttpResponse
+  json(data: unknown, status?: number, headers?: HeadersInit): HttpResponse
+  noContent(status?: number): HttpResponse
   /** Renders the view into an HTML response. */
-  view(name: string, data?: Record<string, unknown>, status?: number, headers?: HeadersInit): Promise<Response>
-  download(path: string, name?: string, headers?: HeadersInit): Promise<Response>
+  view(name: string, data?: Record<string, unknown>, status?: number, headers?: HeadersInit): Promise<HttpResponse>
+  download(path: string, name?: string, headers?: HeadersInit): Promise<HttpResponse>
   /** Sends the file inline, for the browser to show (download() sends it as an attachment). */
-  file(path: string, headers?: HeadersInit): Promise<Response>
-  stream(body: ReadableStream, status?: number, headers?: HeadersInit): Response
+  file(path: string, headers?: HeadersInit): Promise<HttpResponse>
+  stream(body: ReadableStream, status?: number, headers?: HeadersInit): HttpResponse
 }
 export const ResponseFactory = token<ResponseFactory>('Http.ResponseFactory')

@@ -1,4 +1,4 @@
-import { Encrypter, type HttpRequest, type Middleware, type Next } from '@orieljs/contracts'
+import { Encrypter, type HttpRequest, type Middleware, type Next, type HttpResponse } from '@orieljs/contracts'
 import { inject } from '@orieljs/container'
 import { CookieValuePrefix } from '../CookieValuePrefix'
 import { parseCookieHeader, parseSetCookie, withHeaders } from '../serialize'
@@ -68,7 +68,7 @@ export class EncryptCookies implements Middleware {
     return this.except.includes(name) || neverEncrypt.has(name)
   }
 
-  async handle(request: HttpRequest, next: Next): Promise<Response> {
+  async handle(request: HttpRequest, next: Next): Promise<HttpResponse> {
     this.decrypt(request)
     return this.encrypt(await next(request), request)
   }
@@ -99,7 +99,7 @@ export class EncryptCookies implements Middleware {
   }
 
   /** `request`, when given, lets a cookie sent back unchanged keep the ciphertext the browser sent. */
-  protected encrypt(response: Response, request?: HttpRequest): Response {
+  protected encrypt(response: HttpResponse, request?: HttpRequest): HttpResponse {
     const cookies = response.headers.getSetCookie()
     if (cookies.length === 0) return response
     const incoming = request === undefined ? undefined : received.get(request)

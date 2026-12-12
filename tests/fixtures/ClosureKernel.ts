@@ -1,4 +1,5 @@
-import type { HttpKernel } from '@orieljs/contracts'
+import type { HttpKernel, RequestSource } from '@orieljs/contracts'
+import { HttpResponse } from '@orieljs/support'
 
 type Handler = (request: Request) => unknown
 
@@ -9,6 +10,10 @@ export class ClosureKernel implements HttpKernel {
   on(method: string, path: string, handler: Handler): this {
     this.routes.set(`${method.toUpperCase()} ${path}`, handler)
     return this
+  }
+
+  async handleSource(source: RequestSource): Promise<HttpResponse> {
+    return HttpResponse.from(await this.handle(source.toWeb()))
   }
 
   async handle(request: Request): Promise<Response> {

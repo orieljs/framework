@@ -1,3 +1,4 @@
+import { HttpResponse } from '@orieljs/support'
 import { ExceptionHandler, HttpRequest, Router } from '@orieljs/contracts'
 import { Container } from '@orieljs/container'
 import { Application } from '@orieljs/foundation'
@@ -39,7 +40,7 @@ export function send(
   method: string,
   path: string,
   headers: Record<string, string> = {},
-): Promise<Response> {
+): Promise<HttpResponse | Response> {
   const scope = app.createScope()
   const request = fakeRequest(method, `http://localhost${path}`, headers)
   scope.instance(HttpRequest, request)
@@ -56,7 +57,7 @@ export function recordingHandler(): ExceptionHandler & { reported: unknown[] } {
     render: async (_request, error) => {
       const status = (error as { status?: number }).status ?? 500
       const headers = (error as { headers?: Record<string, string> }).headers ?? {}
-      return Response.json({ message: (error as Error).message }, { status, headers })
+      return HttpResponse.from(Response.json({ message: (error as Error).message }, { status, headers }))
     },
   }
 }

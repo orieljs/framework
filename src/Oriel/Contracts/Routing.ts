@@ -1,6 +1,6 @@
 import { token, type Class } from './Container'
 import type { Responsable } from './Support'
-import type { HttpRequest, Middleware, MiddlewareClass } from './Http'
+import type { HttpRequest, HttpResponse, Middleware, MiddlewareClass } from './Http'
 import type { MessageBag } from './Validation'
 
 /** Public method names of a controller (excludes non-function members). */
@@ -81,7 +81,7 @@ export interface Router {
   getRoutes(): readonly Route[]
   current(): Route | undefined
   /** Match the request, bind parameters, run the route middleware and the action. Called by the Http kernel. */
-  dispatch(request: HttpRequest): Promise<Response>
+  dispatch(request: HttpRequest): Promise<HttpResponse>
 }
 
 /** The route matched for the current request (scope-local; set by the router before route middleware runs). */

@@ -1,4 +1,5 @@
 import type { Cookie, HeadersInit, MessageBag, RedirectResponse } from '@orieljs/contracts'
+import { HttpResponse, ResponseHeaders } from '@orieljs/support'
 import { currentRequest, optionalCookieJar, optionalSession } from './context'
 
 type ErrorsInput = Record<string, string | string[]> | MessageBag
@@ -81,9 +82,9 @@ export class HttpRedirectResponse implements RedirectResponse {
     return this
   }
 
-  toResponse(): Response {
-    const headers = new Headers(this.#headers)
+  toResponse(): HttpResponse {
+    const headers = new ResponseHeaders(this.#headers)
     headers.set('Location', this.targetUrl)
-    return new Response(null, { status: this.status, headers })
+    return new HttpResponse(null, { status: this.status, headers })
   }
 }

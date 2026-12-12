@@ -1,5 +1,6 @@
 import { CurrentRoute, type Container, type HttpRequest, type Middleware, type MiddlewareClass, type MiddlewareReference, type Next, type Route, type Router } from '@orieljs/contracts'
 import { LiveError } from './errors'
+import { HttpResponse } from '@orieljs/support'
 
 /** The route middleware an update re-applies by default (config live.persistent_middleware), by alias. */
 export const PERSISTENT_MIDDLEWARE = ['auth', 'verified', 'guest', 'can', 'password.confirm']
@@ -164,7 +165,7 @@ function currentRoute(container: Container): CurrentRoute | undefined {
  * redirect) or throw (401, 403, a missing model's 404): then the update never runs. Like Livewire's pipeline, the
  * `next` the middleware sees resolves to an empty Response; the update's own result is kept aside.
  */
-export async function throughMiddleware<T>(container: Container, request: HttpRequest, pass: PersistentPass, destination: () => Promise<T>): Promise<T | Response> {
+export async function throughMiddleware<T>(container: Container, request: HttpRequest, pass: PersistentPass, destination: () => Promise<T>): Promise<T | HttpResponse> {
   const original = currentRoute(container)
   const page: CurrentRoute = { route: pass.route, parameters: { ...pass.values }, middleware: [] }
   let swapped = false
@@ -179,17 +180,17 @@ export async function throughMiddleware<T>(container: Container, request: HttpRe
     swapped = false
   }
   let ran: { result: T } | undefined
-  const run = async (index: number): Promise<Response> => {
+  const run = async (index: number): Promise<HttpResponse> => {
     if (index === pass.at) Object.assign(page.parameters, await pass.router.substituteBindings(pass.route, pass.values, container))
     if (index === pass.middleware.length) {
       restore()
       ran = { result: await destination() }
-      return new Response(null, { status: 204 })
+      return new HttpResponse(null, { status: 204 })
     }
     const { cls, parameters } = pass.middleware[index]!
     const instance: Middleware = container.make(cls)
     const next: Next = () => run(index + 1)
-    return instance.handle(request, next, ...parameters)
+    return HttpResponse.from(await instance.handle(request, next, ...parameters))
   }
   show()
   try {

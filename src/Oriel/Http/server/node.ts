@@ -1,12 +1,17 @@
+import type { ReadStream } from 'node:fs'
+import { open } from 'node:fs/promises'
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
+import { pipeline } from 'node:stream/promises'
 import type { Application } from '@orieljs/contracts'
-import { setClientAddress } from '../clientAddress'
+import { HttpResponse } from '@orieljs/support'
+import { plainServerError } from '../Kernel'
+import { nodeSource } from './nodeSource'
 import { publicFiles } from './static'
 import {
   displayHost,
   exitOnSignals,
-  handleSafely,
+  handleSourceSafely,
   terminateRequest,
   type ResolvedServeOptions,
   type RunningServer,
@@ -18,7 +23,7 @@ import {
  * throws out of the adapter and kills the process. Cancelling this one just stops listening; node drops the unread
  * remainder once the response finishes.
  */
-function requestBody(req: IncomingMessage): ReadableStream<Uint8Array> {
+export function requestBody(req: IncomingMessage): ReadableStream<Uint8Array> {
   let finished = false
   const detach = () => {
     finished = true
@@ -50,6 +55,12 @@ function requestBody(req: IncomingMessage): ReadableStream<Uint8Array> {
     {
       start(c) {
         controller = c
+        // Made after the client left: no 'close' will come, so say so now rather than wait forever.
+        if (req.destroyed && !req.readableEnded) {
+          finished = true
+          c.error(new Error('The request was aborted.'))
+          return
+        }
         req.on('data', onData)
         req.on('end', onEnd)
         req.on('error', onError)
@@ -67,8 +78,11 @@ function requestBody(req: IncomingMessage): ReadableStream<Uint8Array> {
   )
 }
 
-/** node:http IncomingMessage → web Request (the body streams; the signal aborts when the client goes away). */
-export function toWebRequest(req: IncomingMessage, res: ServerResponse, fallbackHost: string): Request {
+/**
+ * node:http IncomingMessage → web Request (the body streams; the signal aborts when the client goes away). `body` is
+ * the request's body stream when one was made already (a second would hold every chunk too).
+ */
+export function toWebRequest(req: IncomingMessage, res: ServerResponse, fallbackHost: string, body?: ReadableStream<Uint8Array> | null): Request {
   // Concatenate rather than resolve: a target such as '//evil.com/x' must stay on this host, not become evil.com.
   const target = req.url ?? '/'
   const url = new URL(`http://${req.headers.host ?? fallbackHost}${target.startsWith('/') ? target : `/${target}`}`)
@@ -84,7 +98,7 @@ export function toWebRequest(req: IncomingMessage, res: ServerResponse, fallback
   })
   const init: RequestInit & { duplex?: 'half' } = { method, headers, signal: controller.signal }
   if (method !== 'GET' && method !== 'HEAD') {
-    init.body = requestBody(req)
+    init.body = body ?? requestBody(req)
     init.duplex = 'half'
   }
   return new Request(url, init)
@@ -123,27 +137,51 @@ function drained(res: ServerResponse): Promise<void> {
   })
 }
 
+/** Web Response → ServerResponse, as writeHttpResponse() writes Oriel's (for hosts that hand Oriel a web Response). */
+export function writeResponse(res: ServerResponse, response: Response): Promise<void> {
+  return writeHttpResponse(res, HttpResponse.from(response))
+}
+
 /**
- * Web Response → ServerResponse. Several Set-Cookie headers stay separate. A body whose reads all complete before the
- * event loop's next turn (a string, JSON, a page whose chunks are ready at once), up to 1 MiB, goes out in one write
- * with a Content-Length. Any other body streams as it comes: what was read first, then each chunk, waiting while the
- * client is slow to read; a client that goes away cancels the body, and a body that fails rejects, so the caller cuts
- * the connection. Resolves once the response is written or the connection closed.
+ * An HttpResponse → ServerResponse. Several Set-Cookie headers stay separate. Text and bytes go out in one write (Node
+ * adds the Content-Length); a file through a file read stream (its range when it has one); a stream as it comes (see
+ * writeStream()). Resolves once the response is written or the connection closed; a body that fails rejects, so the
+ * caller cuts the connection.
  */
-export async function writeResponse(res: ServerResponse, response: Response): Promise<void> {
+export async function writeHttpResponse(res: ServerResponse, response: HttpResponse): Promise<void> {
   res.statusCode = response.status
   if (response.statusText !== '') res.statusMessage = response.statusText
-  response.headers.forEach((value, name) => {
-    if (name !== 'set-cookie') res.setHeader(name, value)
-  })
-  const cookies = response.headers.getSetCookie()
-  if (cookies.length > 0) res.setHeader('set-cookie', cookies)
-  if (response.body === null) {
+  for (const [name, values] of response.headers.byName()) res.setHeader(name, name === 'set-cookie' ? [...values] : values.join(', '))
+  const content = response.content
+  if (content === null) {
     res.end()
     return
   }
+  if (typeof content === 'string' || content instanceof Uint8Array) {
+    res.end(content)
+    return settled(res)
+  }
+  if (content instanceof ReadableStream) return writeStream(res, content)
+  const range = content.start === undefined ? {} : { start: content.start, ...(content.end === undefined ? {} : { end: content.end }) }
+  // Opened before anything is sent: a file that can't be (gone, or not readable) is the caller's 500, not a cut connection.
+  const file = await open(content.path)
+  let stream: ReadStream
+  try {
+    stream = file.createReadStream(range)
+  } catch (error) {
+    await file.close()
+    throw error
+  }
+  await pipeline(stream, res)
+}
 
-  const reader = response.body.getReader()
+/**
+ * A web stream → ServerResponse. Reads that all complete before the event loop's next turn (a page whose chunks are
+ * ready at once), up to 1 MiB, go out in one write with a Content-Length. Anything else streams as it comes: what was
+ * read first, then each chunk, waiting while the client is slow to read; a client that goes away cancels the body.
+ */
+async function writeStream(res: ServerResponse, body: ReadableStream<Uint8Array>): Promise<void> {
+  const reader = body.getReader()
   const ready: Uint8Array[] = []
   let size = 0
   // One turn of the event loop: reads that complete before it are the body at once; a read still waiting isn't.
@@ -207,26 +245,27 @@ export function nodeRequestHandler(
 ): (req: IncomingMessage, res: ServerResponse) => Promise<void> {
   const files = options.publicPath === undefined ? undefined : publicFiles(options.publicPath, { live: () => !app.isProduction() })
   return async (req, res) => {
-    let request: Request
+    const source = nodeSource(req, res, options.fallbackHost)
+    const response = await handleSourceSafely(app, source, files)
     try {
-      request = toWebRequest(req, res, options.fallbackHost)
-    } catch {
-      res.statusCode = 400
-      res.end('Bad Request')
-      return
-    }
-    setClientAddress(request, req.socket.remoteAddress)
-    const response = await handleSafely(app, request, files)
-    try {
-      await writeResponse(res, response)
-    } catch {
-      // The client went away mid-response.
-      res.destroy()
+      await writeHttpResponse(res, response)
+    } catch (error) {
+      if (res.headersSent || res.destroyed) {
+        // The client went away mid-response, or the body failed.
+        res.destroy()
+      } else {
+        // Node refused the status line or a header, or a file couldn't be opened: a 500 that says so in the log, not a cut
+        // connection.
+        console.error(error)
+        for (const name of res.getHeaderNames()) res.removeHeader(name)
+        res.statusMessage = ''
+        await writeHttpResponse(res, plainServerError()).catch(() => void res.destroy())
+      }
     }
     const waitUntil = options.waitUntil?.()
     // terminateRequest() logs what fails in it, so the work handed over never rejects.
-    if (waitUntil !== undefined) waitUntil(terminateRequest(app, request, response))
-    else await terminateRequest(app, request, response)
+    if (waitUntil !== undefined) waitUntil(terminateRequest(app, source, response))
+    else await terminateRequest(app, source, response)
   }
 }
 

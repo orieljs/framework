@@ -1,3 +1,4 @@
+import type { HttpResponse } from '@orieljs/contracts'
 import { ConfigRepository, HttpRequest as HttpRequestToken, type HttpRequest } from '@orieljs/contracts'
 import { Repository } from '@orieljs/config'
 import { Container } from '@orieljs/container'
@@ -124,7 +125,7 @@ class TaggedResource extends JsonResource<{ id: number }> {
   override with(_request: HttpRequest) {
     return { links: { self: `/things/${this.resource.id}` } }
   }
-  override withResponse(_request: HttpRequest, response: Response) {
+  override withResponse(_request: HttpRequest, response: HttpResponse | Response) {
     response.headers.set('X-Resource', 'Tagged')
   }
 }
@@ -135,7 +136,7 @@ class AlreadyWrapped extends JsonResource<null> {
   }
 }
 
-const body = async (response: Response) => (await response.json()) as Record<string, unknown>
+const body = async (response: HttpResponse | Response) => (await response.json()) as Record<string, unknown>
 
 describe('responses', () => {
   afterEach(() => void (JsonResource.wrapper = 'data'))

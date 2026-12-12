@@ -9,7 +9,7 @@ import { Repository } from '@orieljs/config'
 import { Application, ProviderBootError, ProviderRegisterError } from '@orieljs/foundation'
 import { HttpServiceProvider } from '@orieljs/http'
 import { BaseRouter } from '@orieljs/routing'
-import { ServiceProvider } from '@orieljs/support'
+import { ServiceProvider, HttpResponse } from '@orieljs/support'
 import { afterEach, describe, expect, test } from 'vitest'
 
 afterEach(() => { Container.setInstance(undefined); delete process.env.APP_ENV })
@@ -198,6 +198,7 @@ describe('handle + terminate', () => {
     const seen: unknown[] = []
     app.singleton(HttpKernel, () => ({
       handle: async () => { seen.push(inject(ApplicationToken)); return new Response('ok') },
+      handleSource: async () => new HttpResponse('ok'),
     }))
     const res = await app.handle(new Request('http://localhost/'))
     expect(await res.text()).toBe('ok')

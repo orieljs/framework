@@ -65,6 +65,13 @@ export class MemoryStore implements Store {
     return result
   }
 
+  async touch(key: string, seconds: number): Promise<boolean> {
+    const entry = this.read(this.k(key))
+    if (entry === undefined) return false
+    entry.expiresAt = Date.now() + seconds * 1000
+    return true
+  }
+
   async put(key: string, value: unknown, seconds: number): Promise<boolean> {
     this.write(this.k(key), value, Date.now() + seconds * 1000)
     return true

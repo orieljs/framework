@@ -1,5 +1,5 @@
 import { request } from '@orieljs/framework'
-import type { HttpRequest, Middleware, Next } from '@orieljs/framework/contracts'
+import type { HttpRequest, HttpResponse, Middleware, Next } from '@orieljs/framework/contracts'
 
 /** The choices on Settings → Appearance. New apps start on System. */
 export type Appearance = 'light' | 'dark' | 'system'
@@ -13,7 +13,7 @@ const chosen = new WeakMap<HttpRequest, Appearance>()
  * request's views. Kept per request, not with View.share(), which every request in the process would see.
  */
 export class HandleAppearance implements Middleware {
-  async handle(request: HttpRequest, next: Next): Promise<Response> {
+  async handle(request: HttpRequest, next: Next): Promise<HttpResponse> {
     chosen.set(request, HandleAppearance.parse(request.cookie('appearance')))
     return next(request)
   }

@@ -1,5 +1,6 @@
 import { currentContainer, inject } from '@orieljs/container'
 import { ConfigRepository, UrlGenerator, type HttpRequest, type Middleware, type Next } from '@orieljs/contracts'
+import { HttpResponse } from '@orieljs/support'
 import { redirectTo } from '../middleware/redirect'
 import { guestRedirect } from '../middleware/redirects'
 import { TwoFactorManager } from './TwoFactorManager'
@@ -10,9 +11,9 @@ import { TwoFactorManager } from './TwoFactorManager'
  * left as the one they land on, not the challenge.
  */
 export class TwoFactorChallenge implements Middleware {
-  async handle(request: HttpRequest, next: Next): Promise<Response> {
+  async handle(request: HttpRequest, next: Next): Promise<HttpResponse | Response> {
     if ((await inject(TwoFactorManager).challenge()) !== undefined) return next(request)
-    if (request.expectsJson()) return Response.json({ message: 'Log in first.' }, { status: 401 })
+    if (request.expectsJson()) return new HttpResponse(JSON.stringify({ message: 'Log in first.' }), { status: 401, headers: { 'content-type': 'application/json' } })
     const container = currentContainer()!
     const configured = container.bound(ConfigRepository) ? guestRedirect(request, container.make(ConfigRepository)) : undefined
     const urls = container.bound(UrlGenerator) ? container.make(UrlGenerator) : undefined

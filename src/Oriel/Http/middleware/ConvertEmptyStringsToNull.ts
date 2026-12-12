@@ -1,4 +1,4 @@
-import type { HttpRequest, Middleware, Next } from '@orieljs/contracts'
+import type { HttpRequest, HttpResponse, Middleware, Next } from '@orieljs/contracts'
 import { IncomingRequest } from '../IncomingRequest'
 import { configuredExceptions } from './TrimStrings'
 
@@ -22,7 +22,7 @@ export class ConvertEmptyStringsToNull implements Middleware {
     ConvertEmptyStringsToNull.#skip = []
   }
 
-  async handle(request: HttpRequest, next: Next): Promise<Response> {
+  async handle(request: HttpRequest, next: Next): Promise<HttpResponse> {
     if (request instanceof IncomingRequest) {
       const configured = configuredExceptions('http.convert_empty_strings_except').filter((entry): entry is Skip => typeof entry === 'function')
       if (![...ConvertEmptyStringsToNull.#skip, ...configured].some((skip) => skip(request))) {

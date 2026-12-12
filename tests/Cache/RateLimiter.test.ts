@@ -143,6 +143,36 @@ describe('counting first', () => {
     expect(await limiter.attempts('k')).toBe(2)
   })
 
+  test('attempts taken back after their window ended leave nothing behind, so the next window has its own limit', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    const store = new MemoryStore()
+    const limiter = over(new Repository(store))
+    let ended = false
+    const slow = async () => {
+      if (!ended) vi.advanceTimersByTime(61_000)
+      ended = true
+      throw new Error('late')
+    }
+    await Promise.allSettled([limiter.attempt('api', 3, slow), limiter.attempt('api', 3, slow), limiter.attempt('api', 3, slow)])
+    expect(await store.get('api')).toBeUndefined()
+    let calls = 0
+    for (let i = 0; i < 10; i++) await limiter.attempt('api', 3, () => void calls++)
+    expect(calls).toBe(3)
+  })
+
+  test('a count taken below 0 inside its window ends with the window', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    const store = new MemoryStore()
+    const limiter = over(new Repository(store))
+    await limiter.hit('k', 60)
+    expect(await limiter.decrement('k', 60, 3)).toBe(-2)
+    await limiter.hit('vanished', 60)
+    await store.forget('vanished')
+    expect(await limiter.decrement('vanished')).toBe(-1)
+    vi.advanceTimersByTime(61_000)
+    expect([await limiter.attempts('k'), await limiter.attempts('vanished')]).toEqual([0, 0])
+  })
+
   test("a count that vanishes (expired, or cleared) between hit()'s add() and its increment() gets the window again", async () => {
     vi.useFakeTimers({ toFake: ['Date'] })
     try {
@@ -165,6 +195,54 @@ describe('counting first', () => {
     } finally {
       vi.useRealTimers()
     }
+  })
+
+  test("a vanished count's window ends when the timer's does, not a fresh decay later", async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    try {
+      let vanish = false
+      class Vanishing extends MemoryStore {
+        override async increment(key: string, by: number): Promise<number> {
+          if (vanish && !key.endsWith(':timer')) {
+            vanish = false
+            await this.forget(key)
+          }
+          return super.increment(key, by)
+        }
+      }
+      const limiter = over(new Repository(new Vanishing()))
+      await limiter.hit('login', 60)
+      vi.advanceTimersByTime(40_000)
+      vanish = true
+      expect(await limiter.hit('login', 60)).toBe(1)
+      vi.advanceTimersByTime(21_000)
+      expect(await limiter.attempts('login')).toBe(0)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  test('hits made while an attempt is taken back to 0 are all counted', async () => {
+    let release!: () => void
+    const gate = new Promise<void>((resolve) => (release = resolve))
+    let gated = false
+    class SlowRepair extends MemoryStore {
+      override async put(key: string, value: unknown, seconds: number): Promise<boolean> {
+        if (gated && !key.endsWith(':timer')) await gate
+        return super.put(key, value, seconds)
+      }
+    }
+    const limiter = over(new Repository(new SlowRepair()))
+    await expect(limiter.attempt('k', 1, () => {
+      throw new Error('taken back')
+    })).rejects.toThrow('taken back')
+    expect(await limiter.attempts('k')).toBe(0)
+    gated = true
+    const hits = Promise.all([limiter.hit('k'), limiter.hit('k'), limiter.hit('k')])
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    release()
+    await hits
+    expect(await limiter.attempts('k')).toBe(3)
   })
 
   test("hit()'s first count can't be put back to 1 by a hit that lost the race", async () => {

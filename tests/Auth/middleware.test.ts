@@ -1,3 +1,4 @@
+import { HttpResponse } from '@orieljs/support'
 import {
   AuthFactory,
   ConfigRepository,
@@ -13,6 +14,7 @@ import { Repository } from '@orieljs/config'
 import { Authenticate, AuthenticationError, AuthorizationError, EnsureEmailIsVerified, RedirectIfAuthenticated, RequirePassword } from '@orieljs/auth'
 import { describe, expect, test } from 'vitest'
 import { fakeRequest, type FakeRequestOptions } from '../Cookie/support'
+import { redirectTo } from '../../src/Oriel/Auth/middleware/redirect'
 
 /** A fake AuthFactory: `users` maps guard names to their user (undefined = guest); records shouldUse(). */
 function setup(
@@ -31,15 +33,15 @@ function setup(
   const guestCalls: string[] = []
   if (options.redirector === true) {
     root.instance(Redirector, {
-      guest: (path: string) => (guestCalls.push(path), { toResponse: () => new Response(null, { status: 302, headers: { Location: path } }) }),
-      to: (path: string) => ({ toResponse: () => new Response(null, { status: 302, headers: { Location: path } }) }),
+      guest: (path: string) => (guestCalls.push(path), { toResponse: () => new HttpResponse(null, { status: 302, headers: { Location: path } }) }),
+      to: (path: string) => ({ toResponse: () => new HttpResponse(null, { status: 302, headers: { Location: path } }) }),
     } as unknown as Redirector)
   }
-  const run = (middleware: new () => { handle(r: HttpRequest, n: Next, ...p: string[]): Promise<Response> }, request: FakeRequestOptions, ...parameters: string[]) => {
+  const run = (middleware: new () => { handle(r: HttpRequest, n: Next, ...p: string[]): Promise<HttpResponse | Response> }, request: FakeRequestOptions, ...parameters: string[]) => {
     const scope = root.createScope()
     const req = fakeRequest(request)
     scope.instance(HttpRequest, req)
-    return scope.run(() => scope.make(middleware).handle(req, async () => new Response('next'), ...parameters))
+    return scope.run(() => scope.make(middleware).handle(req, async () => new HttpResponse('next'), ...parameters))
   }
   return { run, used, guestCalls }
 }
@@ -144,5 +146,20 @@ describe('RequirePassword (password.confirm)', () => {
 
   test('with no password.confirm route it goes to /confirm-password', async () => {
     expect((await setup({ web: { id: 1 } }).run(RequirePassword, {})).headers.get('location')).toBe('/confirm-password')
+  })
+})
+
+describe('answers made as HttpResponse', () => {
+  test("RequirePassword's 423 for JSON is an HttpResponse with a JSON type", async () => {
+    const response = await setup({ web: { id: 1 } }).run(RequirePassword, { json: true })
+    expect(response).toBeInstanceOf(HttpResponse)
+    expect(response.headers.get('content-type')).toMatch(/^application\/json/)
+  })
+
+  test('without a Redirector, a redirect is a bare 302 HttpResponse', async () => {
+    const container = new Container()
+    const response = await redirectTo(container, fakeRequest({}), 'http://app.test/login')
+    expect(response).toBeInstanceOf(HttpResponse)
+    expect([response.status, response.headers.get('location')]).toEqual([302, 'http://app.test/login'])
   })
 })

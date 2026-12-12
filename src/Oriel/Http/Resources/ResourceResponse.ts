@@ -1,4 +1,5 @@
 import type { HttpRequest, Responsable } from '@orieljs/contracts'
+import { HttpResponse, ResponseHeaders } from '@orieljs/support'
 import type { JsonResource } from './JsonResource'
 
 const isPlainObject = (value: unknown): value is Record<string, unknown> => {
@@ -76,10 +77,10 @@ export class ResourceResponse implements Responsable {
     return typeof model === 'object' && model !== null && model.wasRecentlyCreated === true ? 201 : 200
   }
 
-  async toResponse(request: HttpRequest): Promise<Response> {
-    const headers = new Headers(this.headers)
+  async toResponse(request: HttpRequest): Promise<HttpResponse> {
+    const headers = new ResponseHeaders(this.headers)
     headers.set('content-type', 'application/json')
-    const response = new Response(JSON.stringify(this.body(request)), { status: this.status ?? this.defaultStatus(), headers })
+    const response = new HttpResponse(JSON.stringify(this.body(request)), { status: this.status ?? this.defaultStatus(), headers })
     this.resource.withResponse(request, response)
     return response
   }

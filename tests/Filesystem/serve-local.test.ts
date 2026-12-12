@@ -1,7 +1,8 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { Application, Storage } from '@orieljs/framework'
+import { Application, HttpResponse, IncomingRequest, Storage } from '@orieljs/framework'
+import { ServeFile } from '@orieljs/filesystem'
 import { ConfigRepository, type Application as AppContract } from '@orieljs/framework/contracts'
 import { TestCase } from '@orieljs/framework/testing'
 import { afterEach, beforeEach, describe, expect, test } from 'vitest'
@@ -71,6 +72,16 @@ describe('a served local disk', () => {
     ;(await t.get(await Storage.disk('local').temporaryUrl('reports/missing.txt', inAMinute()))).assertStatus(404)
     ;(await t.get(await Storage.disk('local').temporaryUrl('reports', inAMinute()))).assertStatus(404)
     ;(await t.get('/media/..%2Fprivate%2Fsecret.txt')).assertStatus(404)
+  })
+
+  test("a local disk's file is answered as the file itself (no stream opened), with its headers", async () => {
+    const config = { driver: 'local', root: join(t.dir, 'media'), visibility: 'public', serve: true }
+    const response = await new ServeFile('media', config, false).handle(new IncomingRequest(new Request('http://localhost/media/photo.txt')), 'photo.txt')
+    expect(response).toBeInstanceOf(HttpResponse)
+    expect((response as HttpResponse).content).toEqual({ kind: 'file', path: join(t.dir, 'media/photo.txt'), size: 5 })
+    expect(response.headers.get('content-type')).toBe('text/plain')
+    expect(response.headers.get('content-length')).toBe('5')
+    expect(response.headers.get('content-disposition')).toBe('inline; filename="photo.txt"')
   })
 
   test('a public disk needs no signature', async () => {

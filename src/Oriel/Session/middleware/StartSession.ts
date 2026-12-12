@@ -1,5 +1,5 @@
 import { randomInt } from 'node:crypto'
-import { ConfigRepository, Container, ExceptionHandler, Session, type HttpRequest, type Middleware, type Next } from '@orieljs/contracts'
+import { ConfigRepository, Container, ExceptionHandler, Session, type HttpRequest, type Middleware, type Next, type HttpResponse } from '@orieljs/contracts'
 import { inject } from '@orieljs/container'
 import type { SessionConfig } from '../SessionManager'
 import type { Store } from '../Store'
@@ -14,7 +14,7 @@ export class StartSession implements Middleware {
   readonly #container = inject(Container)
   readonly #config = inject(ConfigRepository)
 
-  async handle(request: HttpRequest, next: Next): Promise<Response> {
+  async handle(request: HttpRequest, next: Next): Promise<HttpResponse> {
     const config = this.#config.get<SessionConfig>('session', {})
     if (config.driver === undefined || config.driver === null) return next(request)
 

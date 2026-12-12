@@ -67,3 +67,16 @@ test('limit counts characters, so an emoji is never cut in half', () => {
   expect(Str.limit('Nice 😀 day', 6)).toBe('Nice 😀...')
   expect(Str.limit('Nice 😀', 6)).toBe('Nice 😀')
 })
+
+test('is() gives the same answers with its patterns kept, and after more patterns than it keeps', () => {
+  const cases: Array<[string, string, boolean]> = [
+    ['api/*', 'api/users', true],
+    ['api/*', 'web/users', false],
+    ['a.b', 'axb', false],
+    ['*', 'anything/at/all', true],
+    ['line*', 'line\nbreak', true],
+  ]
+  for (let round = 0; round < 2; round++) for (const [pattern, value, expected] of cases) expect(Str.is(pattern, value)).toBe(expected)
+  for (let i = 0; i < 1000; i++) expect(Str.is(`p${i}/*`, `p${i}/x`)).toBe(true)
+  for (const [pattern, value, expected] of cases) expect(Str.is(pattern, value)).toBe(expected)
+})

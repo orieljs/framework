@@ -7,11 +7,12 @@ import {
   HttpKernel,
   MaintenanceMode,
   type Application as ApplicationContract,
+  type RequestSource,
   type ServiceProvider,
   type ServiceProviderClass,
 } from '@orieljs/contracts'
 import { Container } from '@orieljs/container'
-import { ClassRegistry, Str } from '@orieljs/support'
+import { ClassRegistry, HttpResponse, Str } from '@orieljs/support'
 import { ApplicationBuilder } from './ApplicationBuilder'
 import { ClassNameMap } from './ClassNames'
 import { ProviderBootError, ProviderRegisterError } from './errors'
@@ -21,6 +22,9 @@ type LifecycleCallback = (app: ApplicationContract) => void | Promise<void>
 
 /** How long shutdown() waits for its callbacks before giving up, so a hung close never keeps the process alive. */
 const SHUTDOWN_TIMEOUT_MS = 10_000
+
+/** config('app.env') when it isn't set. */
+const NO_ENV: unique symbol = Symbol('no app.env')
 
 export class Application extends Container implements ApplicationContract {
   readonly version = '0.1.0-beta.2'
@@ -66,10 +70,9 @@ export class Application extends Container implements ApplicationContract {
   environment(): string
   environment(...environments: string[]): boolean
   environment(...environments: string[]): string | boolean {
-    const fallback = process.env.APP_ENV ?? 'production'
-    const current = this.bound(ConfigRepository)
-      ? String(this.make(ConfigRepository).get('app.env', fallback))
-      : fallback
+    // process.env is read only when config has no app.env: it is slow to read, and this runs on every request.
+    const configured = this.bound(ConfigRepository) ? this.make(ConfigRepository).get<unknown>('app.env', NO_ENV) : NO_ENV
+    const current = configured === NO_ENV ? (process.env.APP_ENV ?? 'production') : String(configured)
     return environments.length === 0 ? current : environments.some((pattern) => Str.is(pattern, current))
   }
 
@@ -128,6 +131,17 @@ export class Application extends Container implements ApplicationContract {
     await this.boot()
     const scope = this.createScope()
     return scope.run(() => scope.make(HttpKernel).handle(request))
+  }
+
+  async handleSource(source: RequestSource): Promise<HttpResponse> {
+    await this.boot()
+    const scope = this.createScope()
+    return scope.run(async () => {
+      const kernel = scope.make(HttpKernel)
+      // A kernel written before handleSource() existed answers the source's web Request.
+      if (kernel.handleSource === undefined) return HttpResponse.from(await kernel.handle(source.toWeb()))
+      return kernel.handleSource(source)
+    })
   }
 
   async terminate(): Promise<void> {

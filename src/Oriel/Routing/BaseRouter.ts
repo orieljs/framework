@@ -16,6 +16,7 @@ import {
   type Router,
 } from '@orieljs/contracts'
 import { currentContainer } from '@orieljs/container'
+import { HttpResponse } from '@orieljs/support'
 import { substituteBindings } from './bindings'
 import { dispatchRoute } from './dispatch'
 import { RoutingError } from './errors'
@@ -29,6 +30,8 @@ export type RouteBinder = (value: string) => unknown | Promise<unknown>
 export class BaseRouter implements Router {
   readonly #routes: RouteDefinition[] = []
   #sorted: RouteDefinition[] | undefined
+  /** Bumped when an alias or a group changes; routes resolve their middleware again when it has. */
+  #middlewareRevision = 0
   readonly #groupStack: GroupAttributes[] = []
   readonly #patterns: Record<string, string> = {}
   #patternVersion = 0
@@ -106,7 +109,7 @@ export class BaseRouter implements Router {
       })
       const container = currentContainer() ?? this.container
       const location = container?.bound(UrlGenerator) ? container.make(UrlGenerator).to(target) : target
-      return new Response(null, { status, headers: { Location: location } })
+      return new HttpResponse(null, { status, headers: { Location: location } })
     }
     holder.route = this.any(from, action)
     return holder.route
@@ -244,6 +247,7 @@ export class BaseRouter implements Router {
 
   aliasMiddleware(name: string, middleware: MiddlewareClass): this {
     this.#aliases[name] = middleware
+    this.#middlewareRevision++
     return this
   }
 
@@ -254,19 +258,27 @@ export class BaseRouter implements Router {
 
   middlewareGroup(name: string, middleware: MiddlewareReference[]): this {
     this.#groups[name] = [...middleware]
+    this.#middlewareRevision++
     return this
   }
 
   pushMiddlewareToGroup(group: string, middleware: MiddlewareReference): this {
     const list = (this.#groups[group] ??= [])
     if (!list.includes(middleware)) list.push(middleware)
+    this.#middlewareRevision++
     return this
   }
 
   prependMiddlewareToGroup(group: string, middleware: MiddlewareReference): this {
     const list = (this.#groups[group] ??= [])
     if (!list.includes(middleware)) list.unshift(middleware)
+    this.#middlewareRevision++
     return this
+  }
+
+  /** Changes whenever an alias or a group does. */
+  getMiddlewareRevision(): number {
+    return this.#middlewareRevision
   }
 
   hasMiddlewareGroup(name: string): boolean {
@@ -308,7 +320,7 @@ export class BaseRouter implements Router {
   }
 
   /** Match, bind and run the route middleware and action (Router.dispatch; called by the Http kernel). */
-  dispatch(request: HttpRequest): Promise<Response> {
+  dispatch(request: HttpRequest): Promise<HttpResponse> {
     return dispatchRoute(this, request, this.container)
   }
 

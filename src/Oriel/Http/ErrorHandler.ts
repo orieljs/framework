@@ -14,12 +14,16 @@ import {
   type ValidationError,
 } from '@orieljs/contracts'
 import { currentContainer } from '@orieljs/container'
+import { HttpResponse } from '@orieljs/support'
 import { debugPage, minimalPage, stackFrames, statusText } from './errorPages'
 import { HttpResponseException } from './errors'
 import { IncomingRequest } from './IncomingRequest'
 
 export type ReportCallback = (error: unknown) => void | boolean | Promise<void | boolean>
-export type RenderCallback = (error: unknown, request: unknown) => Response | undefined | Promise<Response | undefined>
+export type RenderCallback = (
+  error: unknown,
+  request: unknown,
+) => Response | HttpResponse | undefined | Promise<Response | HttpResponse | undefined>
 export type ErrorClass = abstract new (...args: never[]) => Error
 export type JsonWhenCallback = (request: HttpRequest, error: unknown) => boolean
 
@@ -129,18 +133,18 @@ export class ErrorHandler implements ExceptionHandler {
     }
   }
 
-  async render(request: unknown, error: unknown): Promise<Response> {
+  async render(request: unknown, error: unknown): Promise<HttpResponse> {
     for (const callback of this.#renderCallbacks) {
       const response = await callback(error, request)
-      if (response instanceof Response) return response
+      if (HttpResponse.isResponse(response)) return HttpResponse.from(response)
     }
-    if (error instanceof HttpResponseException) return error.response
+    if (error instanceof HttpResponseException) return HttpResponse.from(error.response)
     const custom = await this.#renderCustom(request, error)
     if (custom !== undefined) return custom
 
     const http = this.#httpRequest(request)
     const kind = kindOf(error)
-    let response: Response
+    let response: HttpResponse
     if (kind === 'Validation') response = await this.#renderValidation(http, error as ValidationError)
     else if (kind === 'Authentication') response = await this.#renderAuthentication(http, error as AuthenticationError)
     else if (this.shouldReturnJson(http, error)) response = this.#renderJson(error)
@@ -151,18 +155,18 @@ export class ErrorHandler implements ExceptionHandler {
   }
 
   /** An error with its own render(request) or toResponse(request) (Laravel's renderable exceptions / Responsable). */
-  async #renderCustom(request: unknown, error: unknown): Promise<Response | undefined> {
+  async #renderCustom(request: unknown, error: unknown): Promise<HttpResponse | undefined> {
     if (typeof error !== 'object' || error === null) return undefined
     const candidate = error as { render?: (request: unknown) => unknown; toResponse?: (request: unknown) => unknown }
     for (const method of [candidate.render, candidate.toResponse]) {
       if (typeof method !== 'function') continue
       const response = await method.call(error, request)
-      if (response instanceof Response) return response
+      if (HttpResponse.isResponse(response)) return HttpResponse.from(response)
     }
     return undefined
   }
 
-  async #renderValidation(request: HttpRequest, error: ValidationError): Promise<Response> {
+  async #renderValidation(request: HttpRequest, error: ValidationError): Promise<HttpResponse> {
     if (this.shouldReturnJson(request, error)) {
       return this.#json({ message: summarizeValidation(error.errors), errors: error.errors }, statusFor(error))
     }
@@ -175,11 +179,10 @@ export class ErrorHandler implements ExceptionHandler {
     const redirector = container.make(Redirector)
     const redirect = error.redirectTo !== undefined ? redirector.to(error.redirectTo) : redirector.back()
     // toResponse(request) may return a Promise per the Responsable contract; await it.
-    const response = await redirect.withInput(input).withErrors(error.errors, error.errorBag).toResponse(request)
-    return response
+    return HttpResponse.from(await redirect.withInput(input).withErrors(error.errors, error.errorBag).toResponse(request))
   }
 
-  async #renderAuthentication(request: HttpRequest, error: AuthenticationError): Promise<Response> {
+  async #renderAuthentication(request: HttpRequest, error: AuthenticationError): Promise<HttpResponse> {
     if (this.shouldReturnJson(request, error)) return this.#json({ message: error.message || 'Unauthenticated.' }, 401)
     const target = error.redirectTo ?? this.#guestRedirect(request)
     const container = this.#container()
@@ -187,7 +190,7 @@ export class ErrorHandler implements ExceptionHandler {
     const redirector = container.make(Redirector) as Redirector & { guest?: (path: string) => { toResponse(r: unknown): unknown } }
     const redirect = typeof redirector.guest === 'function' ? redirector.guest(target) : redirector.to(target)
     // toResponse(request) may return a Promise per the Responsable contract; await it.
-    return (await redirect.toResponse(request)) as Response
+    return HttpResponse.from((await redirect.toResponse(request)) as Response | HttpResponse)
   }
 
   /** config('http.redirect_guests_to'), then route('login'), then '/login'. */
@@ -203,7 +206,7 @@ export class ErrorHandler implements ExceptionHandler {
     return '/login'
   }
 
-  #renderJson(error: unknown): Response {
+  #renderJson(error: unknown): HttpResponse {
     const status = statusFor(error)
     if (isHttpLike(error)) {
       const message = error instanceof Error && error.message !== '' ? error.message : statusText(status)
@@ -224,7 +227,7 @@ export class ErrorHandler implements ExceptionHandler {
     )
   }
 
-  async #renderHtml(request: HttpRequest, error: unknown): Promise<Response> {
+  async #renderHtml(request: HttpRequest, error: unknown): Promise<HttpResponse> {
     const status = statusFor(error)
     if (!isHttpLike(error) && this.#debug()) {
       return this.#html(await debugPage(error, request.method(), request.fullUrl()), status)
@@ -258,16 +261,16 @@ export class ErrorHandler implements ExceptionHandler {
     return new IncomingRequest(request instanceof Request ? request : new Request('http://localhost/'))
   }
 
-  #json(body: unknown, status: number): Response {
-    return new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
+  #json(body: unknown, status: number): HttpResponse {
+    return new HttpResponse(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
   }
 
-  #html(body: string, status: number): Response {
-    return new Response(body, { status, headers: { 'content-type': 'text/html; charset=utf-8' } })
+  #html(body: string, status: number): HttpResponse {
+    return new HttpResponse(body, { status, headers: { 'content-type': 'text/html; charset=utf-8' } })
   }
 
-  #redirect(location: string): Response {
-    return new Response(null, { status: 302, headers: { Location: location } })
+  #redirect(location: string): HttpResponse {
+    return new HttpResponse(null, { status: 302, headers: { Location: location } })
   }
 
   #debug(): boolean {
@@ -284,12 +287,8 @@ export class ErrorHandler implements ExceptionHandler {
   }
 }
 
-/**
- * A copy of `response` with the headers added. The rendered response's own headers may be immutable (a fetch() or
- * Response.redirect() response), so they are never set in place.
- */
-function withHeaders(response: Response, extra: Record<string, string>): Response {
-  const headers = new Headers(response.headers)
-  for (const [name, value] of Object.entries(extra)) headers.set(name, value)
-  return new Response(response.body, { status: response.status, statusText: response.statusText, headers })
+/** `response` with the headers added (an HttpResponse's headers can always be set). */
+function withHeaders(response: HttpResponse, extra: Record<string, string>): HttpResponse {
+  for (const [name, value] of Object.entries(extra)) response.headers.set(name, value)
+  return response
 }

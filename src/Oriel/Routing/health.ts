@@ -1,4 +1,5 @@
 import { ConfigRepository, EventDispatcher, ExceptionHandler, type Container } from '@orieljs/contracts'
+import { HttpResponse } from '@orieljs/support'
 
 /**
  * Dispatched by the health route (`/up`) on every request (Laravel's DiagnosingHealth event). A listener checks
@@ -33,7 +34,7 @@ const STYLE =
  * The health route's page (Laravel's health-up view): "Application up", or "Application experiencing problems" with
  * status 500. Self-contained HTML with inline CSS: it loads nothing, so it answers even when the assets don't.
  */
-export function healthResponse(page: HealthPage = {}): Response {
+export function healthResponse(page: HealthPage = {}): HttpResponse {
   const healthy = page.healthy ?? true
   const time = page.milliseconds === undefined ? '' : ` Response rendered in <span class="time">${Math.round(page.milliseconds)} ms</span>.`
   const html =
@@ -43,14 +44,14 @@ export function healthResponse(page: HealthPage = {}): Response {
     `<span class="${healthy ? 'dot' : 'dot down'}" aria-hidden="true"></span>\n` +
     `<div>\n<h1>Application ${healthy ? 'up' : 'experiencing problems'}</h1>\n<p>HTTP request received.${time}</p>\n</div>\n` +
     '</main>\n</body>\n</html>\n'
-  return new Response(html, { status: healthy ? 200 : 500, headers: { 'content-type': 'text/html; charset=utf-8' } })
+  return new HttpResponse(html, { status: healthy ? 200 : 500, headers: { 'content-type': 'text/html; charset=utf-8' } })
 }
 
 /**
  * The `/up` action: dispatches DiagnosingHealth, then renders the page. A listener's exception is rethrown in debug
  * mode (the error page shows it); otherwise it is reported, and the page answers 500 without its message.
  */
-export async function diagnoseHealth(app: Container): Promise<Response> {
+export async function diagnoseHealth(app: Container): Promise<HttpResponse> {
   const started = performance.now()
   const config = app.bound(ConfigRepository) ? app.make(ConfigRepository) : undefined
   let healthy = true

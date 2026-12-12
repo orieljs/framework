@@ -1,6 +1,6 @@
 import { join } from 'node:path'
 import { Application, serve, VerifyCsrfToken, type RunningServer } from '@orieljs/framework'
-import type { HttpRequest, Middleware, Next } from '@orieljs/framework/contracts'
+import type { HttpRequest, HttpResponse, Middleware, Next } from '@orieljs/framework/contracts'
 import { LiveServiceProvider } from '@orieljs/live'
 
 export const LIVE_CLIENT_APP = join(import.meta.dirname, 'app')
@@ -15,7 +15,7 @@ const updates: RecordedUpdate[] = []
 
 /** Global middleware recording every Live update request. */
 class RecordUpdates implements Middleware {
-  async handle(request: HttpRequest, next: Next): Promise<Response> {
+  async handle(request: HttpRequest, next: Next): Promise<HttpResponse> {
     const content = (request as unknown as { content(): string }).content()
     if (request.path() === 'oriel/live/update' && content !== '') {
       const body = JSON.parse(content) as Omit<RecordedUpdate, 'headers'>

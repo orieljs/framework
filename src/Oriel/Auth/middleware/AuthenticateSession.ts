@@ -1,4 +1,4 @@
-import { AuthFactory, ConfigRepository, Session, type HttpRequest, type Middleware, type Next } from '@orieljs/contracts'
+import { AuthFactory, ConfigRepository, Session, type HttpRequest, type Middleware, type Next, type HttpResponse } from '@orieljs/contracts'
 import { inject } from '@orieljs/container'
 import { AuthenticationError } from '../errors'
 import type { SessionGuard } from '../guards/SessionGuard'
@@ -14,7 +14,7 @@ export class AuthenticateSession implements Middleware {
   protected readonly auth = inject(AuthFactory)
   protected readonly config = inject(ConfigRepository)
 
-  async handle(request: HttpRequest, next: Next): Promise<Response> {
+  async handle(request: HttpRequest, next: Next): Promise<HttpResponse | Response> {
     const guard = this.auth.guard() as Partial<SessionGuard>
     if (guard.hasStartedSession?.() !== true) return next(request)
     const session = guard as SessionGuard

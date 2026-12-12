@@ -16,6 +16,21 @@ const CROCKFORD = '0123456789ABCDEFGHJKMNPQRSTVWXYZ'
 const UUID = /^[\da-fA-F]{8}-[\da-fA-F]{4}-[\da-fA-F]{4}-[\da-fA-F]{4}-[\da-fA-F]{12}$/
 const ULID = /^[0-7][0-9A-HJKMNP-TV-Z]{25}$/i
 const escapeRegex = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+
+/** Str.is()'s patterns, compiled once: the request's is() checks the same few on every request. */
+const wildcards = new Map<string, RegExp>()
+const WILDCARDS_KEPT = 512
+
+function wildcard(pattern: string): RegExp {
+  let regex = wildcards.get(pattern)
+  if (regex === undefined) {
+    regex = new RegExp(`^${pattern.split('*').map(escapeRegex).join('.*')}$`, 's')
+    // The oldest goes first, so patterns made from input can't grow it without end.
+    if (wildcards.size >= WILDCARDS_KEPT) wildcards.delete(wildcards.keys().next().value!)
+    wildcards.set(pattern, regex)
+  }
+  return regex
+}
 /** Escapes characters for use inside a regular expression's [character class]. */
 const escapeClass = (s: string) => s.replace(/[\\\]^-]/g, '\\$&')
 /** PHP's trim($value, $characters): strips any of the characters from both ends. */
@@ -101,9 +116,8 @@ export const Str = {
   isUuid: (value: unknown): value is string => typeof value === 'string' && UUID.test(value),
   /** Laravel's Str::isUlid(): 26 Crockford characters in either case, the first at most 7. */
   isUlid: (value: unknown): value is string => typeof value === 'string' && ULID.test(value),
-  /** Wildcard match: `*` matches anything; everything else is literal. */
-  is: (pattern: string, value: string) =>
-    pattern === value || new RegExp(`^${pattern.split('*').map(escapeRegex).join('.*')}$`, 's').test(value),
+  /** Wildcard match: `*` matches anything; everything else is literal. A pattern is compiled once and kept. */
+  is: (pattern: string, value: string) => pattern === value || wildcard(pattern).test(value),
   startsWith: (v: string, needles: string | string[]) => anyOf(needles).some((n) => v.startsWith(n)),
   endsWith: (v: string, needles: string | string[]) => anyOf(needles).some((n) => v.endsWith(n)),
   contains: (v: string, needles: string | string[]) => anyOf(needles).some((n) => v.includes(n)),

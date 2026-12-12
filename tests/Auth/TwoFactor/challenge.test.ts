@@ -1,3 +1,4 @@
+import { HttpResponse } from '@orieljs/support'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -308,10 +309,12 @@ describe('TwoFactor challenge', () => {
     await boot()
     await createUser()
     await visit(async (twoFactor) => {
-      const next = async () => new Response('challenge page')
+      const next = async () => new HttpResponse('challenge page')
       const page = await new TwoFactorChallenge().handle({ expectsJson: () => false } as never, next)
       expect([page.status, page.headers.get('location')]).toEqual([302, expect.stringMatching(/\/login$/)])
       const json = await new TwoFactorChallenge().handle({ expectsJson: () => true } as never, next)
+      expect(json).toBeInstanceOf(HttpResponse)
+      expect(json.headers.get('content-type')).toMatch(/^application\/json/)
       expect([json.status, await json.json()]).toEqual([401, { message: 'Log in first.' }])
       await twoFactor.attempt(credentials)
       expect(await (await new TwoFactorChallenge().handle({} as never, next)).text()).toBe('challenge page')

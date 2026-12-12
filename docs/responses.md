@@ -89,16 +89,16 @@ res.headers.append('Vary', 'Accept')
 res.headers.delete('X-Debug')
 ```
 
-On Node, the headers of a response from `fetch()` or `Response.redirect()` can't be changed; Bun allows it. A
-middleware, which may receive such a response, changes the headers with `withHeaders()`, which returns a copy whose
-headers can be changed on both:
+A middleware may also receive a web `Response` (a route can return one, and the headers of one from `fetch()` or
+`Response.redirect()` can't be changed on Node). `withHeaders()` changes the headers of either kind: it gives back the
+same `HttpResponse` changed in place, or an `HttpResponse` made from the web `Response`:
 
 ```ts title="app/Http/Middleware/AddFrameOptions.ts"
 import { withHeaders } from '@orieljs/framework'
-import type { HttpRequest, Middleware, Next } from '@orieljs/framework/contracts'
+import type { HttpRequest, HttpResponse, Middleware, Next } from '@orieljs/framework/contracts'
 
 export class AddFrameOptions implements Middleware {
-  async handle(request: HttpRequest, next: Next): Promise<Response> {
+  async handle(request: HttpRequest, next: Next): Promise<HttpResponse | Response> {
     const response = await next(request)
 
     return withHeaders(response, (headers) => {

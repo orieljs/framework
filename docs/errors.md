@@ -206,20 +206,21 @@ Laravel's `respond()`, which changes every response the handler renders, isn't i
 
 ### Renderable exceptions
 
-An error class of your own can render itself. Give it a `render()` method that returns a `Response`:
+An error class of your own can render itself. Give it a `render()` method that returns a response (what `response()`
+makes, or a web `Response`):
 
 ```ts title="app/Exceptions/InvalidOrderException.ts"
-import { response } from '@orieljs/framework'
+import { response, type HttpResponse } from '@orieljs/framework'
 
 export class InvalidOrderException extends Error {
   /** Render the exception as an HTTP response. */
-  render(request: unknown): Response {
+  render(request: unknown): HttpResponse {
     return response('The order could not be processed.', 422)
   }
 }
 ```
 
-When `render()` returns something that isn't a `Response`, the error is rendered as usual. A `toResponse()` method
+When `render()` returns something that isn't a response, the error is rendered as usual. A `toResponse()` method
 works the same way. The error is still reported, unless its class is in `dontReport()`. Laravel's reportable
 exceptions, with a `report()` method of their own, aren't in Oriel: use a `report()` function in `withExceptions()`.
 

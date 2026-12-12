@@ -1,6 +1,6 @@
 import { runInNewContext } from 'node:vm'
 import { Route, vite } from '@orieljs/framework'
-import type { HttpRequest, Middleware, Next } from '@orieljs/framework/contracts'
+import type { HttpRequest, HttpResponse, Middleware, Next } from '@orieljs/framework/contracts'
 import { RefreshDatabase } from '@orieljs/framework/testing'
 import { expect, test } from 'vitest'
 import { appearance, HandleAppearance } from '../../app/Http/Middleware/HandleAppearance'
@@ -66,7 +66,7 @@ test('the script comes first in <head>, before the icon and the stylesheet, so t
 
 /** What an app's Content-Security-Policy middleware does first: a nonce for this request (Laravel's useCspNonce()). */
 class UseCspNonce implements Middleware {
-  async handle(request: HttpRequest, next: Next): Promise<Response> {
+  async handle(request: HttpRequest, next: Next): Promise<HttpResponse> {
     vite().useCspNonce('test-nonce')
     return next(request)
   }

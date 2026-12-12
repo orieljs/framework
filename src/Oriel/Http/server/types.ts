@@ -1,5 +1,6 @@
-import { HttpKernel, type Application } from '@orieljs/contracts'
+import { HttpKernel, type Application, type HttpResponse, type RequestSource } from '@orieljs/contracts'
 import { plainServerError } from '../Kernel'
+import { webSource } from '../webSource'
 import type { PublicFiles } from './static'
 
 export type Runtime = 'node' | 'bun'
@@ -59,22 +60,40 @@ export interface RunningServer {
 }
 
 /** HttpKernel.terminate() after the response went out (Laravel's terminable middleware). Never throws. */
-export async function terminateRequest(app: Application, request: Request, response: Response): Promise<void> {
+export async function terminateRequest(app: Application, request: Request | RequestSource, response: Response | HttpResponse): Promise<void> {
   try {
-    if (app.bound(HttpKernel)) await app.make(HttpKernel).terminate?.(request, response)
+    if (!app.bound(HttpKernel)) return
+    const kernel = app.make(HttpKernel)
+    // A kernel without handleSource() answered the source's web Request, so its terminate() gets that one.
+    const handled = kernel.handleSource === undefined && !(request instanceof Request) ? request.toWeb() : request
+    await kernel.terminate?.(handled, response)
   } catch (error) {
     console.error(error)
   }
 }
 
-/** A public file when one matches, else app.handle(), turning a crash outside the kernel into a plain 500. */
+/** A public file when one matches, else app.handle(), turning a crash outside the kernel into a plain 500 (Bun's). */
 export async function handleSafely(app: Application, request: Request, files?: PublicFiles): Promise<Response> {
   try {
     if (files !== undefined) {
-      const file = await files.serve(request)
-      if (file !== undefined) return file
+      const file = await files.serve(webSource(request))
+      if (file !== undefined) return file.toWeb()
     }
     return await app.handle(request)
+  } catch (error) {
+    console.error(error)
+    return plainServerError().toWeb()
+  }
+}
+
+/** handleSafely() for a request source (Node's server): Oriel's response, no web objects made. */
+export async function handleSourceSafely(app: Application, source: RequestSource, files?: PublicFiles): Promise<HttpResponse> {
+  try {
+    if (files !== undefined) {
+      const file = await files.serve(source)
+      if (file !== undefined) return file
+    }
+    return await app.handleSource(source)
   } catch (error) {
     console.error(error)
     return plainServerError()

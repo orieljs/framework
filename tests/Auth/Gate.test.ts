@@ -1,3 +1,4 @@
+import { HttpResponse } from '@orieljs/support'
 import { AuthFactory, ClassRegistry, Gate as GateToken, HttpRequest, type Authenticatable, type Guard } from '@orieljs/contracts'
 import { Container, inject } from '@orieljs/container'
 import { Application } from '@orieljs/foundation'
@@ -230,7 +231,7 @@ describe('the can middleware (Authorize)', () => {
     const scope = container.createScope()
     const request = fakeRequest({ route })
     scope.instance(HttpRequest, request)
-    return scope.run(() => scope.make(Authorize).handle(request, async () => new Response('allowed'), ability, ...models))
+    return scope.run(() => scope.make(Authorize).handle(request, async () => new HttpResponse('allowed'), ability, ...models))
   }
 
   test('passes the bound route model to the policy', async () => {

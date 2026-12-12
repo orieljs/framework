@@ -1,3 +1,4 @@
+import { HttpResponse } from '@orieljs/support'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -171,12 +172,12 @@ describe('the web stack end to end (EncryptCookies → AddQueuedCookies → Star
   const stack: Array<new () => Middleware> = [EncryptCookies, AddQueuedCookiesToResponse, StartSession, VerifyCsrfToken]
 
   /** A tiny stand-in for Http's pipeline: builds each middleware in the request scope and nests them. */
-  async function handle(app: Application, options: FakeRequestOptions, action: () => Response | Promise<Response>) {
+  async function handle(app: Application, options: FakeRequestOptions, action: () => Response | Promise<HttpResponse | Response>) {
     const scope: ContainerContract = app.createScope()
     const request = fakeRequest(options)
     scope.instance(HttpRequest, request)
     return scope.run(async () => {
-      const run = (index: number): Next => async (r) => (index === stack.length ? action() : scope.make(stack[index]!).handle(r, run(index + 1)))
+      const run = (index: number): Next => async (r) => HttpResponse.from(await (index === stack.length ? action() : scope.make(stack[index]!).handle(r, run(index + 1))))
       try {
         return await run(0)(request)
       } catch (error) {
@@ -187,7 +188,7 @@ describe('the web stack end to end (EncryptCookies → AddQueuedCookies → Star
   }
 
   /** The browser's cookie header after a response. */
-  const cookieHeader = (response: Response) =>
+  const cookieHeader = (response: HttpResponse | Response) =>
     response.headers
       .getSetCookie()
       .map((header) => header.split(';')[0])

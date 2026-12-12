@@ -15,6 +15,8 @@ const env = (ctx) => ({
   // PGGSSENCMODE: on macOS, libpq's GSSAPI attempt loads Apple frameworks that abort in a forked PHP-FPM worker
   // ("may have been in progress in another thread when fork() was called"); Linux servers don't need it.
   ...(ctx.db === 'pg' ? { DB_CONNECTION: 'pgsql', DB_URL: ctx.pgUrl, PGGSSENCMODE: 'disable' } : { DB_CONNECTION: 'sqlite' }),
+  // --session=cookie: the session in an encrypted cookie, as FastAPI and Next.js keep theirs.
+  ...(ctx.session === 'cookie' ? { SESSION_DRIVER: 'cookie' } : {}),
 })
 const prefix = (formula) => execFileSync('brew', ['--prefix', formula], { encoding: 'utf8' }).trim()
 const artisan = (ctx, ...args) => run('php', ['artisan', ...args], { cwd: dir(ctx), env: env(ctx) })

@@ -10,6 +10,7 @@ import {
   type Middleware,
   type MiddlewareConfigurator,
   type Next,
+  type RequestSource,
 } from '@orieljs/contracts'
 import { Container, currentContainer, inject } from '@orieljs/container'
 import { Repository } from '@orieljs/config'
@@ -23,9 +24,11 @@ import {
   Kernel,
   setClientAddress,
   TrimStrings,
+  webSource,
   type MiddlewareConfiguration,
 } from '@orieljs/http'
 import { PipelineServiceProvider } from '@orieljs/pipeline'
+import { HttpResponse } from '@orieljs/support'
 import { BaseRouter, SetCacheHeaders } from '@orieljs/routing'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { recordingHandler } from '../Routing/support'
@@ -45,7 +48,7 @@ class Outer implements Middleware {
     log.push(`outer:after:${response.status}`)
     return response
   }
-  async terminate(request: HttpRequest, response: Response) {
+  async terminate(request: HttpRequest, response: HttpResponse | Response) {
     log.push(`outer:terminate:${request.path()}:${response.status}`)
   }
 }
@@ -290,7 +293,7 @@ describe('withMiddleware() callbacks', () => {
     return made
   }
   const sent = { name: ' Ann ', token: ' abc ', bio: '', nested: { code: ' 12 ' } }
-  const field = async (response: Response, name: string) => ((await response.json()) as Record<string, unknown>)[name]
+  const field = async (response: HttpResponse | Response, name: string) => ((await response.json()) as Record<string, unknown>)[name]
 
   test('trimStrings({ except }) leaves the listed fields as sent, and a callback leaves the whole request', async () => {
     const { app } = await withCallbacks((m) =>
@@ -349,10 +352,9 @@ describe('cache.headers and cookies added on the way out', () => {
     class implements Middleware {
       async handle(request: HttpRequest, next: Next) {
         const response = await next(request)
-        const headers = new Headers(response.headers)
-        if (cacheControl !== undefined) headers.set('cache-control', cacheControl)
-        headers.append('set-cookie', `${name}; Path=/; HttpOnly`)
-        return new Response(response.body, { status: response.status, headers })
+        if (cacheControl !== undefined) response.headers.set('cache-control', cacheControl)
+        response.headers.append('set-cookie', `${name}; Path=/; HttpOnly`)
+        return response
       }
     }
   async function cached() {
@@ -394,5 +396,75 @@ describe('cache.headers and cookies added on the way out', () => {
   test("a Cache-Control an outer middleware writes after cache.headers is that middleware's, and stays", async () => {
     const { app } = await cached()
     expect((await app.handle(new Request('http://localhost/mine'))).headers.get('cache-control')).toBe('private, no-cache')
+  })
+})
+
+describe('HttpResponse through the kernel', () => {
+  test('handleSource() answers an HttpResponse, and a web Response a middleware returns is passed on as one', async () => {
+    const seen: string[] = []
+    class Watches implements Middleware {
+      async handle(request: HttpRequest, next: Next) {
+        const inner = await next(request)
+        seen.push(inner instanceof HttpResponse ? 'HttpResponse' : 'other')
+        return inner
+      }
+    }
+    class AnswersWeb implements Middleware {
+      async handle(request: HttpRequest, next: Next) {
+        await next(request)
+        return new Response('replaced', { status: 202, headers: { 'x-web': '1' } })
+      }
+    }
+    const { app, router, kernel } = await setup()
+    kernel.setGlobalMiddleware([Watches, AnswersWeb])
+    router.get('/x', () => 'original')
+    const response = await app.handleSource(webSource(new Request('http://localhost/x')))
+    expect(response).toBeInstanceOf(HttpResponse)
+    expect([response.status, response.headers.get('x-web'), await response.text()]).toEqual([202, '1', 'replaced'])
+    expect(seen).toEqual(['HttpResponse'])
+  })
+
+  test('an action returning a web Response keeps its status, headers and body, through handle() and handleSource()', async () => {
+    const { app, router } = await setup()
+    router.get('/raw', () => new Response('raw body', { status: 201, headers: { 'x-a': '1' } }))
+    const web = await app.handle(new Request('http://localhost/raw'))
+    expect(web).toBeInstanceOf(Response)
+    expect([web.status, web.headers.get('x-a'), await web.text()]).toEqual([201, '1', 'raw body'])
+    const own = await app.handleSource(webSource(new Request('http://localhost/raw')))
+    expect([own.status, own.headers.get('x-a'), await own.text()]).toEqual([201, '1', 'raw body'])
+  })
+
+  test('a string action answers text/html as before, and a HEAD drops its body', async () => {
+    const { app, router } = await setup()
+    router.get('/page', () => '<p>hi</p>')
+    const get = await app.handleSource(webSource(new Request('http://localhost/page')))
+    expect([get.status, get.headers.get('content-type'), await get.text()]).toEqual([200, 'text/html; charset=utf-8', '<p>hi</p>'])
+    const head = await app.handleSource(webSource(new Request('http://localhost/page', { method: 'HEAD' })))
+    expect([head.status, head.headers.get('content-type'), head.content]).toEqual([200, 'text/html; charset=utf-8', null])
+  })
+})
+
+describe('no web Request is made for a request served from a source', () => {
+  /** A source that refuses to become a web Request: the Node server's, with nothing asking for raw. */
+  const refusing = (method: string, target: string): RequestSource => ({
+    scheme: 'http',
+    method,
+    target,
+    host: 'localhost',
+    header: () => null,
+    headers: () => [],
+    body: () => null,
+    signal: () => new AbortController().signal,
+    clientAddress: () => '127.0.0.1',
+    toWeb: () => {
+      throw new Error('a web Request was made')
+    },
+  })
+
+  test('a route is found and answered', async () => {
+    const { app, router } = await setup()
+    router.get('/posts/{id}/', () => 'post')
+    const response = await app.handleSource(refusing('GET', '/posts/7/?x=1'))
+    expect([response.status, await response.text()]).toEqual([200, 'post'])
   })
 })

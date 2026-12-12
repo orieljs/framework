@@ -9,7 +9,7 @@ import {
   type OrielError,
   type Router,
 } from '@orieljs/contracts'
-import { app } from '@orieljs/support'
+import { app, HttpResponse } from '@orieljs/support'
 import { PathTraversalError } from './errors'
 import { LocalFilesystem } from './LocalFilesystem'
 
@@ -47,16 +47,17 @@ export class ServeFile {
     private readonly isProduction: boolean,
   ) {}
 
-  async handle(request: HttpRequest, path: string): Promise<Response> {
+  async handle(request: HttpRequest, path: string): Promise<HttpResponse> {
     if (!this.hasValidSignature(request)) throw new ServeFileError(this.isProduction ? 404 : 403)
     const disk = app(FilesystemManager).disk(this.disk)
     try {
       const found = disk instanceof LocalFilesystem ? await disk.fileExists(path) : await disk.exists(path)
       if (!found) throw new ServeFileError(404)
-      const [stream, type, size] = await Promise.all([disk.readStream(path), disk.mimeType(path), disk.size(path)])
-      return new Response(stream, {
-        headers: { ...HEADERS, 'Content-Type': type ?? 'application/octet-stream', 'Content-Length': String(size), 'Content-Disposition': inline(basename(path)) },
-      })
+      const [type, size] = await Promise.all([disk.mimeType(path), disk.size(path)])
+      const headers = { ...HEADERS, 'Content-Type': type ?? 'application/octet-stream', 'Content-Length': String(size), 'Content-Disposition': inline(basename(path)) }
+      // A local file goes out as itself (the server streams it, HEAD never opens it); another disk's as its stream.
+      const content = disk instanceof LocalFilesystem ? { kind: 'file' as const, path: disk.path(path), size } : await disk.readStream(path)
+      return new HttpResponse(content, { headers })
     } catch (error) {
       if (error instanceof PathTraversalError) throw new ServeFileError(404)
       throw error

@@ -1,4 +1,4 @@
-import { ConfigRepository, type HttpRequest, type Middleware, type Next } from '@orieljs/contracts'
+import { ConfigRepository, type HttpRequest, type Middleware, type HttpResponse, type Next } from '@orieljs/contracts'
 import { currentContainer } from '@orieljs/container'
 import { IncomingRequest } from '../IncomingRequest'
 
@@ -28,7 +28,7 @@ export class TrimStrings implements Middleware {
     TrimStrings.#skip = []
   }
 
-  async handle(request: HttpRequest, next: Next): Promise<Response> {
+  async handle(request: HttpRequest, next: Next): Promise<HttpResponse> {
     if (request instanceof IncomingRequest) {
       const configured = configuredExceptions('http.trim_strings_except')
       const skips = [...TrimStrings.#skip, ...configured.filter((entry): entry is Skip => typeof entry === 'function')]

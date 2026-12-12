@@ -1,3 +1,4 @@
+import type { HttpResponse } from '@orieljs/contracts'
 import { CurrentRoute, ViewFactory, type Middleware, type View } from '@orieljs/contracts'
 import { Container } from '@orieljs/container'
 import { BaseRouter, resourceRoutes, type RouteDefinition } from '@orieljs/routing'
@@ -10,7 +11,7 @@ class PostController {
   show() { return 'show' }
 }
 class Authenticate implements Middleware {
-  async handle(_request: never, next: (r: never) => Promise<Response>) { return next(_request) }
+  async handle(_request: never, next: (r: never) => Promise<HttpResponse | Response>) { return next(_request) }
 }
 const summary = (routes: readonly RouteDefinition[]) =>
   routes.map((r) => `${r.methods.join('|')} ${r.uri} ${r.getName() ?? '-'} ${r.getActionName()}`)

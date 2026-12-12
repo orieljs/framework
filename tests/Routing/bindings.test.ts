@@ -1,3 +1,4 @@
+import type { HttpResponse } from '@orieljs/contracts'
 import {
   CurrentRoute,
   ExceptionHandler,
@@ -101,7 +102,7 @@ describe('implicit binding', () => {
     app.instance(RouteModelResolver, fakeResolver())
     let seen: unknown
     class Peek {
-      async handle(request: never, next: (request: never) => Promise<Response>) {
+      async handle(request: never, next: (request: never) => Promise<HttpResponse | Response>) {
         seen = inject(CurrentRoute).parameters.post
         return next(request)
       }
@@ -214,7 +215,7 @@ describe('binding order (Laravel middleware priority)', () => {
 
 describe('throttle and binding', () => {
   /** Dispatches like the kernel, from one client IP (what ThrottleRequests keys a guest by). */
-  function fromIp(app: Container, router: BaseRouter, path: string): Promise<Response> {
+  function fromIp(app: Container, router: BaseRouter, path: string): Promise<HttpResponse | Response> {
     const scope = app.createScope()
     const request = Object.assign(fakeRequest('GET', `http://localhost${path}`), { ip: () => '10.0.0.1', user: async () => undefined })
     scope.instance(HttpRequestToken, request)

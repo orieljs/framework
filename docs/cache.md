@@ -255,6 +255,17 @@ declare const seconds: number
 const added = await Cache.add('key', 'value', seconds)
 ```
 
+#### Extending an item's expiry
+
+`touch()` gives a key a new expiry, counted from now, and leaves its value as it is. It returns `false`, and stores
+nothing, when the key is missing or has expired. A number of seconds of 0 or less removes the key:
+
+```ts
+declare const seconds: number
+// ---cut---
+const extended = await Cache.touch('key', seconds)
+```
+
 #### Storing items forever
 
 `forever()` stores a value with no expiry. Remove it with `forget()`:
@@ -328,9 +339,8 @@ const users = await cache().remember('users', seconds, () => DB.table('users').g
 ```
 
 > [!NOTE]
-> Laravel's cache also has `flexible()` (stale while revalidate), `memo()`, `putMany()`, `touch()` and a `failover`
-> driver. They aren't in Oriel: write each key with `put()`, and wrap a store's calls yourself to fall back on
-> another.
+> Laravel's cache also has `flexible()` (stale while revalidate), `memo()`, `putMany()` and a `failover` driver.
+> They aren't in Oriel: write each key with `put()`, and wrap a store's calls yourself to fall back on another.
 
 ## Cache tags
 
@@ -622,6 +632,13 @@ export class MapStore implements CacheStore {
     return this.increment(key, -by)
   }
 
+  async touch(key: string, seconds: number): Promise<boolean> {
+    const entry = this.live(key)
+    if (entry === undefined) return false
+    entry.expiresAt = Date.now() + seconds * 1000
+    return true
+  }
+
   async forget(key: string): Promise<boolean> {
     return this.entries.delete(key)
   }
@@ -661,6 +678,7 @@ export declare class MapStore implements CacheStore {
   add(key: string, value: unknown, seconds?: number): Promise<boolean>
   increment(key: string, by: number): Promise<number>
   decrement(key: string, by: number): Promise<number>
+  touch(key: string, seconds: number): Promise<boolean>
   forget(key: string): Promise<boolean>
   flush(): Promise<boolean>
 }

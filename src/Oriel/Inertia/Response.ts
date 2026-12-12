@@ -36,7 +36,9 @@ export interface ResponseSettings {
 
 /** Path and query of the request, keeping a trailing slash (inertia-laravel's default URL resolver). */
 export function defaultUrl(request: HttpRequest): string {
-  const url = new URL(request.raw.url)
+  // The target as sent, read as a URL on this host (as IncomingRequest reads it), with no web Request made.
+  const target = request.source.target
+  const url = new URL(`http://localhost${target.startsWith('/') ? target : `/${target}`}`)
   return `${url.pathname}${url.search}`
 }
 

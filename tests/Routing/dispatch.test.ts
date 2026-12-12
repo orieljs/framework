@@ -1,3 +1,4 @@
+import { HttpResponse } from '@orieljs/support'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { CurrentRoute, HttpRequest, ViewFactory, type Middleware, type Next } from '@orieljs/contracts'
 import { Container, inject } from '@orieljs/container'
@@ -315,8 +316,11 @@ describe('a TSX element', () => {
 
 describe('toResponse', () => {
   test('converts return values the way Laravel does (null is 204 here)', async () => {
-    const same = new Response('x')
-    expect(await toResponse(undefined, same)).toBe(same)
+    const own = new HttpResponse('own')
+    expect(await toResponse(undefined, own)).toBe(own)
+    const web = await toResponse(undefined, new Response('x', { status: 201, headers: { 'x-a': '1' } }))
+    expect(web).toBeInstanceOf(HttpResponse)
+    expect([web.status, web.headers.get('x-a'), await web.text()]).toEqual([201, '1', 'x'])
     expect((await toResponse(undefined, null)).status).toBe(204)
     expect(await (await toResponse(undefined, 42)).text()).toBe('42')
     const json = await toResponse(undefined, { a: 1 })
@@ -331,5 +335,33 @@ describe('toResponse', () => {
     const request = { id: 'r' }
     const responsable = await toResponse(request, { toResponse: (r: unknown) => (r === request ? 'from responsable' : 'wrong') })
     expect(await responsable.text()).toBe('from responsable')
+  })
+})
+
+describe("a route's middleware, resolved once", () => {
+  test('middleware added to a group or an alias after the first request applies to the next', async () => {
+    const { app, router } = await makeRouterApp()
+    router.middlewareGroup('web', [])
+    await router.group({ middleware: ['web'] }, () => void router.get('/page', () => 'page'))
+    await send(app, router, 'GET', '/page')
+    expect(log).toEqual([])
+    router.pushMiddlewareToGroup('web', Second)
+    await send(app, router, 'GET', '/page')
+    expect(log).toEqual(['second'])
+    router.aliasMiddleware('first', First)
+    router.pushMiddlewareToGroup('web', 'first:x')
+    await send(app, router, 'GET', '/page')
+    expect(log).toEqual(['second', 'second', 'first:x'])
+  })
+
+  test("middleware added to the route itself after the first request applies to the next", async () => {
+    const { app, router } = await makeRouterApp()
+    const route = router.get('/page', () => 'page')
+    await send(app, router, 'GET', '/page')
+    route.middleware(Second)
+    await send(app, router, 'GET', '/page')
+    route.withoutMiddleware(Second)
+    await send(app, router, 'GET', '/page')
+    expect(log).toEqual(['second'])
   })
 })

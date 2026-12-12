@@ -2,9 +2,10 @@ import { ConfigRepository, FilesystemManager, UrlGenerator, ValidationFactory, t
 import { VercelBlobFilesystem } from '@orieljs/filesystem'
 import { LiveError, TemporaryUploadedFile, UploadAlreadyStoredError } from '@orieljs/live'
 import { FakeFile, StorageFake, travelBack, travelTo } from '@orieljs/framework/testing'
+import { HttpResponse, IncomingRequest } from '@orieljs/framework'
 import { afterEach, describe, expect, test } from 'vitest'
 import { dehydrate, hydrate } from '../../src/Oriel/Live/synthesizers'
-import { temporaryFileFromReference } from '../../src/Oriel/Live/uploads'
+import { handlePreview, temporaryFileFromReference } from '../../src/Oriel/Live/uploads'
 import { FakeBlobClient } from '../Filesystem/support/FakeBlobClient'
 import { LiveTest } from './support/LiveTest'
 
@@ -212,6 +213,16 @@ describe('previews', () => {
     expect(response.headers.get('Content-Security-Policy')).toBe("sandbox; default-src 'none'")
     expect(response.headers.get('Content-Disposition')).toBe(`attachment; filename="${file.filename}"`)
     expect(new Uint8Array(await new Response(response.content).arrayBuffer()).length).toBeGreaterThan(0)
+  })
+
+  test('the preview is an HttpResponse with the bytes', async () => {
+    StorageFake.fake('local')
+    const file = temporaryFileFromReference((await upload(FakeFile.image('photo.png')))[0]!)
+    const request = new IncomingRequest(new Request(new URL(file.temporaryUrl(), 'http://localhost')))
+    const response = await handlePreview(request, file.filename)
+    expect(response).toBeInstanceOf(HttpResponse)
+    expect((response as HttpResponse).content).toBeInstanceOf(Uint8Array)
+    expect(response.headers.get('content-type')).toBe('image/png')
   })
 
   test('a link stays the same within the hour, so a re-render does not reload the image', async () => {

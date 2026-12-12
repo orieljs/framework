@@ -132,6 +132,10 @@ export class CacheManager implements CacheManagerToken {
   increment(key: string, by?: number): Promise<number> {
     return this.store().increment(key, by)
   }
+
+  touch(key: string, ttlSeconds: number): Promise<boolean> {
+    return this.store().touch(key, ttlSeconds)
+  }
   decrement(key: string, by?: number): Promise<number> {
     return this.store().decrement(key, by)
   }

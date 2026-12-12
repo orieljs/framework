@@ -2,7 +2,7 @@
 // so each export is listed and collisions are aliased. Contracts are on '@orieljs/framework/contracts'.
 export { BindingResolutionError, CircularDependencyError, Container, ContainerNotAvailableError, currentContainer, inject } from '@orieljs/container'
 export { Collection, ItemNotFoundError, LazyCollection, MultipleItemsFoundError } from '@orieljs/collections'
-export { __, app, Arr, ClassRegistry, collect, config, facade, MissingPackageError, now, report, rescue, retry, ServiceProvider, Str, Stringable, tap, ValidatedInput, value } from '@orieljs/support'
+export { __, app, Arr, ClassRegistry, collect, config, facade, HttpResponse, MissingPackageError, now, report, rescue, ResponseHeaders, retry, ServiceProvider, Str, Stringable, tap, ValidatedInput, value } from '@orieljs/support'
 export type { Facade, FacadeStatics } from '@orieljs/support'
 export { env, Repository, Config } from '@orieljs/config'
 export { ApplicationBuilder, ClassNameMap, ProviderBootError, ProviderRegisterError, RenameClasses, currentVite, vite, Vite, ViteError, ViteHtml, viteReactRefresh } from '@orieljs/foundation'

@@ -58,14 +58,29 @@ export class CacheRateLimiter implements RateLimiter {
     // The first count is added as 1, so an increment() that returns 1 can only follow a count that vanished.
     if (await cache.add(clean, 1, decaySeconds)) return 1
     const hits = await cache.increment(clean)
-    // The count expired between add() and increment(), which then stored it forever: give it the window again.
-    if (hits === 1) await cache.put(clean, 1, decaySeconds)
+    // The count vanished between add() and increment() (expired, or cleared), and increment() stored it with no
+    // expiry: give it the rest of the timer's window. touch() leaves the count alone, so hits made at the same moment
+    // all stay counted (a put() of 1 would wipe them).
+    if (hits === 1) await cache.touch(clean, await this.#secondsLeft(clean, decaySeconds))
     return hits
   }
 
-  /** Takes back `amount` hits, as Laravel's decrement(); `decaySeconds` is taken for its signature. Returns the hit count. */
-  async decrement(key: string, _decaySeconds = 60, amount = 1): Promise<number> {
-    return this.store().decrement(this.cleanKey(key), amount)
+  /**
+   * Takes back `amount` hits, as Laravel's decrement(). Returns the hit count. One below 0 lasts as long as the key's
+   * window; when the window has ended (an attempt taken back too late), nothing is kept, so the next one starts at 0.
+   */
+  async decrement(key: string, decaySeconds = 60, amount = 1): Promise<number> {
+    const clean = this.cleanKey(key)
+    const cache = this.store()
+    const hits = await cache.decrement(clean, amount)
+    if (hits >= 0) return hits
+    // The count may have vanished, and decrement() stored this one with no expiry.
+    if (await cache.has(`${clean}:timer`)) {
+      await cache.touch(clean, await this.#secondsLeft(clean, decaySeconds))
+      return hits
+    }
+    await cache.forget(clean)
+    return 0
   }
 
   attempts(key: string): Promise<number> {
@@ -94,5 +109,11 @@ export class CacheRateLimiter implements RateLimiter {
 
   async #attempts(clean: string): Promise<number> {
     return Number((await this.store().get<number>(clean)) ?? 0)
+  }
+
+  /** What is left of the key's window, by its timer: at least a second; the whole decay when the timer is gone too. */
+  async #secondsLeft(clean: string, decaySeconds: number): Promise<number> {
+    const timer = await this.store().get<number>(`${clean}:timer`)
+    return timer === undefined ? decaySeconds : Math.max(1, Number(timer) - now())
   }
 }

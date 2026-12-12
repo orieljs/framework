@@ -2,12 +2,13 @@
 // CPU profiles of Oriel under load, one per database and route (bench/README.md, "Profiling").
 //
 //   BENCH_PG_URL=postgres://user:pass@127.0.0.1:5432/postgres node bench/profile-run.mjs
-//     [--setup] [--db=pg|sqlite|both] [--routes=/plaintext,/json,/db,/page,/rows] [--out=<dir>]
+//     [--setup] [--db=pg|sqlite|both] [--routes=/plaintext,/json,/db,/page,/rows] [--session=database|cookie] [--out=<dir>]
 //
 // For each database: seed, then per route: start Oriel with --cpu-prof into a fresh folder, a 3 s warm-up and one
 // 15 s wrk run, stop (SIGTERM: the server exits cleanly and writes its profile), keep the largest profile (the
 // server's; `oriel migrate` writes a small one too) as <db>-<route>.cpuprofile, and its summary from bench/profile.mjs
-// in <out>/summaries.md (default .bench-work/profiles). /page is profiled for a returning visitor.
+// in <out>/summaries.md (default .bench-work/profiles). /page is profiled for a returning visitor; --session=cookie runs
+// Oriel on its cookie session driver (as bench/run.mjs does).
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
@@ -48,7 +49,7 @@ mkdirSync(out, { recursive: true })
 const summaries = []
 let setUp = false
 for (const db of databases) {
-  const ctx = { root, work, db, pgUrl: db === 'pg' ? databaseUrl(pgUrl, 'bench_oriel') : undefined }
+  const ctx = { root, work, db, session: String(options.session ?? 'database'), pgUrl: db === 'pg' ? databaseUrl(pgUrl, 'bench_oriel') : undefined }
   if (!setUp && options.setup) {
     console.log('[oriel] setup')
     await stack.setup(ctx)
@@ -81,7 +82,7 @@ for (const db of databases) {
     renameSync(join(dir, largest), target)
     rmSync(dir, { recursive: true, force: true })
     const summary = execFileSync('node', [join(root, 'bench/profile.mjs'), target], { encoding: 'utf8' })
-    summaries.push(`## ${db} ${route}${route === '/page' ? ' (returning visitor)' : ''}\n\n\`\`\`\n${summary.trim()}\n\`\`\`\n`)
+    summaries.push(`## ${db} ${route}${route === '/page' ? ` (returning visitor${ctx.session === 'cookie' ? ', cookie session' : ''})` : ''}\n\n\`\`\`\n${summary.trim()}\n\`\`\`\n`)
   }
 }
 writeFileSync(join(out, 'summaries.md'), summaries.join('\n'))

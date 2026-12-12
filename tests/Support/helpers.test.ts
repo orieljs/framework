@@ -1,7 +1,7 @@
 import { Application, ConfigRepository, ExceptionHandler, token } from '@orieljs/contracts'
 import { Container } from '@orieljs/container'
 import { Application as App } from '@orieljs/foundation'
-import { app, collect, config, now, report, rescue, retry, tap, value } from '@orieljs/support'
+import { app, collect, config, HttpResponse, now, report, rescue, retry, tap, value } from '@orieljs/support'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 
 afterEach(() => Container.setInstance(undefined))
@@ -122,7 +122,7 @@ describe('report() and rescue()', () => {
       report: async (error: unknown) => {
         if (!(error instanceof Ignored)) reported.push(error)
       },
-      render: async () => new Response(null, { status: 500 }),
+      render: async () => new HttpResponse(null, { status: 500 }),
     } as ExceptionHandler)
     return reported
   }

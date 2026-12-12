@@ -1,3 +1,4 @@
+import type { HttpResponse } from '@orieljs/contracts'
 import { createHash } from 'node:crypto'
 import { HttpRequest, RateLimiter as RateLimiterToken } from '@orieljs/contracts'
 import { Container } from '@orieljs/container'
@@ -27,7 +28,7 @@ async function throttledApp() {
 }
 
 /** Dispatches like the kernel, from a client IP and optionally a signed-in user (what the auth middleware sets). */
-function send(app: Container, router: BaseRouter, method: string, path: string, ip = '127.0.0.1', userId?: number): Promise<Response> {
+function send(app: Container, router: BaseRouter, method: string, path: string, ip = '127.0.0.1', userId?: number): Promise<HttpResponse | Response> {
   const scope = app.createScope()
   const request = Object.assign(fakeRequest(method, `http://localhost${path}`), {
     ip: () => ip,
@@ -118,7 +119,7 @@ describe('throttle:<name>', () => {
     router.get('/old', () => 'old').middleware('throttle:2,1')
     return { app, router }
   }
-  const statuses = async (calls: Array<() => Promise<Response>>) => {
+  const statuses = async (calls: Array<() => Promise<HttpResponse | Response>>) => {
     const out: number[] = []
     for (const call of calls) out.push((await call()).status)
     return out

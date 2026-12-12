@@ -1,3 +1,4 @@
+import { HttpResponse } from '@orieljs/support'
 import { randomBytes } from 'node:crypto'
 import {
   AuthFactory,
@@ -75,7 +76,7 @@ async function visit(
     scope.run(() =>
       scope.make(AuthenticateSession).handle(request, async () => {
         await action?.(guard())
-        return new Response('next')
+        return new HttpResponse('next')
       }),
     )
   return { scope, session, guard, run, lookups, recalls, jar: () => scope.make(CookieJarToken) as CookieJar }

@@ -54,6 +54,28 @@ class RedisCacheTest extends IntegrationTest {
 
 /** The same behaviour on every backend. */
 function suite(t: IntegrationTest): void {
+  test('touch() keeps a present key with its value and a new expiry; a missing key is false', async () => {
+    await Cache.put('touched', 'v', 60)
+    expect(await Cache.touch('touched', 120)).toBe(true)
+    expect(await Cache.get('touched')).toBe('v')
+    expect(await Cache.touch('touch-missing', 60)).toBe(false)
+    expect(await Cache.has('touch-missing')).toBe(false)
+  })
+
+  test('touch() twice in the same second is true both times', async () => {
+    await Cache.put('twice', 'v', 60)
+    expect([await Cache.touch('twice', 120), await Cache.touch('twice', 120)]).toEqual([true, true])
+  })
+
+  test('touch() gives a count made by increment(), which has no expiry, one that ends', async () => {
+    await Cache.increment('made')
+    expect(await Cache.touch('made', 1)).toBe(true)
+    await Cache.increment('made')
+    expect(await Cache.get('made')).toBe(2)
+    await new Promise((resolve) => setTimeout(resolve, 2_100))
+    expect(await Cache.get('made')).toBeUndefined()
+  })
+
   test('increments at once all count', async () => {
     await Promise.all(Array.from({ length: 20 }, () => Cache.increment('hits')))
     expect(await Cache.get('hits')).toBe(20)
