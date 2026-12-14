@@ -283,7 +283,7 @@ export class FakeConnection implements DatabaseConnection {
   }
 
   // Test-only stubs: Cache never uses nested/held-open transactions (only `transaction(fn)`), but implementing
-  // DatabaseConnection now requires these (Database CCR-1, commit 96d497f).
+  // DatabaseConnection requires these.
   async beginTransaction(): Promise<void> {}
   async commit(): Promise<void> {}
   async rollBack(): Promise<void> {}

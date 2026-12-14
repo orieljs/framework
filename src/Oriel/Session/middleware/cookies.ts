@@ -25,7 +25,7 @@ export function attachCookie(response: Response | HttpResponse, cookie: Cookie):
 
 /**
  * Whether a cookie should be Secure. An explicit `true`/`false` always wins; when `secure` is null/undefined
- * (the default, ruling F6), it follows Symfony's `setSecureDefault`: Secure when the request itself is HTTPS.
+ * (the default), it follows Symfony's `setSecureDefault`: Secure when the request itself is HTTPS.
  */
 function resolveSecure(secure: boolean | null | undefined, request: HttpRequest | undefined): boolean {
   return secure ?? (request !== undefined && request.url().startsWith('https:'))

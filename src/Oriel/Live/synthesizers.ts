@@ -44,7 +44,7 @@ function classNameOf(registry: ClassRegistry, cls: Class<unknown>): string {
 
 /**
  * Encodes one public property value for the snapshot. Only primitives, arrays, plain objects, Dates, saved models,
- * collections and temporary uploads are allowed (spec §5.2): anything else throws a LiveError naming the property.
+ * collections and temporary uploads are allowed: anything else throws a LiveError naming the property.
  */
 export function dehydrate(value: unknown, registry: ClassRegistry, path: string, seen: Set<object> = new Set()): Dehydrated {
   switch (typeof value) {

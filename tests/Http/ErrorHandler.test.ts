@@ -68,7 +68,7 @@ async function setup(config: Record<string, unknown> = {}) {
 }
 
 describe('status mapping', () => {
-  test('statusFor() follows spec §7', () => {
+  test('statusFor() maps each kind of error to its status', () => {
     expect([
       statusFor(oriel('Http', '', { status: 418 })),
       statusFor(oriel('ModelNotFound')),

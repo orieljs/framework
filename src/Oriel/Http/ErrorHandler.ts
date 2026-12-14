@@ -35,7 +35,7 @@ const HTTP_KINDS = new Set<ErrorKind>(['Http', 'ModelNotFound', 'Authorization',
 const kindOf = (error: unknown): ErrorKind | undefined =>
   typeof error === 'object' && error !== null && typeof (error as OrielError).kind === 'string' ? (error as OrielError).kind : undefined
 
-/** HTTP status for an error (spec §7). */
+/** HTTP status for an error. */
 export function statusFor(error: unknown): number {
   const status = (error as Partial<OrielError> | null)?.status
   switch (kindOf(error)) {
@@ -72,7 +72,7 @@ const isHttpLike = (error: unknown): boolean => {
   return kind !== undefined && HTTP_KINDS.has(kind)
 }
 
-/** The exception handler (spec §7): report through the LogManager, render by error kind. */
+/** The exception handler: report through the LogManager, render by error kind. */
 export class ErrorHandler implements ExceptionHandler {
   /** Input keys never flashed back on a validation redirect. */
   protected dontFlash = ['current_password', 'password', 'password_confirmation']

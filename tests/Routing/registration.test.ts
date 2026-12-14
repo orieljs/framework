@@ -202,7 +202,7 @@ describe('patterns, bindings and middleware registries', () => {
     expect(router.getModel('code')).toBeUndefined()
   })
 
-  test('aliases and groups (PC2): web and api start empty; push/prepend skip duplicates', () => {
+  test('aliases and groups: web and api start empty; push/prepend skip duplicates', () => {
     const router = new BaseRouter()
     expect(router.getMiddlewareGroups()).toEqual({ web: [], api: [] })
     router.aliasMiddleware('auth', Authenticate)

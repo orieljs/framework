@@ -84,7 +84,7 @@ export interface ExceptionHandler {
 }
 export const ExceptionHandler = token<ExceptionHandler>('Foundation.ExceptionHandler')
 
-/** Paths passed to Application.configure().withRouting(). Routing (Wave 1) loads them. */
+/** Paths passed to Application.configure().withRouting(). Routing loads them. */
 export interface RoutingPaths {
   /** One route file or several, loaded in order (Laravel's `withRouting(web: [...])`). */
   web?: string | string[]
@@ -109,7 +109,7 @@ export interface ExceptionsConfigurator {
   shouldRenderJsonWhen(callback: (request: HttpRequest, error: unknown) => boolean): this
 }
 
-/** Callbacks collected by withMiddleware()/withExceptions(); invoked by Http / the exception handler (Wave 1). */
+/** Callbacks collected by withMiddleware()/withExceptions(); invoked by Http / the exception handler. */
 export type ConfigCallbacks<T> = Array<(configurator: T) => void>
 /** Typed as unknown here because MiddlewareConfigurator lives in Contracts/Http; Http casts on use. */
 export const MiddlewareCallbacks = token<ConfigCallbacks<unknown>>('Foundation.MiddlewareCallbacks')

@@ -81,7 +81,7 @@ export function workerOptionsFrom(option: (name: string) => unknown): WorkerOpti
   }
 }
 
-/** The queue:* commands, registered as closure commands (PC1). */
+/** The queue:* commands, registered as closure commands. */
 export function registerQueueCommands(kernel: ConsoleKernel, context: QueueCommandContext): void {
   const { container } = context
   const define = (signature: string, description: string, handler: (out: CommandContext) => Promise<number>) =>

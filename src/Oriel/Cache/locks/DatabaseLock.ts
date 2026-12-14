@@ -5,7 +5,7 @@ import { LockTimeoutError } from '../errors'
 import { insertOrTakeOver } from '../insertOrTakeOver'
 
 // See DatabaseStore.ts: a 10-year TTL from now, not an epoch sentinel — `expiration` is an `integer` column and
-// FileStore's 9999999999999 sentinel overflows it on Postgres/MySQL (B8). Matches Laravel's DatabaseStore/DatabaseLock.
+// FileStore's 9999999999999 sentinel overflows it on Postgres/MySQL. Matches Laravel's DatabaseStore/DatabaseLock.
 const FOREVER_SECONDS = 315360000
 const now = (): number => Math.floor(Date.now() / 1000)
 

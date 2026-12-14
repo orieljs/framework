@@ -231,7 +231,7 @@ async function exportCommand(app: Application, out: Io): Promise<number> {
   }
 }
 
-/** Registers `serve`, `route:list`, `export` and `install:api` as closure commands (PC1). */
+/** Registers `serve`, `route:list`, `export` and `install:api` as closure commands. */
 export function registerHttpCommands(kernel: ConsoleKernel, app: Application, options: HttpCommandOptions = {}): void {
   const serveApp = options.serve ?? serve
   const terminalWidth = options.terminalWidth ?? (() => process.stdout.columns ?? 120)

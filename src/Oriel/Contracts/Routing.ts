@@ -97,7 +97,7 @@ export const Router = token<Router>('Routing.Router')
 
 /**
  * Resolves implicit route-model bindings by naming convention ({post} → Post).
- * Bound by Database (Wave 1) so that Routing never imports Database.
+ * Bound by Database so that Routing never imports Database.
  * Returns undefined when no model matches the parameter name. Throws ModelNotFound when the model exists but the row doesn't.
  */
 export interface RouteModelResolver {

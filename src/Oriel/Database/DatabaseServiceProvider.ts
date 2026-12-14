@@ -75,7 +75,7 @@ function currentRequest(): HttpRequest | undefined {
   try {
     return container.make(HttpRequest)
   } catch {
-    return undefined // scoped binding resolved outside a request scope (R13)
+    return undefined // scoped binding resolved outside a request scope
   }
 }
 

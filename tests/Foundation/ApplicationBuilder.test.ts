@@ -62,7 +62,7 @@ test('routing paths are absolute; health stays a URI; apiPrefix defaults to api'
   })
 })
 
-test('middleware and exception callbacks are collected for Wave 1', async () => {
+test('middleware and exception callbacks are collected for Http and the exception handler', async () => {
   const app = await create()
   // First, Foundation's own: it puts RenameClasses (a scrambled build's class names) outermost.
   const [rename, ...rest] = app.make(MiddlewareCallbacks)

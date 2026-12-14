@@ -147,7 +147,7 @@ const parse = <T>(file: TreeFile, what: string): T => {
   }
 }
 
-/** Composes the layers in order (D3): replace, package.json merge, root _gitignore concatenation, layer.json removals. */
+/** Composes the layers in order: replace, package.json merge, root _gitignore concatenation, layer.json removals. */
 export function composeKit(options: ComposeOptions): Tree {
   const tree: Tree = new Map()
   for (const layer of options.layers) {

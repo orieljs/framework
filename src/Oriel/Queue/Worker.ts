@@ -77,7 +77,7 @@ const UNREAD: unique symbol = Symbol('unread')
 /**
  * Laravel's Illuminate\Queue\Worker: pops jobs, runs each in a fresh container scope, applies tries / backoff /
  * retryUntil / timeout, and stops on a signal, a restart broadcast, memory, --max-jobs, --max-time or an empty queue.
- * A job's error never crashes the loop (spec §7): it's reported and the job is released or failed. Nor does an
+ * A job's error never crashes the loop: it's reported and the job is released or failed. Nor does an
  * unhandled rejection leaked from a job's handle(): it's reported the same way, and the job (if not already failed)
  * is failed with it.
  */
@@ -140,7 +140,7 @@ export class Worker {
 
   /**
    * `--once`: processes the next job, or sleeps when there is none. Laravel's runNextJob doesn't listen for stop
-   * signals, but spec §7 still binds here: the unhandled-rejection guard (F2) is installed for the duration of the
+   * signals, but a job's error must not crash it either: the unhandled-rejection guard is installed for the duration of the
    * single run, through the same helper listenForSignals() uses, so a leaked rejection fails the job instead of
    * crashing the process. Returns EXIT_ERROR when the job timed out, EXIT_SUCCESS otherwise.
    */
@@ -201,7 +201,7 @@ export class Worker {
       await this.markJobAsFailedIfAlreadyExceedsMaxAttempts(workable, options.maxTries)
       if (job.isDeleted()) return
       await this.fireWithTimeout(workable, options)
-      // A leaked unhandled rejection (F2) may have fired while fire() was running; wait for it to finish failing
+      // A leaked unhandled rejection may have fired while fire() was running; wait for it to finish failing
       // the job before deciding whether it actually succeeded, so "processed" never races "failed" for the same job.
       if (this.pendingRejection) {
         const pending = this.pendingRejection
@@ -411,7 +411,7 @@ export class Worker {
   }
 
   /**
-   * Spec §7: an unhandled rejection leaked from a job's handle() must not crash the worker. It's reported through
+   * An unhandled rejection leaked from a job's handle() must not crash the worker. It's reported through
    * the same path as any other job error, and the job currently running — if there is one, and it hasn't already
    * failed — is failed with it, exactly as handleJobException fails a job.
    */

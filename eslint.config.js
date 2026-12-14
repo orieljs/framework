@@ -32,7 +32,7 @@ export default tseslint.config(
     ignores: ['src/Oriel/Foundation/**', 'src/Oriel/Framework/**', 'src/Oriel/Testing/**'],
     rules: {
       'no-restricted-imports': ['error', {
-        patterns: [{ group: ['@orieljs/*', ...allowed], message: 'Components may only import contracts, container, support and collections (spec §3 rule 1).' }],
+        patterns: [{ group: ['@orieljs/*', ...allowed], message: 'Components may only import contracts, container, support and collections.' }],
       }],
     },
   },

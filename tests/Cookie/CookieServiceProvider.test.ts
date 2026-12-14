@@ -8,7 +8,7 @@ import { fakeRequest } from './support'
 
 afterEach(() => Container.setInstance(undefined))
 
-/** Only what the providers use from the Router contract (PC2). */
+/** Only what the providers use from the Router contract. */
 function fakeRouter() {
   const groups: Record<string, MiddlewareReference[]> = { web: [], api: [] }
   const router = {

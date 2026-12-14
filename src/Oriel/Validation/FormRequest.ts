@@ -8,7 +8,7 @@ type ValidatedData<F extends FormRequest> = InferValidatedType<Awaited<ReturnTyp
 
 /**
  * Mirrors Illuminate\Foundation\Http\FormRequest, minus dependency injection by type (Oriel resolves the current
- * request and the ValidationFactory through inject(), never through constructor parameters — see spec §3 rule 5).
+ * request and the ValidationFactory through inject(), never through constructor parameters).
  * A subclass only has to implement rules(); authorize()/messages()/attributes() default to Laravel's own defaults.
  */
 export abstract class FormRequest {
@@ -39,7 +39,7 @@ export abstract class FormRequest {
   }
 
   /**
-   * `const data = await StorePostRequest.validate()` (spec §4.3). Resolves the current request and the
+   * `const data = await StorePostRequest.validate()`. Resolves the current request and the
    * ValidationFactory from the active container, runs prepareForValidation(), then authorize() (throwing
    * AuthorizationErrorImpl if it returns false), then validates request.all() against rules()/messages()/attributes(),
    * with stopOnFirstFailure and the after() callbacks, and returns the validated data (or throws the 422

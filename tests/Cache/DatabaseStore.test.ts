@@ -65,7 +65,7 @@ describe('add', () => {
     expect(await store.get('perm')).toBe('v')
   })
 
-  test('a concurrent first insert on the same key returns false instead of throwing (B10)', async () => {
+  test('a concurrent first insert on the same key returns false instead of throwing', async () => {
     // Another process inserts the key just before our own insert. Our insert hits the unique constraint and
     // add() falls back to a conditional update that only succeeds on an expired row, so it returns false.
     // The fake aborts a transaction after a failed statement (as Postgres does), so this also fails if the
@@ -115,7 +115,7 @@ describe('increment/decrement', () => {
     expect(await store.decrement('hits', 2)).toBe(3)
   })
 
-  test('a concurrent first insert on the same key retries instead of throwing (B10)', async () => {
+  test('a concurrent first insert on the same key retries instead of throwing', async () => {
     // Same race as add(): two writers' increment() calls on a brand-new key both see no existing row under
     // lockForUpdate() (first() returns undefined here), then both attempt insert(). The loser's insert() throws
     // a unique-constraint violation; increment() must retry once, this time seeing the row the winner just

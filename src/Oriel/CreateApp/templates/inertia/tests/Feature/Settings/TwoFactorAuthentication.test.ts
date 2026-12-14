@@ -89,7 +89,7 @@ test('enabling starts a setup whose QR code and setup key come as no-store JSON,
   expect(qr.url.startsWith('otpauth://totp/')).toBe(true)
   expect(qr.url).toContain(`?secret=${secretKey}&`)
 
-  // A full load: neither the props in data-page nor anything else in the HTML holds the key (U1).
+  // A full load: neither the props in data-page nor anything else in the HTML holds the key.
   ;(await t.get('/settings/two-factor')).assertOk().assertDontSee(secretKey)
   // The same setup until it is confirmed.
   expect((await t.getJson('/settings/two-factor/secret-key')).json<{ secretKey: string }>().secretKey).toBe(secretKey)
@@ -112,7 +112,7 @@ test("a wrong code doesn't turn it on; the right one does, and the page asks for
   expect(codes).toHaveLength(8)
   for (const code of codes) {
     expect(code).toMatch(/^[a-z0-9]{5}-[a-z0-9]{5}$/)
-    expect(session, 'the session after confirming (F3)').not.toContain(code)
+    expect(session, 'the session after confirming').not.toContain(code)
   }
   expect((await page()).showRecoveryCodes).toBe(false)
   ;(await t.getJson('/settings/two-factor/secret-key')).assertNotFound()

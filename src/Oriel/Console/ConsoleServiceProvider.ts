@@ -35,7 +35,7 @@ import { ScheduleImpl } from './Schedule'
 
 export class ConsoleServiceProvider extends ServiceProvider {
   override register(): void {
-    // Reserved for future per-stub override paths (spec §4.7 mentions an optional stub:publish, out of v1 scope).
+    // Reserved for future per-stub override paths (an optional `stub:publish`, as Laravel has).
     this.mergeConfigFrom({ stubs: {} }, 'console')
     this.app.singleton(ConsoleKernel, () => {
       const kernel = new Kernel(this.app)

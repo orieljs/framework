@@ -237,7 +237,7 @@ class DimensionsRule extends ExpandingRuleObject<{ value: UploadedFile }> {
   }
 }
 
-/** Structural shape of Database's Model — duck-typed so this package never imports `@orieljs/database` (B27). */
+/** Structural shape of Database's Model — duck-typed so this package never imports `@orieljs/database`. */
 interface ModelInstanceLike {
   getKey(): unknown
   getKeyName(): string
@@ -268,7 +268,7 @@ class UniqueRule extends BuiltinRuleObject {
    * Excludes the current record from the uniqueness check. Laravel's `Rule::unique('users')->ignore($user)` accepts
    * a model directly (the common case: "update your profile without changing your email"), so a model instance is
    * bound by its key (`getKey()`/`getKeyName()`), not the object itself — the object would reach the query builder
-   * as an opaque value and either be rejected by the driver or stringified (B27). A plain id still works as before;
+   * as an opaque value and either be rejected by the driver or stringified. A plain id still works as before;
    * null (or "NULL") excludes nothing.
    */
   ignore(id: unknown, idColumn?: string): this {

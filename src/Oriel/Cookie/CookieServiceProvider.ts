@@ -10,7 +10,7 @@ export class CookieServiceProvider extends ServiceProvider {
     this.app.scoped(CookieJarToken, (container) => {
       const config = container.make(ConfigRepository)
       const domain = config.get<string | null | undefined>('session.domain')
-      // secure defaults to null (ruling F6); an explicit true/false wins, otherwise it follows the request's scheme
+      // secure defaults to null; an explicit true/false wins, otherwise it follows the request's scheme
       // (Symfony's setSecureDefault), so cookies built from these defaults (e.g. the remember cookie) are Secure on HTTPS.
       const secureConfig = config.get<boolean | null | undefined>('session.secure', null)
       const secure = secureConfig ?? (container.bound(HttpRequest) && container.make(HttpRequest).url().startsWith('https:'))

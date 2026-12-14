@@ -44,7 +44,7 @@ test('re-acquires once the previous lock has expired', async () => {
   expect(await new DatabaseLock(db.connection(), 'cache_locks', 'x', 10, 'worker-b').get()).toBe(true)
 })
 
-test('a concurrent first insert on the same key returns false instead of throwing (B10)', async () => {
+test('a concurrent first insert on the same key returns false instead of throwing', async () => {
   // Another worker inserts the lock row just before our own insert. Our insert hits the unique constraint and
   // acquire() falls back to a conditional update that only takes over an expired lock, so it returns false.
   // The fake aborts a transaction after a failed statement (as Postgres does), so this also fails if the

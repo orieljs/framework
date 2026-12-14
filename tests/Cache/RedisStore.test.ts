@@ -1,7 +1,7 @@
 import { LockTimeoutError, makeRedisClient, RedisLock, RedisRepository, RedisStore } from '@orieljs/cache'
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'vitest'
 
-// Never import `ioredis` directly in tests (R10): pnpm doesn't hoist it for `tests/**` the way it does for
+// Never import `ioredis` directly in tests: pnpm doesn't hoist it for `tests/**` the way it does for
 // `src/Oriel/Cache/**`, so a direct `import Redis from 'ioredis'` here fails `pnpm typecheck` even inside a
 // describe.skipIf block (the skip only applies at runtime). Go through Cache's own exported `makeRedisClient`
 // instead, exactly like real callers (CacheServiceProvider) do.
