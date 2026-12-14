@@ -130,7 +130,6 @@ test('RenameClasses stays outermost whatever the app prepends, and renames the p
   expect(await (await app.handle(new Request('http://localhost/gated'))).text()).toBe('<a class="a1">Subscribe</a>')
 })
 
-// Guards (Review Focus 5).
 test('m.remove(RenameClasses) still takes it out', async () => {
   expect((await httpApp((m) => m.prepend(Gate).remove(RenameClasses))).list()).toEqual([Gate, ...FRAMEWORK])
 })

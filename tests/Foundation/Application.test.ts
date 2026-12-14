@@ -138,7 +138,7 @@ describe('provider lifecycle', () => {
     expect(app.getProviders()).toEqual([first])
   })
 
-  test('providers registered after boot are booted immediately (Review Focus #4)', async () => {
+  test('providers registered after boot are booted immediately', async () => {
     let booted = false
     class Late extends ServiceProvider { override boot() { booted = true } }
     const app = make()
@@ -157,7 +157,7 @@ describe('provider lifecycle', () => {
     expect(innerBooted).toBe(true)
   })
 
-  test('a failing boot names the provider and keeps the cause (Review Focus #4)', async () => {
+  test('a failing boot names the provider and keeps the cause', async () => {
     const cause = new Error('redis down')
     class CacheServiceProvider extends ServiceProvider { override boot() { throw cause } }
     const app = make()

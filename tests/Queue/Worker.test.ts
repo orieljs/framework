@@ -525,7 +525,6 @@ describe('maintenance mode', () => {
     expect(log).toEqual(['hello once'])
   })
 
-  // Review Focus 4.
   test('maintenance mode is read once per loop', async () => {
     let reads = 0
     const counted = pausing(() => (reads++, false))
@@ -534,7 +533,6 @@ describe('maintenance mode', () => {
     expect(reads).toBe(4)
   })
 
-  // Review Focus 3.
   test('a maintenance read that fails is reported once and counts as down; the worker goes on once it reads again', async () => {
     const reported: unknown[] = []
     container.instance(ExceptionHandler, {

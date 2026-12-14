@@ -474,7 +474,6 @@ describe('maintenance mode', () => {
     expect([reads, ran]).toEqual([1, ['kept']])
   })
 
-  // Review Focus 3.
   test('a maintenance read that fails is printed by schedule:work, which runs nothing that minute', async () => {
     const { ran, output } = await workOneMinute(async () => {
       throw new Error('maintenance store down')

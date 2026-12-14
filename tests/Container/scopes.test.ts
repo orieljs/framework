@@ -152,13 +152,13 @@ describe('inject()', () => {
     expect(inject(Container)).toBe(root)
   })
 
-  test('throws ContainerNotAvailableError with a hint when nothing is current (Review Focus #5)', () => {
+  test('throws ContainerNotAvailableError with a hint when nothing is current', () => {
     expect(() => inject(RequestId)).toThrow(ContainerNotAvailableError)
     expect(() => inject(RequestId)).toThrow(/module top level/)
   })
 })
 
-describe('concurrency (Review Focus #1)', () => {
+describe('concurrency', () => {
   test('overlapping requests never see each other\'s scope', async () => {
     root.scoped(PerRequest)
     const handle = (id: number, delayMs: number) => {

@@ -153,7 +153,7 @@ describeEachDriver('models', (driver, config) => {
     expect(found?.created_at.getTime()).toBe(user.created_at.getTime())
   })
 
-  test('mass assignment: an injected is_admin never reaches the database (Review Focus #3)', async () => {
+  test('mass assignment: an injected is_admin never reaches the database', async () => {
     const user = await User.create({ name: 'Mallory', email: 'mallory@example.com', is_admin: true, id: 999 })
     expect(user.id).not.toBe(999)
     expect((await user.fresh())?.is_admin).toBe(false)
@@ -171,7 +171,7 @@ describeEachDriver('models', (driver, config) => {
     }
   })
 
-  test('save() writes only dirty columns, and nothing at all for a clean model (Review Focus #5)', async () => {
+  test('save() writes only dirty columns, and nothing at all for a clean model', async () => {
     const user = await taylor()
     t.queries()
     expect(await user.save()).toBe(true)

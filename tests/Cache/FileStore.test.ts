@@ -61,7 +61,7 @@ describe('get/put', () => {
   })
 })
 
-describe('add (Review Focus #2: exclusive create is the atomicity primitive)', () => {
+describe('add (exclusive create is the atomicity primitive)', () => {
   test('only the first add() for a key succeeds', async () => {
     expect(await store.add('once', 'a', 60)).toBe(true)
     expect(await store.add('once', 'b', 60)).toBe(false)

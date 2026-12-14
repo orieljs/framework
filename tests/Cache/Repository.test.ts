@@ -21,7 +21,7 @@ describe('get/put/has/missing', () => {
     expect(await repo.missing('user')).toBe(false)
   })
 
-  test('ttl undefined means forever, 0 or negative means forget (Review Focus #3)', async () => {
+  test('ttl undefined means forever, 0 or negative means forget', async () => {
     await repo.put('a', 1)
     expect(await repo.get('a')).toBe(1)
 
@@ -118,7 +118,7 @@ describe('remember/rememberForever', () => {
     expect(calls).toBe(1)
   })
 
-  test('does not cache an undefined result (Review Focus #1)', async () => {
+  test('does not cache an undefined result', async () => {
     let calls = 0
     const compute = () => { calls++; return undefined }
     expect(await repo.remember('nothing', 60, compute)).toBeUndefined()

@@ -28,7 +28,7 @@ describe('get', () => {
   })
 })
 
-describe('release (Review Focus #4: owner-checked — the scheduler and unique jobs depend on this)', () => {
+describe('release (owner-checked — the scheduler and unique jobs depend on this)', () => {
   test('release() only succeeds for the owner that acquired it', async () => {
     const a = new GenericLock(store, 'schedule:report', 10, 'worker-a')
     const b = new GenericLock(store, 'schedule:report', 10, 'worker-b')

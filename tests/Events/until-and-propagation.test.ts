@@ -63,7 +63,7 @@ describe('until()', () => {
   })
 })
 
-describe('propagation stops on a literal false, even in dispatch() (Review Focus #1)', () => {
+describe('propagation stops on a literal false, even in dispatch()', () => {
   test("a false response stops the remaining listeners, and is excluded from dispatch()'s returned responses", async () => {
     const ran: string[] = []
     dispatcher.listen('order.placed', () => {

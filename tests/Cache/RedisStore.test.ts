@@ -118,7 +118,7 @@ describe.skipIf(!process.env.REDIS_URL)('RedisStore + RedisLock + tags (needs RE
     })
   })
 
-  describe('tags (Review Focus #5: flushing one tag must not affect unrelated tags)', () => {
+  describe('tags (flushing one tag must not affect unrelated tags)', () => {
     test('tagged entries are isolated from the base store and from other tag combinations', async () => {
       const repo = makeRepo()
       const people = repo.tags('people')

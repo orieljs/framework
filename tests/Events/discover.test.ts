@@ -55,7 +55,7 @@ describe('discoverListeners()', () => {
     expect(await discoverListeners(join(fixtureApp, 'Nope'), dispatcher, registry)).toEqual([])
   })
 
-  test('calling discoverListeners() twice on the same dispatcher does not register duplicate listeners (Review Focus #5)', async () => {
+  test('calling discoverListeners() twice on the same dispatcher does not register duplicate listeners', async () => {
     const { SendWelcomeEmail, UserRegistered } = (await import('./fixtures/app/Listeners/SendWelcomeEmail')) as {
       SendWelcomeEmail: { ran: string[] }
       UserRegistered: new (name: string) => object

@@ -21,7 +21,7 @@ beforeEach(() => {
   dispatcher = new Dispatcher(container)
 })
 
-describe('queued listeners (Review Focus #3)', () => {
+describe('queued listeners', () => {
   test('a listener carrying the Bus shouldQueue prototype marker is never run inline', async () => {
     let ran = false
     const SHOULD_QUEUE = Symbol.for('oriel:bus.shouldQueue')

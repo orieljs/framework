@@ -126,7 +126,6 @@ test("buildQuery and to() encode !'()* (RFC 3986, as PHP's http_build_query)", (
   expect(setup().url.to('/search', { q: "it's (big)*!" })).toBe('https://example.test/search?q=it%27s%20%28big%29%2A%21')
 })
 
-// Guard (Review Focus 2).
 test('the value reads back the same through a real request', () => {
   const href = setup().url.to('/search', { q: "it's (big)*!" })
   expect(new IncomingRequest(new Request(href)).query('q')).toBe("it's (big)*!")

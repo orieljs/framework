@@ -73,7 +73,7 @@ describeEachDriver('route model binding', (driver, config) => {
     await expect(resolver.resolve('post', 'not-a-number')).rejects.toBeInstanceOf(ModelNotFoundError)
   })
 
-  test('soft-deleted models are not bound (Review Focus #4)', async () => {
+  test('soft-deleted models are not bound', async () => {
     await post.delete()
     await expect(resolver.resolve('post', String(post.id))).rejects.toBeInstanceOf(ModelNotFoundError)
   })

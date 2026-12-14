@@ -95,7 +95,7 @@ describe('introspection + hooks', () => {
   })
 })
 
-describe('circular dependencies (Review Focus #2)', () => {
+describe('circular dependencies', () => {
   test('throws CircularDependencyError naming the whole chain', () => {
     const A = token<unknown>('Test.A')
     const B = token<unknown>('Test.B')

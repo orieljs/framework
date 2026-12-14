@@ -98,7 +98,7 @@ describe('the attribute proxy', () => {
   })
 })
 
-describe('mass assignment (Review Focus #3)', () => {
+describe('mass assignment', () => {
   test('non-fillable keys, the primary key and injected flags are dropped', () => {
     const post = Post.make({ id: 99, title: 'Hi', is_admin: true, _token: 'x' })
     expect(post.getAttributes()).toEqual({ title: 'Hi' })
@@ -210,7 +210,7 @@ describe('accessors and mutators', () => {
   })
 })
 
-describe('dirty tracking (Review Focus #5)', () => {
+describe('dirty tracking', () => {
   test('a freshly loaded model is clean', () => {
     const post = loaded({ id: 1, title: 'A', votes: 5 })
     expect(post.isDirty()).toBe(false)

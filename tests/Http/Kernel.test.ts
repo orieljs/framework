@@ -392,7 +392,6 @@ describe('cache.headers and cookies added on the way out', () => {
     expect([cookied.headers.get('cache-control'), cookied.headers.get('etag')]).toEqual([null, null])
   })
 
-  // Guard (Review Focus 1): passes before and after.
   test("a Cache-Control an outer middleware writes after cache.headers is that middleware's, and stays", async () => {
     const { app } = await cached()
     expect((await app.handle(new Request('http://localhost/mine'))).headers.get('cache-control')).toBe('private, no-cache')

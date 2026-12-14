@@ -15,7 +15,7 @@ test('uses a dedicated cache_locks table, separate from cache', async () => {
   expect(await db.connection().table('cache').where('key', 'reports:generate').first()).toBeUndefined()
 })
 
-test('a second attempt fails while held, and release is owner-checked (Review Focus #4)', async () => {
+test('a second attempt fails while held, and release is owner-checked', async () => {
   const a = new DatabaseLock(db.connection(), 'cache_locks', 'x', 10, 'worker-a')
   const b = new DatabaseLock(db.connection(), 'cache_locks', 'x', 10, 'worker-b')
   expect(await a.get()).toBe(true)

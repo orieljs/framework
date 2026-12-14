@@ -48,7 +48,7 @@ test('is not thenable, so awaiting a facade does not resolve it', async () => {
   expect((Greet as unknown as { then?: unknown }).then).toBeUndefined()
 })
 
-test('throws ContainerNotAvailableError when no app is running (Review Focus #5)', () => {
+test('throws ContainerNotAvailableError when no app is running', () => {
   expect(() => Greet.greet('x')).toThrow(ContainerNotAvailableError)
   expect(() => Greet.greet('x')).toThrow(/Test\.Greeter/)
 })

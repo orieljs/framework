@@ -170,7 +170,6 @@ describe('errors raised while the request is read', () => {
     expect([response.status, response.headers.get('access-control-allow-origin')]).toEqual([400, '*'])
   })
 
-  // Guards (Review Focus 5).
   test("a web path's 413 gets none, nor does an api one after m.remove(HandleCors)", async () => {
     const { app, kernel } = await setup()
     app.make(ConfigRepository).set('http.max_body_size', 16)

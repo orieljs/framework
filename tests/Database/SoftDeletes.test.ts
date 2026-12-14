@@ -57,7 +57,7 @@ describeEachDriver('soft deletes', (driver, config) => {
     expect(await t.db.table('sd_articles').count()).toBe(2)
   })
 
-  test('trashed rows are invisible to every read by default (Review Focus #4)', async () => {
+  test('trashed rows are invisible to every read by default', async () => {
     const { trashed } = await seed()
     expect(await Article.find(trashed.id)).toBeUndefined()
     await expect(Article.findOrFail(trashed.id)).rejects.toThrow('No query results for model [Article]')

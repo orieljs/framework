@@ -222,7 +222,7 @@ describeEachDriver('relations', (driver, config) => {
     expect(orphan.getRelation('author')).toBeNull()
   })
 
-  test('with() eager loads one query per relation (Review Focus #2)', async () => {
+  test('with() eager loads one query per relation', async () => {
     const posts = await Post.with('author', 'comments').orderBy('id').get()
     expect(t.queries()).toHaveLength(3)
     const [a, b, c] = posts.all()
@@ -278,7 +278,7 @@ describeEachDriver('relations', (driver, config) => {
     await expect(Post.with('nope').get()).rejects.toThrow(RelationNotFoundError)
   })
 
-  test('withCount() counts through subqueries; trashed related rows are not counted (Review Focus #4)', async () => {
+  test('withCount() counts through subqueries; trashed related rows are not counted', async () => {
     const posts = await Post.withCount('comments', { 'comments as approved_count': (query) => query.where('approved', true) })
       .orderBy('id')
       .get()

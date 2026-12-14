@@ -166,7 +166,6 @@ test("a query value with ' or !()* validates", () => {
   expect(validAsServed(root, url, signed)).toBe(true)
 })
 
-// Guard (Review Focus 2).
 test('a link signed before, with ( ) in a query value, still validates', () => {
   const { root, url } = setup()
   const old = 'https://example.test/unsubscribe/1?q=a(b)'
