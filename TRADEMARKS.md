@@ -29,5 +29,5 @@ it is based on Oriel.
 
 ## Questions
 
-Open an issue at https://github.com/orieljs/framework or email meeeet.dev@gmail.com. If you're unsure whether a use
+Open an issue at https://github.com/orieljs/framework or email orieljs.team@gmail.com. If you're unsure whether a use
 is fine, ask; the answer is usually yes.
