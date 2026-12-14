@@ -1,6 +1,6 @@
 import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { mkdir, mkdtemp, readdir, readFile, rename, rm, stat, utimes, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readdir, readFile, rm, utimes, writeFile } from 'node:fs/promises'
 import { hostname, tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { FileStore } from '@orieljs/cache'
@@ -153,18 +153,15 @@ describe('add (exclusive create is the atomicity primitive)', () => {
     }
   })
 
-  test('a takeover that finds a newer holder\'s lock in place of the stale one puts it back and takes nothing', async () => {
+  test("a takeover that finds a newer holder's lock in place of the stale one leaves it alone and takes nothing", async () => {
     const mutex = `${pathFor('replaced')}.lock`
     await mkdir(dirname(mutex), { recursive: true })
-    await writeFile(mutex, 'crashed')
-    const stale = { ino: (await stat(mutex)).ino, token: 'crashed' }
-    // Between this waiter's look and its takeover, another took the stale lock over and holds a fresh one.
-    await writeFile(`${mutex}.next`, 'the-new-holder')
-    await rename(`${mutex}.next`, mutex)
-    const takeOver = (store as unknown as { takeOverStale(mutex: string, stale: { ino: number; token: string }): Promise<boolean> }).takeOverStale.bind(store)
-    expect(await takeOver(mutex, stale)).toBe(false)
+    // Between this waiter's look at the stale lock and its takeover, another took it over and holds a fresh one.
+    await writeFile(mutex, 'the-new-holder')
+    const takeOver = (store as unknown as { takeOverStale(mutex: string, stale: string, ours: string): Promise<string | undefined> }).takeOverStale.bind(store)
+    expect(await takeOver(mutex, 'crashed', 'ours')).toBeUndefined()
     expect(await readFile(mutex, 'utf8')).toBe('the-new-holder')
-    expect((await readdir(dirname(mutex))).filter((name) => name.includes('.stale'))).toEqual([])
+    expect(await readdir(dirname(mutex))).toHaveLength(1)
   })
 
   test('add() leaves no temp or lock files behind', async () => {
@@ -231,6 +228,22 @@ describe('increment/decrement at once', () => {
     expect(runs.map((run) => run.status)).toEqual([0, 0, 0, 0])
     expect(await store.get('across')).toBe(200)
   }, 60_000)
+
+  test('eight processes that find one stale lock count every increment', async () => {
+    const entry = join(import.meta.dirname, 'fixtures', 'increment.ts')
+    const longAgo = new Date(Date.now() - 60_000)
+    for (let round = 0; round < 5; round++) {
+      const key = `crashed-${round}`
+      const lock = `${pathFor(key)}.lock`
+      await mkdir(dirname(lock), { recursive: true })
+      await writeFile(lock, 'crashed')
+      await utimes(lock, longAgo, longAgo)
+      const runs = await Promise.all(Array.from({ length: 8 }, () => runEntry(entry, [dir, key, '5'])))
+      expect(runs.map((run) => run.status)).toEqual(Array(8).fill(0))
+      expect(await store.get(key), `round ${round}`).toBe(40)
+      expect(await readdir(dirname(lock)), `round ${round}`).toHaveLength(1)
+    }
+  }, 120_000)
 })
 
 describe('forget/flush', () => {

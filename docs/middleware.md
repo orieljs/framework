@@ -24,7 +24,7 @@ import { redirect } from '@orieljs/framework'
 import type { HttpRequest, HttpResponse, Middleware, Next } from '@orieljs/framework/contracts'
 
 export class EnsureTokenIsValid implements Middleware {
-  async handle(request: HttpRequest, next: Next): Promise<HttpResponse | Response> {
+  async handle(request: HttpRequest, next: Next): Promise<HttpResponse> {
     if (request.input('token') !== 'my-secret-token') {
       return redirect('/home').toResponse(request)
     }
@@ -37,9 +37,9 @@ export class EnsureTokenIsValid implements Middleware {
 To let the request pass, call `next(request)` and return what it returns. Think of middleware as layers a request
 passes through on its way to your route: each layer can examine the request and turn it away.
 
-`handle()` returns a `Response`, so turn a redirect into one with its `toResponse(request)`, or throw: `abort(403)`
-ends the request with a 403. A middleware that returns nothing is an error, a 500 "Middleware must return a Response.":
-return what `next(request)` gives.
+`handle()` returns a response, so turn a redirect into one with its `toResponse()`, or throw: `abort(403)` ends the
+request with a 403. One that also returns a web `Response` is typed `Promise<HttpResponse | Response>`. A middleware that
+returns nothing is an error, a 500 "Middleware must return a Response.": return what `next(request)` gives.
 
 #### Middleware and responses
 
@@ -49,7 +49,7 @@ A middleware can do its work before the request goes on:
 import type { HttpRequest, HttpResponse, Middleware, Next } from '@orieljs/framework/contracts'
 
 export class BeforeMiddleware implements Middleware {
-  async handle(request: HttpRequest, next: Next): Promise<HttpResponse | Response> {
+  async handle(request: HttpRequest, next: Next): Promise<HttpResponse> {
     // Perform action
 
     return next(request)
@@ -64,7 +64,7 @@ import { Log } from '@orieljs/framework'
 import type { HttpRequest, HttpResponse, Middleware, Next } from '@orieljs/framework/contracts'
 
 export class AfterMiddleware implements Middleware {
-  async handle(request: HttpRequest, next: Next): Promise<HttpResponse | Response> {
+  async handle(request: HttpRequest, next: Next): Promise<HttpResponse> {
     const response = await next(request)
 
     Log.info('Answered', { path: request.path(), status: response.status })
@@ -86,7 +86,7 @@ import { ConfigRepository, type HttpRequest, type HttpResponse, type Middleware,
 export class EnsureTokenIsValid implements Middleware {
   readonly #config = inject(ConfigRepository)
 
-  async handle(request: HttpRequest, next: Next): Promise<HttpResponse | Response> {
+  async handle(request: HttpRequest, next: Next): Promise<HttpResponse> {
     if (request.input('token') !== this.#config.get('services.webhooks.token')) {
       return redirect('/home').toResponse(request)
     }
@@ -300,7 +300,7 @@ import type { HttpRequest, HttpResponse, Middleware, Next } from '@orieljs/frame
 import type { User } from '../../Models/User'
 
 export class EnsureUserHasRole implements Middleware {
-  async handle(request: HttpRequest, next: Next, ...roles: string[]): Promise<HttpResponse | Response> {
+  async handle(request: HttpRequest, next: Next, ...roles: string[]): Promise<HttpResponse> {
     const user = await request.user<User>()
 
     if (user === undefined || !roles.includes(user.role)) {
@@ -342,7 +342,7 @@ receives the request and the response:
 import type { HttpRequest, HttpResponse, Middleware, Next } from '@orieljs/framework/contracts'
 
 export class TerminatingMiddleware implements Middleware {
-  async handle(request: HttpRequest, next: Next): Promise<HttpResponse | Response> {
+  async handle(request: HttpRequest, next: Next): Promise<HttpResponse> {
     return next(request)
   }
 

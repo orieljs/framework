@@ -20,6 +20,8 @@ export interface Result {
   /** Set when run with --session=cookie (Oriel and Laravel on their cookie session driver); absent for the default. */
   session?: 'cookie'
   processes: 'one' | 'all'
+  /** Set for Oriel on Bun; absent on Node and for the other stacks. */
+  runtime?: 'bun'
   run: Run
 }
 
@@ -29,6 +31,7 @@ export interface Row {
   route: string
   visitor?: 'returning' | 'new'
   session?: 'cookie'
+  runtime?: 'bun'
   target: string
   oriel: number
   theirs: number

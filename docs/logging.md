@@ -165,7 +165,7 @@ import { Log, withHeaders } from '@orieljs/framework'
 import type { HttpRequest, HttpResponse, Middleware, Next } from '@orieljs/framework/contracts'
 
 export class AssignRequestId implements Middleware {
-  async handle(request: HttpRequest, next: Next): Promise<HttpResponse | Response> {
+  async handle(request: HttpRequest, next: Next): Promise<HttpResponse> {
     const requestId = randomUUID()
 
     Log.withContext({ 'request-id': requestId })

@@ -22,7 +22,7 @@ their cookie session driver instead, as FastAPI and Next.js keep theirs, and mar
 | --- | --- |
 | Oriel | the skeleton (`scripts/kit.mjs base`) against this repository's packs; `node --import tsx public/index.ts`, production |
 | Oriel, every core (`--stacks=oriel-workers`) | the same app, `node oriel serve --workers=auto` (`BENCH_ORIEL_WORKERS` sets another count); its results count as Oriel's on all processes |
-| Oriel on Bun (`--stacks=oriel-bun`) | the same app, `bun public/index.ts`, one process; its results carry `runtime: 'bun'` |
+| Oriel on Bun (`--stacks=oriel-bun`) | the same app, `bun public/index.ts`, one process; its results carry `runtime: 'bun'`, and the tables show it |
 | Laravel | `composer create-project laravel/laravel`; nginx and PHP-FPM (32 static workers), OPcache, `php artisan optimize`, production |
 | FastAPI | uvicorn with 16 workers, Jinja2, Starlette's session middleware, SQLAlchemy on asyncpg |
 | Next.js | `create-next-app`; `next build` and `next start`, `pg`, the session in an `iron-session` cookie |

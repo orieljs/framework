@@ -402,7 +402,7 @@ import { vite } from '@orieljs/framework'
 import type { HttpRequest, HttpResponse, Middleware, Next } from '@orieljs/framework/contracts'
 
 export class AddContentSecurityPolicyHeaders implements Middleware {
-  async handle(request: HttpRequest, next: Next): Promise<HttpResponse | Response> {
+  async handle(request: HttpRequest, next: Next): Promise<HttpResponse> {
     const nonce = vite().useCspNonce()
 
     const response = await next(request)

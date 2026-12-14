@@ -10,7 +10,7 @@ nothing in your app until you move to it. To move, set every `@orieljs/*` packag
 new version, exactly:
 
 ```sh
-npm install --save-exact @orieljs/framework@0.1.0-beta.3 @orieljs/vite@0.1.0-beta.3
+npm install --save-exact @orieljs/framework@0.1.0-beta.4 @orieljs/vite@0.1.0-beta.4
 ```
 
 List your kit's own packages in the same command: `@orieljs/inertia-client` and your framework's adapter
@@ -24,6 +24,17 @@ node oriel migrate
 
 An app made before 0.1.0-alpha.15 has `^` ranges, which take a later release by themselves the next time the
 dependencies are installed without a lockfile. Pinning its packages as above stops that.
+
+## 0.1.0-beta.4
+
+Nothing has to change in an app.
+
+- **A redirect's `toResponse()` is typed as the `HttpResponse` it gives**, and the request is optional, so a middleware
+  that returns `next(request)` or a redirect can be typed `Promise<HttpResponse>`. One typed
+  `Promise<HttpResponse | Response>` or `Promise<Response>` keeps type-checking.
+- **The `file` cache store's locks hold after a crash**: when a process ended while it held a key's lock and several others
+  waited for it, two of them could get it at once, so a count was lost or two `add()` calls both succeeded. Update every
+  process that shares the cache folder: one still on an earlier release can do this to the others.
 
 ## 0.1.0-beta.3
 

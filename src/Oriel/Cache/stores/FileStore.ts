@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { readlinkSync } from 'node:fs'
-import { type FileHandle, link, mkdir, open, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
+import { type FileHandle, link, mkdir, open, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { hostname } from 'node:os'
 import { dirname, join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
@@ -217,52 +217,59 @@ export class FileStore implements Store {
       await rm(temp, { force: true })
     }
     if (retried) return undefined
-    let held: { ino: number; token: string; modified: number }
-    try {
-      held = await this.readMutex(mutex)
-    } catch (error) {
-      if (errorCode(error) === 'ENOENT') return this.acquireMutex(mutex, true) // released meanwhile
-      throw error
-    }
+    const held = await this.readMutex(mutex)
+    if (held === undefined) return this.acquireMutex(mutex, true) // released meanwhile
     if (now() - held.modified < MUTEX_STALE_MS && !holderEnded(held.token)) return undefined
-    // Its holder crashed (or ended on this machine without letting go): take it over and try once more.
-    if (!(await this.takeOverStale(mutex, held))) return undefined
-    return this.acquireMutex(mutex, true)
+    // Its holder crashed (or ended on this machine without letting go).
+    return this.takeOverStale(mutex, held.token, token)
   }
 
   /**
    * The mutex as one file, read through one handle: looked up twice, a stale mutex's age could be paired with the token
-   * of the live one that just replaced it, and Linux may give that one the same inode.
+   * of the live one that just replaced it. Undefined when there is none.
    */
-  private async readMutex(mutex: string): Promise<{ ino: number; token: string; modified: number }> {
-    const file = await open(mutex, 'r')
+  private async readMutex(mutex: string): Promise<{ token: string; modified: number } | undefined> {
+    let file: FileHandle
     try {
-      const { ino, mtimeMs } = await file.stat()
-      return { ino, token: await file.readFile('utf8'), modified: mtimeMs }
+      file = await open(mutex, 'r')
+    } catch (error) {
+      if (errorCode(error) === 'ENOENT') return undefined
+      throw error
+    }
+    try {
+      const { mtimeMs } = await file.stat()
+      return { token: await file.readFile('utf8'), modified: mtimeMs }
     } finally {
       await file.close()
     }
   }
 
   /**
-   * Moves the stale mutex out of the way in one step (a rename), so two waiters can't both clear it: the one that
-   * moved something else (a newer holder's fresh mutex, which took its place) puts it back and takes nothing.
+   * Puts our token in the stale mutex's place with one rename, so its path is never empty for a third waiter to link
+   * into, and returns it; undefined when we lost. One waiter at a time may do it, holding a mutex of its own beside it
+   * (`.takeover`, with the same rules, so one left by a crash is taken over too), and only while the stale token is still
+   * there. Our file is written before that last look, so only the rename follows it: the holder of an old mutex may have
+   * been asleep, not crashed, and let go at any moment.
    */
-  private async takeOverStale(mutex: string, stale: { ino: number; token: string }): Promise<boolean> {
-    const aside = `${mutex}.${process.pid}.${Math.random().toString(36).slice(2)}.stale`
+  private async takeOverStale(mutex: string, stale: string, ours: string): Promise<string | undefined> {
+    const guard = `${mutex}.takeover`
+    const held = await this.acquireMutex(guard)
+    if (held === undefined) return undefined
+    let temp: string | undefined
     try {
-      await rename(mutex, aside)
+      temp = await this.writeTemp(mutex, ours)
+      const current = await this.readMutex(mutex)
+      if (current === undefined) return await this.acquireMutex(mutex, true) // released since we looked
+      if (current.token !== stale) return undefined
+      await rename(temp, mutex)
+      return ours
     } catch (error) {
-      if (errorCode(error) === 'ENOENT') return true // another waiter moved it first
+      // On Windows, a file another process has open can refuse it: we lose, and may try again.
+      if (['ENOENT', 'EPERM', 'EACCES', 'EBUSY'].includes(errorCode(error) ?? '')) return undefined
       throw error
-    }
-    try {
-      // The inode and the holder's token both: a file system may give a new file a freed inode.
-      if ((await stat(aside)).ino === stale.ino && (await readFile(aside, 'utf8')) === stale.token) return true
-      await link(aside, mutex).catch(() => undefined)
-      return false
     } finally {
-      await rm(aside, { force: true })
+      if (temp !== undefined) await rm(temp, { force: true })
+      await this.releaseMutex(guard, held)
     }
   }
 

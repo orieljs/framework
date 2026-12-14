@@ -114,6 +114,21 @@ describe('targets', () => {
     expect(targets(fresh).map((r) => r.target)).toEqual(['laravel'])
   })
 
+  test("Oriel's results on Node and on Bun get their own rows, each against the same other stacks", () => {
+    const results: Result[] = [pg('oriel', 900), { ...pg('oriel', 1200, 'one'), runtime: 'bun' }, pg('laravel', 1000)]
+    expect(targets(results)).toMatchObject([
+      { target: 'laravel', oriel: 900, theirs: 1000, met: false },
+      { target: 'laravel', oriel: 1200, theirs: 1000, met: true, runtime: 'bun', oneProcessOnly: true },
+    ])
+    expect(targets(results)[0]).not.toHaveProperty('runtime')
+
+    const markdown = table(results, targets(results))
+    expect(markdown).toContain('| Processes | Runtime | Requests/s |')
+    expect(markdown).toContain('| oriel | one | bun | 1200 |')
+    expect(markdown).toContain('| oriel | all |  | 900 |')
+    expect(markdown).toContain('| laravel | 1200 (one process, bun) | 1000 |')
+  })
+
   test('a cookie-session result is measured only against results of the same session', () => {
     const page = (stack: string, rps: number, session?: 'cookie'): Result => ({
       stack,
@@ -138,7 +153,7 @@ test('table names the session of a cookie-session result', () => {
     { stack: 'laravel', db: 'pg', route: '/page', visitor: 'returning', session: 'cookie', processes: 'all', run: run(1000) },
   ]
   const markdown = table(results, targets(results))
-  expect(markdown).toContain('| pg | /page | returning, cookie session | oriel | one | 900 |')
+  expect(markdown).toContain('| pg | /page | returning, cookie session | oriel | one |  | 900 |')
   expect(markdown).toContain('| pg | /page | returning, cookie session | laravel | 900 (one process) | 1000 | 1000 | no |')
 })
 
@@ -148,7 +163,7 @@ test('table lists every result and every target row', () => {
     { stack: 'laravel', db: 'pg', route: '/json', processes: 'all', run: run(1000) },
   ]
   const markdown = table(results, targets(results))
-  expect(markdown).toContain('| pg | /json |  | oriel | one | 900 |')
+  expect(markdown).toContain('| pg | /json |  | oriel | one |  | 900 |')
   expect(markdown).toContain('| pg | /json |  | laravel | 900 (one process) | 1000 | 1000 | no |')
 })
 

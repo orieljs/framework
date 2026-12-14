@@ -178,7 +178,7 @@ export class ErrorHandler implements ExceptionHandler {
     }
     const redirector = container.make(Redirector)
     const redirect = error.redirectTo !== undefined ? redirector.to(error.redirectTo) : redirector.back()
-    // toResponse(request) may return a Promise per the Responsable contract; await it.
+    // An app's own Redirector may still give a Promise or a web Response, as the contract once allowed.
     return HttpResponse.from(await redirect.withInput(input).withErrors(error.errors, error.errorBag).toResponse(request))
   }
 
@@ -189,7 +189,7 @@ export class ErrorHandler implements ExceptionHandler {
     if (!container.bound(Redirector)) return this.#redirect(target)
     const redirector = container.make(Redirector) as Redirector & { guest?: (path: string) => { toResponse(r: unknown): unknown } }
     const redirect = typeof redirector.guest === 'function' ? redirector.guest(target) : redirector.to(target)
-    // toResponse(request) may return a Promise per the Responsable contract; await it.
+    // An app's own Redirector may still give a Promise or a web Response, as the contract once allowed.
     return HttpResponse.from((await redirect.toResponse(request)) as Response | HttpResponse)
   }
 

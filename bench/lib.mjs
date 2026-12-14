@@ -99,9 +99,11 @@ const sameCase = (a, b) => a.db === b.db && a.route === b.route && a.visitor ===
 export function targets(results) {
   const rows = []
   const orielResults = results.filter((result) => result.stack === 'oriel')
-  const cases = orielResults.filter((result, i) => orielResults.findIndex((other) => sameCase(other, result)) === i)
+  // Oriel on Node and Oriel on Bun are cases of their own; the other stacks have one runtime each.
+  const sameOriel = (a, b) => sameCase(a, b) && a.runtime === b.runtime
+  const cases = orielResults.filter((result, i) => orielResults.findIndex((other) => sameOriel(other, result)) === i)
   for (const kase of cases) {
-    const ours = orielResults.filter((result) => sameCase(result, kase))
+    const ours = orielResults.filter((result) => sameOriel(result, kase))
     const one = ours.find((result) => result.processes === 'one')
     const every = ours.find((result) => result.processes === 'all') ?? one
     const theirs = (stack) => results.find((result) => result.stack === stack && sameCase(result, kase))
@@ -114,6 +116,7 @@ export function targets(results) {
         route: kase.route,
         visitor: kase.visitor,
         ...(kase.session ? { session: kase.session } : {}),
+        ...(kase.runtime ? { runtime: kase.runtime } : {}),
         target,
         oriel,
         theirs: Math.round(other.run.rps),
@@ -138,21 +141,27 @@ export function targets(results) {
 /** The visitor column: the kind of visitor, and the session store when it isn't the default. */
 const visitorCell = (r) => [r.visitor, r.session && `${r.session} session`].filter(Boolean).join(', ')
 
+/** What sets Oriel's number in a target row apart: one process only, or a runtime other than Node. */
+const orielCell = (r) => {
+  const notes = [r.oneProcessOnly && 'one process', r.runtime].filter(Boolean).join(', ')
+  return notes ? `${r.oriel} (${notes})` : String(r.oriel)
+}
+
 /** The baseline's markdown: every result, then every target row. */
 export function table(results, rows) {
   const lines = [
-    '| Database | Route | Visitor | Stack | Processes | Requests/s | p50 ms | p99 ms |',
-    '| --- | --- | --- | --- | --- | --- | --- | --- |',
+    '| Database | Route | Visitor | Stack | Processes | Runtime | Requests/s | p50 ms | p99 ms |',
+    '| --- | --- | --- | --- | --- | --- | --- | --- | --- |',
     ...results.map(
       (r) =>
-        `| ${r.db} | ${r.route} | ${visitorCell(r)} | ${r.stack} | ${r.processes} | ${Math.round(r.run.rps)} | ${r.run.p50.toFixed(1)} | ${r.run.p99.toFixed(1)} |`,
+        `| ${r.db} | ${r.route} | ${visitorCell(r)} | ${r.stack} | ${r.processes} | ${r.runtime ?? ''} | ${Math.round(r.run.rps)} | ${r.run.p50.toFixed(1)} | ${r.run.p99.toFixed(1)} |`,
     ),
     '',
     '| Database | Route | Visitor | Target | Oriel | Theirs | Needed | Met |',
     '| --- | --- | --- | --- | --- | --- | --- | --- |',
     ...rows.map(
       (r) =>
-        `| ${r.db} | ${r.route} | ${visitorCell(r)} | ${r.target} | ${r.oriel}${r.oneProcessOnly ? ' (one process)' : ''} | ${r.theirs} | ${r.needed} | ${r.met ? 'yes' : 'no'} |`,
+        `| ${r.db} | ${r.route} | ${visitorCell(r)} | ${r.target} | ${orielCell(r)} | ${r.theirs} | ${r.needed} | ${r.met ? 'yes' : 'no'} |`,
     ),
   ]
   return `${lines.join('\n')}\n`

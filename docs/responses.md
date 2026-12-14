@@ -98,7 +98,7 @@ import { withHeaders } from '@orieljs/framework'
 import type { HttpRequest, HttpResponse, Middleware, Next } from '@orieljs/framework/contracts'
 
 export class AddFrameOptions implements Middleware {
-  async handle(request: HttpRequest, next: Next): Promise<HttpResponse | Response> {
+  async handle(request: HttpRequest, next: Next): Promise<HttpResponse> {
     const response = await next(request)
 
     return withHeaders(response, (headers) => {

@@ -166,6 +166,8 @@ export interface RedirectResponse extends Responsable {
   withInput(input?: Record<string, unknown>): this
   withCookie(name: string, value: string, minutes?: number): this
   header(name: string, value: string): this
+  /** For a middleware, which returns a response: `return redirect('/home').toResponse()`. */
+  toResponse(request?: unknown): HttpResponse
 }
 
 export interface Redirector {
