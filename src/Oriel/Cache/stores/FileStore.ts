@@ -219,8 +219,7 @@ export class FileStore implements Store {
     if (retried) return undefined
     let held: { ino: number; token: string; modified: number }
     try {
-      const { ino, mtimeMs } = await stat(mutex)
-      held = { ino, token: await readFile(mutex, 'utf8'), modified: mtimeMs }
+      held = await this.readMutex(mutex)
     } catch (error) {
       if (errorCode(error) === 'ENOENT') return this.acquireMutex(mutex, true) // released meanwhile
       throw error
@@ -229,6 +228,20 @@ export class FileStore implements Store {
     // Its holder crashed (or ended on this machine without letting go): take it over and try once more.
     if (!(await this.takeOverStale(mutex, held))) return undefined
     return this.acquireMutex(mutex, true)
+  }
+
+  /**
+   * The mutex as one file, read through one handle: looked up twice, a stale mutex's age could be paired with the token
+   * of the live one that just replaced it, and Linux may give that one the same inode.
+   */
+  private async readMutex(mutex: string): Promise<{ ino: number; token: string; modified: number }> {
+    const file = await open(mutex, 'r')
+    try {
+      const { ino, mtimeMs } = await file.stat()
+      return { ino, token: await file.readFile('utf8'), modified: mtimeMs }
+    } finally {
+      await file.close()
+    }
   }
 
   /**
