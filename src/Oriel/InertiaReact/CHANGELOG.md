@@ -1,5 +1,11 @@
 # @orieljs/inertia-react
 
+## 0.1.0-beta.4
+
+### Patch Changes
+
+- @orieljs/inertia-client@0.1.0-beta.4
+
 ## 0.1.0-beta.3
 
 ### Patch Changes

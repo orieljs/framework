@@ -1,6 +1,6 @@
 {
   "name": "@orieljs/routing",
-  "version": "0.1.0-beta.3",
+  "version": "0.1.0-beta.4",
   "description": "The Oriel router, as Laravel's: map a URL and an HTTP method to a closure or a controller action, with model binding.",
   "type": "module",
   "license": "Apache-2.0",

@@ -1,6 +1,6 @@
 {
   "name": "@orieljs/console",
-  "version": "0.1.0-beta.3",
+  "version": "0.1.0-beta.4",
   "description": "The oriel command line, as Laravel's Artisan: commands with Laravel's signatures, the make: generators, the scheduler.",
   "type": "module",
   "license": "Apache-2.0",

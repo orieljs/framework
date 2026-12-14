@@ -1,6 +1,6 @@
 {
   "name": "@orieljs/vercel",
-  "version": "0.1.0-beta.3",
+  "version": "0.1.0-beta.4",
   "description": "Deploy an Oriel app to Vercel: oriel vercel:build writes Vercel's build output, with the app as a Node function.",
   "type": "module",
   "license": "Apache-2.0",

@@ -1,5 +1,11 @@
 # @orieljs/vite
 
+## 0.1.0-beta.4
+
+### Patch Changes
+
+- @orieljs/obfuscate@0.1.0-beta.4
+
 ## 0.1.0-beta.3
 
 ### Patch Changes

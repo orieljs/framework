@@ -1,5 +1,11 @@
 # @orieljs/collections
 
+## 0.1.0-beta.4
+
+### Patch Changes
+
+- @orieljs/contracts@0.1.0-beta.4
+
 ## 0.1.0-beta.3
 
 ### Patch Changes

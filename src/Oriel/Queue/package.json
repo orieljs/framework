@@ -1,6 +1,6 @@
 {
   "name": "@orieljs/queue",
-  "version": "0.1.0-beta.3",
+  "version": "0.1.0-beta.4",
   "description": "Queues for Oriel, as Laravel's: run slow work, such as sending mail, in a worker process instead of during the request.",
   "type": "module",
   "license": "Apache-2.0",
