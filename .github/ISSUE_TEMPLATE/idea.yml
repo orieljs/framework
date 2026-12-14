@@ -1,0 +1,23 @@
+name: Idea
+description: Something Oriel should do, or do better.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do?
+      description: The problem you ran into, with an example from your app if you can.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would you like Oriel to do?
+      description: If Laravel has this, link to its docs.
+    validations:
+      required: true
+  - type: textarea
+    id: today
+    attributes:
+      label: What do you do today?
+      description: Any way around it you have found.

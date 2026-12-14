@@ -1,0 +1,58 @@
+name: Bug report
+description: Something doesn't work as the docs say, or as Laravel does it.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: >-
+        Found a security problem? Please report it privately instead, as
+        [SECURITY.md](https://github.com/orieljs/framework/blob/main/SECURITY.md) describes.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: And what did you expect instead? Include the full error message, if there is one.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can we see it?
+      description: The smallest code or steps that show it, or a link to a repository. Remove any passwords and keys.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Oriel version
+      description: The version of `@orieljs/framework` in your `package.json`.
+      placeholder: 0.1.0-beta.3
+    validations:
+      required: true
+  - type: input
+    id: runtime
+    attributes:
+      label: Node or Bun version
+      description: What `node --version` or `bun --version` prints.
+      placeholder: Node 24.4.0
+    validations:
+      required: true
+  - type: dropdown
+    id: kit
+    attributes:
+      label: Starter kit
+      options:
+        - React
+        - Vue
+        - Svelte
+        - Solid
+        - Angular
+        - Live
+        - API
+        - None, or it doesn't matter
+  - type: input
+    id: environment
+    attributes:
+      label: Database and operating system
+      description: If they could matter.
+      placeholder: PostgreSQL 18, macOS 26

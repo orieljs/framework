@@ -4,6 +4,7 @@ dist/
 coverage/
 *.log
 .env
+.env.testing
 !tests/fixtures/**/.env
 .DS_Store
 tests/**/.tmp-app-*

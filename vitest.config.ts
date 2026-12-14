@@ -1,9 +1,15 @@
+import { existsSync } from 'node:fs'
+import { join } from 'node:path'
 import { configDefaults, defineConfig } from 'vitest/config'
 import { defaultServerConditions } from 'vite'
 import { decorators } from './src/Oriel/Vite/decorators.ts'
 
 // 'module' is dropped: some packages (@aws-sdk/*) ship bundler-only ESM under it that Node can't load.
 const conditions = ['oriel-source', ...defaultServerConditions.filter((c) => c !== 'module')]
+
+// The database and Redis addresses some tests need (.env.testing.example); a variable already set wins.
+const servers = join(import.meta.dirname, '.env.testing')
+if (existsSync(servers)) process.loadEnvFile(servers)
 
 /** Browser-code projects: each has its own vitest.config.ts (framework plugin, client transforms). */
 const BROWSER_PROJECTS = ['InertiaReact', 'InertiaVue', 'InertiaSvelte', 'InertiaSolid', 'InertiaAngular']

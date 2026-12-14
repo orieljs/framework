@@ -1,41 +1,67 @@
-# Oriel Framework
+# Oriel
 
-The engine behind [Oriel](../oriel), a Laravel-style full-stack TypeScript framework for Node.js and Bun.
-Each folder in `src/Oriel/` is published as its own `@orieljs/<component>` package.
+A Laravel-style, full-stack TypeScript framework for Node.js and Bun: routing, models, queues, mail, validation and
+authentication, designed together as one typed toolkit.
 
-Documentation: https://orieljs.vercel.app/docs
+[Documentation](https://orieljs.vercel.app/docs) · [News](https://orieljs.vercel.app/news) ·
+[Oriel for Laravel developers](https://orieljs.vercel.app/docs/laravel)
 
-    pnpm install && pnpm test
+> [!NOTE]
+> Oriel is in beta. A release can still change how something works; the
+> [upgrade guide](https://orieljs.vercel.app/docs/upgrade) lists every change. New apps pin their exact version.
 
-## Testing
+## Create an app
 
-Some tests need postgres, mysql or redis. Start them with `docker compose up -d` (see
-`docker-compose.yml`), then copy `.env.testing.example` to `.env.testing` or export its variables
-directly: `DB_PG_URL`, `DB_MYSQL_URL`, `REDIS_URL`.
+You need Node 22 or later, or Bun 1.2 or later. A new app uses SQLite, so there is no database server to set up.
 
-A test that needs one of these services skips itself when the corresponding variable isn't set:
-
-```ts
-describe.skipIf(!process.env.DB_PG_URL)('postgres-backed behaviour', () => {
-  // ...
-})
+```sh
+npm create @orieljs@latest blog
 ```
 
-SQLite and in-memory tests always run, with no service required. CI runs postgres, mysql and redis
-as service containers on every job, so these tests always run there.
+Choose Inertia pages in React, Vue, Svelte, Solid or Angular, server-driven Live components, or a JSON API. The kits with
+pages come with registration, login, password reset and two-factor login. See
+[Installation](https://orieljs.vercel.app/docs/installation).
 
-## Documentation
+## What it looks like
 
-The guides at [orieljs.vercel.app/docs](https://orieljs.vercel.app/docs) are written here, one Markdown file per page in
-`docs/`, with `docs/navigation.json` listing the sections and their pages. The site shows the docs of the latest
-release, so a feature's docs change in the same commit as its code and go live with the next release.
+```ts title="routes/web.ts"
+import { Route } from '@orieljs/framework'
+import { PostController } from '../app/Http/Controllers/PostController'
 
-Every `ts` and `tsx` block in them compiles against these packages: `pnpm docs:check` checks them, and CI runs it. A
-block's title (```` ```ts title="routes/web.ts" ````) places it in a small app made of `docs/fixtures`; the lines
-before a `// ---cut---` line are compiled but not shown, and `// @filename: <path>` there adds a file of that app. A
-block without a title may use the framework's exports without importing them. Mark a block that shouldn't compile
-` ```ts nocheck `.
+Route.get('/posts/{post}', [PostController, 'show']).name('posts.show')
+Route.post('/posts', [PostController, 'store']).middleware('auth').name('posts.store')
+```
+
+```ts title="app/Http/Controllers/PostController.ts"
+import { inertia, redirect, request } from '@orieljs/framework'
+import { Post } from '../../Models/Post'
+import { Controller } from './Controller'
+
+export class PostController extends Controller {
+  show(post: Post) {
+    return inertia('Posts/Show', { post })
+  }
+
+  async store() {
+    const data = await request().validate({ title: 'required|string|max:255', body: 'required|string' })
+    const post = await Post.create(data)
+
+    return redirect().route('posts.show', { post: post.id })
+  }
+}
+```
+
+## This repository
+
+Each folder in `src/Oriel/` is a component, published as its own `@orieljs/<component>` package. `@orieljs/framework`
+puts them together, and it is the one an app installs. The guides on the website are the Markdown files in `docs/`.
+
+## Contributing
+
+Bug reports, ideas and pull requests are welcome: [CONTRIBUTING.md](CONTRIBUTING.md) explains how to run the tests and
+what a pull request needs. Please report a security problem privately, as [SECURITY.md](SECURITY.md) describes.
 
 ## License
 
-Oriel is open-source software licensed under the Apache License 2.0 (Apache-2.0; see `LICENSE` and `NOTICE`). The Oriel name and logo are trademarks; see `TRADEMARKS.md`.
+Oriel is open-source software under the Apache License 2.0 (Apache-2.0; see [LICENSE](LICENSE) and [NOTICE](NOTICE)). The
+Oriel name and logo are trademarks; see [TRADEMARKS.md](TRADEMARKS.md).
