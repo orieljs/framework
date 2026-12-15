@@ -1,6 +1,6 @@
 {
   "name": "@orieljs/cache",
-  "version": "0.1.0-beta.4",
+  "version": "0.1.0-beta.5",
   "description": "The Oriel cache, as Laravel's: array, memory, file, database and Redis stores behind one API, with locks and limits.",
   "type": "module",
   "license": "Apache-2.0",

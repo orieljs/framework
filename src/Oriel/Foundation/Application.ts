@@ -27,7 +27,7 @@ const SHUTDOWN_TIMEOUT_MS = 10_000
 const NO_ENV: unique symbol = Symbol('no app.env')
 
 export class Application extends Container implements ApplicationContract {
-  readonly version = '0.1.0-beta.4'
+  readonly version = '0.1.0-beta.5'
 
   private readonly providers: ServiceProvider[] = []
   private readonly bootingCallbacks: LifecycleCallback[] = []

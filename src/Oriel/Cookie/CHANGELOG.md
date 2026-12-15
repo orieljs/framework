@@ -1,5 +1,13 @@
 # @orieljs/cookie
 
+## 0.1.0-beta.5
+
+### Patch Changes
+
+- @orieljs/container@0.1.0-beta.5
+  - @orieljs/contracts@0.1.0-beta.5
+  - @orieljs/support@0.1.0-beta.5
+
 ## 0.1.0-beta.4
 
 ### Patch Changes

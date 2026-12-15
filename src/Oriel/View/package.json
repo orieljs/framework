@@ -1,6 +1,6 @@
 {
   "name": "@orieljs/view",
-  "version": "0.1.0-beta.4",
+  "version": "0.1.0-beta.5",
   "description": "Server-rendered views for Oriel in TSX: a view is a function component that returns HTML, where Laravel has Blade.",
   "type": "module",
   "license": "Apache-2.0",
