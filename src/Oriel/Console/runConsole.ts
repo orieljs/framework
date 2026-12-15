@@ -1,5 +1,6 @@
 import type { Application } from '@orieljs/contracts'
 import { ConsoleKernel } from '@orieljs/contracts'
+import { endProcess } from '@orieljs/support'
 import { commandIndex } from './globalOptions'
 
 /**
@@ -25,19 +26,25 @@ export async function runConsole(app: Application, argv: string[] = process.argv
 /**
  * What the skeleton's `oriel` entry calls: runConsole(), then exit with the command's exit code. The app is shut down
  * first, also when the command throws: its shutdown callbacks close the database pools and Redis clients and write out
- * the log files (pino writes asynchronously and process.exit() doesn't wait, so a line logged just before would be
- * lost, and pino's exit hook would throw: on Bun that made the exit code 1).
+ * the log files (pino writes asynchronously, so a line logged just before could be lost, and pino's exit hook would
+ * throw: on Bun that made the exit code 1). An error out of the command (an app that fails as it boots) is printed and
+ * exits with 1; an app that listens for uncaught errors, to report them, gets it as Node gives it instead.
  */
 export async function runConsoleAndExit(
   app: Application,
   argv: string[] = process.argv.slice(2),
-  exit: (code: number) => void = (code) => process.exit(code),
+  exit: (code: number) => void = endProcess,
 ): Promise<void> {
   let code: number
   try {
     code = await runConsole(app, argv)
-  } finally {
+  } catch (error) {
     await app.shutdown()
+    if (process.listenerCount('uncaughtException') > 0 || process.listenerCount('unhandledRejection') > 0) throw error
+    console.error(error)
+    exit(1)
+    return
   }
+  await app.shutdown()
   exit(code)
 }

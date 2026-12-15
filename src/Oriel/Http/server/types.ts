@@ -1,4 +1,5 @@
 import { HttpKernel, type Application, type HttpResponse, type RequestSource } from '@orieljs/contracts'
+import { endProcess } from '@orieljs/support'
 import { plainServerError } from '../Kernel'
 import { webSource } from '../webSource'
 import type { PublicFiles } from './static'
@@ -101,14 +102,14 @@ export async function handleSourceSafely(app: Application, source: RequestSource
 }
 
 /**
- * SIGINT/SIGTERM → close() → app.shutdown() (database pools, Redis clients, log files) → process.exit(0). The
- * listeners go away when the server closes.
+ * SIGINT/SIGTERM → close() → app.shutdown() (database pools, Redis clients, log files) → the process ends with
+ * code 0. The listeners go away when the server closes.
  */
 export function exitOnSignals(close: () => Promise<void>, closed: Promise<void>, app: Application): void {
   const onSignal = () => {
     void close()
       .then(() => app.shutdown())
-      .then(() => process.exit(0))
+      .then(() => endProcess(0))
   }
   process.once('SIGINT', onSignal)
   process.once('SIGTERM', onSignal)

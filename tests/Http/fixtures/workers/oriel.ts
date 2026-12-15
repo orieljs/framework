@@ -3,6 +3,15 @@
 import cluster from 'node:cluster'
 import { Application, runConsoleAndExit, ServiceProvider } from '@orieljs/framework'
 
+/** REPORT_EXIT=1: says so when a process, the primary or a worker, calls process.exit(). */
+if (process.env.REPORT_EXIT === '1') {
+  const exit = process.exit
+  process.exit = ((code?: number) => {
+    console.log(`process.exit(${code}) in a ${cluster.isWorker ? 'worker' : 'primary'}`)
+    return exit(code)
+  }) as typeof exit
+}
+
 /** FAIL_BOOT=1: every worker fails as it boots, as an app with a broken provider does. */
 class FailingBoot extends ServiceProvider {
   override boot(): void {

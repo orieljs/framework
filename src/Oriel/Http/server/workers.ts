@@ -1,5 +1,6 @@
 import cluster, { type Worker } from 'node:cluster'
 import { availableParallelism } from 'node:os'
+import { endProcess } from '@orieljs/support'
 import { HttpServerError } from '../errors'
 import { claimPort } from '../watch/port'
 import { displayHost, type ResolvedServeOptions, type Runtime, type RunningServer } from './types'
@@ -143,7 +144,7 @@ export async function servePrimary(options: ResolvedServeOptions, runtime: Runti
       finish()
     })())
   if (options.signals) {
-    const onSignal = () => void close().then(() => process.exit(0))
+    const onSignal = () => void close().then(() => endProcess(0))
     process.once('SIGINT', onSignal)
     process.once('SIGTERM', onSignal)
     void closed.then(() => {

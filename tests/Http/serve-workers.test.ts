@@ -68,9 +68,9 @@ async function migrate(): Promise<void> {
 }
 
 /** Migrates, starts `serve --workers=2 --port=0` and resolves its URL once it announces it. */
-async function start(env: Record<string, string> = {}): Promise<string> {
+async function start(env: Record<string, string> = {}, options = ['--workers=2']): Promise<string> {
   await migrate()
-  primary = run(['serve', '--workers=2', '--port=0'], env)
+  primary = run(['serve', ...options, '--port=0'], env)
   let url: string | undefined
   await vi.waitFor(
     () => {
@@ -94,6 +94,9 @@ function once(url: string): Promise<{ status: number; body: string }> {
     request.setTimeout(10_000, () => request.destroy(new Error(`${url} took over 10 s.`)))
   })
 }
+
+/** On Node 24 and later a process that is done ends without process.exit(): see endProcess(). */
+const endByThemselves = process.versions.bun === undefined && Number(process.versions.node.split('.')[0]) >= 24
 
 const pidOf = async (url: string) => (JSON.parse((await once(`${url}/pid`)).body) as { pid: number }).pid
 
@@ -153,7 +156,7 @@ describe.skipIf(isBun)('serve --workers (node:cluster)', { timeout: 120_000 }, (
   })
 
   test('SIGTERM lets a request in flight finish, then every process exits 0', async () => {
-    const url = await start()
+    const url = await start({ REPORT_EXIT: '1' })
     const workers = await bothWorkers(url)
     const slow = once(`${url}/slow`)
     await sleep(300)
@@ -161,6 +164,15 @@ describe.skipIf(isBun)('serve --workers (node:cluster)', { timeout: 120_000 }, (
     expect(await slow).toEqual({ status: 200, body: '{"done":true}' })
     expect(await exited(primary!)).toBe(0)
     for (const pid of workers) expect(() => process.kill(pid, 0), `worker ${pid}`).toThrow()
+    if (endByThemselves) expect(output).not.toContain('process.exit(')
+  })
+
+  test('without workers, SIGTERM ends the one process with 0 too', async () => {
+    const url = await start({ REPORT_EXIT: '1' }, [])
+    expect(await pidOf(url)).toBe(primary!.pid)
+    primary!.kill('SIGTERM')
+    expect(await exited(primary!)).toBe(0)
+    if (endByThemselves) expect(output).not.toContain('process.exit(')
   })
 
   test('two workers counting in one file cache store lose no increment', async () => {

@@ -4,7 +4,7 @@ import { ConsoleKernel } from '@orieljs/contracts'
 import { Container } from '@orieljs/container'
 import { Application as RealApplication } from '@orieljs/foundation'
 import { ConsoleServiceProvider, runConsole, runConsoleAndExit } from '@orieljs/console'
-import { afterEach, describe, expect, test } from 'vitest'
+import { afterEach, describe, expect, test, vi } from 'vitest'
 
 function fakeApp(handle: (argv: string[]) => Promise<number>) {
   const events: string[] = []
@@ -73,12 +73,39 @@ describe('runConsoleAndExit()', () => {
     expect(events).toEqual(['console:true', 'boot', 'handle', 'terminate', 'shutdown', 'exit:3'])
   })
 
-  test('shuts the app down when the command throws too, then rethrows without exiting', async () => {
-    const { app, events } = fakeApp(async () => {
-      throw new Error('boom')
-    })
-    await expect(runConsoleAndExit(app, [], (code) => void events.push(`exit:${code}`))).rejects.toThrow('boom')
-    expect(events.slice(-2)).toEqual(['terminate', 'shutdown'])
+  const boom = async (): Promise<number> => {
+    throw new Error('boom')
+  }
+  const withoutListeners = (event: 'uncaughtException' | 'unhandledRejection') => {
+    const listeners = process.listeners(event as never)
+    process.removeAllListeners(event)
+    return () => listeners.forEach((listener) => process.on(event, listener))
+  }
+
+  test('when the command throws, shuts the app down too, prints the error and exits with 1', async () => {
+    const { app, events } = fakeApp(boom)
+    const restore = [withoutListeners('uncaughtException'), withoutListeners('unhandledRejection')]
+    const printed = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      await runConsoleAndExit(app, [], (code) => void events.push(`exit:${code}`))
+      expect(events.slice(-3)).toEqual(['terminate', 'shutdown', 'exit:1'])
+      expect(printed).toHaveBeenCalledWith(expect.objectContaining({ message: 'boom' }))
+    } finally {
+      printed.mockRestore()
+      for (const put of restore) put()
+    }
+  })
+
+  test("an app that listens for uncaught errors gets the error, as Node would give it", async () => {
+    const { app, events } = fakeApp(boom)
+    const listener = () => {}
+    process.on('uncaughtException', listener)
+    try {
+      await expect(runConsoleAndExit(app, [], (code) => void events.push(`exit:${code}`))).rejects.toThrow('boom')
+      expect(events.slice(-2)).toEqual(['terminate', 'shutdown'])
+    } finally {
+      process.off('uncaughtException', listener)
+    }
   })
 })
 

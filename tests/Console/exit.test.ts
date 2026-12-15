@@ -1,8 +1,9 @@
+import { spawn } from 'node:child_process'
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, test } from 'vitest'
-import { runEntry } from './support/runtime'
+import { entryCommand, ROOT, runEntry } from './support/runtime'
 
 const entry = join(import.meta.dirname, 'fixtures', 'exit', 'oriel.ts')
 let dir: string
@@ -54,5 +55,39 @@ describe('a command that logs and exits at once', { timeout: 60_000 }, () => {
     expect(result.stderr).not.toContain('sonic boom')
     expect(result.status).toBe(0)
     expect(existsSync(path)).toBe(false)
+  })
+})
+
+// On Node 24 and later process.exit() can wait forever for a thread that waits for it (nodejs/node#67596).
+describe.runIf(process.versions.bun === undefined && Number(process.versions.node.split('.')[0]) >= 24)('on Node 24 and later, without process.exit()', { timeout: 60_000 }, () => {
+  const watched = join(import.meta.dirname, 'fixtures', 'exit', 'watched.ts')
+
+  test("a command's process ends by itself", async () => {
+    for (const code of ['0', '3']) {
+      const { status, stdout } = await runEntry(watched, ['log:line', code])
+      expect(stdout).toContain('Logged.')
+      expect(stdout).not.toContain('process.exit')
+      expect(status).toBe(Number(code))
+    }
+  })
+
+  test('an app that fails as it boots prints the error, and its process ends by itself with 1', async () => {
+    const { status, stdout, stderr } = await runEntry(watched, ['log:line'], { FAIL_BOOT: '1' })
+    expect(stderr).toContain('The fixture was told to fail at boot.')
+    expect(stdout).not.toContain('process.exit')
+    expect(status).toBe(1)
+  })
+
+  test('schedule:work ends by itself on SIGTERM, without waiting for the next minute', async () => {
+    const [command, args] = entryCommand(watched, ['schedule:work'])
+    const child = spawn(command, args, { cwd: ROOT, stdio: ['ignore', 'pipe', 'inherit'] })
+    let stdout = ''
+    child.stdout.on('data', (chunk: Buffer) => {
+      stdout += chunk.toString()
+      if (stdout.includes('Running scheduled tasks') && !child.killed) child.kill('SIGTERM')
+    })
+    expect(await new Promise((resolve) => child.once('close', resolve))).toBe(0)
+    expect(stdout).toContain('Stopped.')
+    expect(stdout).not.toContain('process.exit')
   })
 })

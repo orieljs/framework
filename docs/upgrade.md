@@ -10,7 +10,7 @@ nothing in your app until you move to it. To move, set every `@orieljs/*` packag
 new version, exactly:
 
 ```sh
-npm install --save-exact @orieljs/framework@0.1.0-beta.4 @orieljs/vite@0.1.0-beta.4
+npm install --save-exact @orieljs/framework@0.1.0-beta.5 @orieljs/vite@0.1.0-beta.5
 ```
 
 List your kit's own packages in the same command: `@orieljs/inertia-client` and your framework's adapter
@@ -24,6 +24,19 @@ node oriel migrate
 
 An app made before 0.1.0-alpha.15 has `^` ranges, which take a later release by themselves the next time the
 dependencies are installed without a lockfile. Pinning its packages as above stops that.
+
+## 0.1.0-beta.5
+
+Nothing has to change in an app.
+
+- **On Node 24 and later, an `oriel` command and a stopped server end by themselves** instead of through
+  `process.exit()`, which can hang there once the work is done
+  ([nodejs/node#67596](https://github.com/nodejs/node/issues/67596)). Exit codes are the same. Something your code leaves
+  open or running, such as a timer or a connection of its own, goes on for up to a tenth of a second and is then cut off;
+  close it in `app.onShutdown()` to end at once. `beforeExit` listeners run, and so does code after
+  `await runConsoleAndExit(…)` in an app's `oriel` file.
+- **An app that fails as it boots prints its error with `console.error()`** and ends with 1, as before, when `oriel` runs.
+  With an `uncaughtException` or `unhandledRejection` listener of your own, the error goes to it, as before.
 
 ## 0.1.0-beta.4
 

@@ -1,3 +1,4 @@
+import { setTimeout as delay } from 'node:timers/promises'
 import { Schedule } from '@orieljs/contracts'
 import { inject } from '@orieljs/container'
 import { Command } from '../Command'
@@ -34,16 +35,19 @@ export class ScheduleWorkCommand extends Command {
     const schedule = inject(Schedule)
     const signals = this.workOptions.signals ?? process
     let stopped = false
+    const waiting = new AbortController()
     let stop!: () => void
     const stopping = new Promise<void>((resolve) => (stop = resolve))
     const onSignal = () => {
       stopped = true
+      // The wait for the next minute ends too: its timer would keep the process alive.
+      waiting.abort()
       stop()
     }
     signals.once('SIGINT', onSignal)
     signals.once('SIGTERM', onSignal)
     try {
-      await Promise.race([this.work(schedule, () => stopped), stopping])
+      await Promise.race([this.work(schedule, () => stopped, waiting.signal), stopping])
       if (stopped) {
         for (const event of schedule.events()) await (event as Partial<ScheduledEventImpl>).releaseOverlapLock?.()
         this.info('Stopped.')
@@ -55,8 +59,8 @@ export class ScheduleWorkCommand extends Command {
     return 0
   }
 
-  private async work(schedule: Schedule, stopped: () => boolean): Promise<void> {
-    const sleep = this.workOptions.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)))
+  private async work(schedule: Schedule, stopped: () => boolean, stopping: AbortSignal): Promise<void> {
+    const sleep = this.workOptions.sleep ?? ((ms: number) => delay(ms, undefined, { signal: stopping }).catch(() => undefined))
     const clock = this.workOptions.now ?? Date.now
     this.info('Running scheduled tasks every minute.')
     let lastMinute: number | undefined

@@ -2,11 +2,15 @@ import type { Application } from '@orieljs/contracts'
 import { exitOnSignals } from '../../src/Oriel/Http/server/types'
 import { afterEach, expect, test, vi } from 'vitest'
 
-afterEach(() => vi.restoreAllMocks())
+const events = vi.hoisted<string[]>(() => [])
+vi.mock('@orieljs/support', async (original) => ({
+  ...(await original<typeof import('@orieljs/support')>()),
+  endProcess: (code: number) => void events.push(`end:${code}`),
+}))
 
-test('SIGTERM closes the server, then shuts the app down, then exits 0; the listeners go once the server closes', async () => {
-  const events: string[] = []
-  vi.spyOn(process, 'exit').mockImplementation(((code?: number) => void events.push(`exit:${code}`)) as never)
+afterEach(() => void events.splice(0))
+
+test('SIGTERM closes the server, then shuts the app down, then ends the process with 0; the listeners go once the server closes', async () => {
   let markClosed!: () => void
   const closed = new Promise<void>((resolve) => (markClosed = resolve))
   const app = { shutdown: async () => void events.push('shutdown') } as unknown as Application
@@ -15,7 +19,7 @@ test('SIGTERM closes the server, then shuts the app down, then exits 0; the list
   exitOnSignals(async () => void events.push('close'), closed, app)
   expect(process.listenerCount('SIGTERM')).toBe(before + 1)
   process.emit('SIGTERM', 'SIGTERM')
-  await vi.waitFor(() => expect(events).toEqual(['close', 'shutdown', 'exit:0']))
+  await vi.waitFor(() => expect(events).toEqual(['close', 'shutdown', 'end:0']))
 
   markClosed()
   await closed
