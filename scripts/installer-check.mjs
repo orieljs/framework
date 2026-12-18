@@ -6,7 +6,7 @@
 //   --packs: the new release's tarballs (node scripts/pack-local.mjs), before publishing.
 //   --to: the new release on npm, after publishing: each @orieljs package is installed at that exact version.
 import { execFileSync } from 'node:child_process'
-import { copyFileSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
@@ -53,6 +53,16 @@ try {
   if (packs !== undefined) {
     step = `its packages move to the tarballs in ${packs}`
     console.log(`\n▸ ${step}: ${ours.join(', ')}`)
+    // The app's packages need others of ours at the new version (@orieljs/vite needs @orieljs/obfuscate), which isn't
+    // on npm yet: those come from their tarballs too. npm refuses an override of a direct dependency, so only the rest.
+    const overrides = Object.fromEntries(
+      readdirSync(packs)
+        .filter((file) => /^orieljs-.+-\d+\.\d+\.\d+.*\.tgz$/.test(file))
+        .map((file) => `@orieljs/${file.replace(/^orieljs-/, '').replace(/-\d+\.\d+\.\d+.*\.tgz$/, '')}`)
+        .filter((name) => !ours.includes(name))
+        .map((name) => [name, `file:${tarball(name)}`]),
+    )
+    writeFileSync(join(app, 'package.json'), `${JSON.stringify({ ...manifest, overrides: { ...manifest.overrides, ...overrides } }, null, 2)}\n`)
     run('npm', ['install', '--save-exact', '--no-audit', '--no-fund', ...ours.map(tarball)])
   } else {
     // An app made by a pinning installer stays on its version until moved: move it as the upgrade guide says.
